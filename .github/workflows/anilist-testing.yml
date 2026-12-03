@@ -1,0 +1,43 @@
+name: AniList Testing
+
+on:
+  push:
+    branches: [testing]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anilist-testing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/testing'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout testing
+        uses: actions/checkout@v6
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Prepare runtime properties
+        run: touch local.properties
+      - name: Run AniList Upcoming regression tests
+        run: ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+      - name: Build fullDebug APK
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+      - name: Upload test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: Nuvio-AniList-testing-debug
+          path: androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
