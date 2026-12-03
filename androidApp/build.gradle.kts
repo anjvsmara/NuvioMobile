@@ -135,7 +135,8 @@ android {
 
     buildTypes {
         getByName("debug") {
-            // Personal testing APK: only package ARM64 and use the upstream shrinker rules.
+            // Personal ARM64 APK: use release-style runtime optimization with debug signing.
+            isDebuggable = false
             ndk {
                 abiFilters.clear()
                 abiFilters.add("arm64-v8a")
