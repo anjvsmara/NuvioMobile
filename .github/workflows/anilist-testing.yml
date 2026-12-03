@@ -69,11 +69,11 @@ jobs:
           # Retry only the specific transient plugin-resolution failure seen in build #3.
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
+          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
             exit 0
           fi
           if grep -Fq "could not resolve plugin artifact 'org.jetbrains.compose:org.jetbrains.compose.gradle.plugin:" "$log"; then
-            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
+            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
           else
             exit 1
           fi

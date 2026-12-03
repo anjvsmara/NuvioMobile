@@ -310,6 +310,41 @@ class SimklApiClientTest {
         assertFalse(harness.wasUnauthorized)
     }
 
+    @Test
+    fun `expired access is refreshed and retried once even for never retry requests`() = runBlocking {
+        val engine = RecordingEngine(response(401), response(200))
+        var refreshes = 0
+        val client = SimklApiClient(engine, { "old" }, {}, nowEpochMs = { 0L }, sleep = {},
+            refreshAfterUnauthorized = { rejected ->
+                assertEquals("old", rejected)
+                refreshes++
+                "new"
+            })
+        client.execute(SimklApiRequest(SimklHttpMethod.GET, "/private", retryPolicy = SimklRetryPolicy.NEVER))
+        assertEquals(1, refreshes)
+        assertEquals(listOf("Bearer old", "Bearer new"), engine.requests.map { it.headers["Authorization"] })
+    }
+
+    @Test
+    fun `second unauthorized does not loop refresh`() = runBlocking {
+        val engine = RecordingEngine(response(401), response(401))
+        var refreshes = 0
+        val client = SimklApiClient(engine, { "old" }, {}, nowEpochMs = { 0L }, sleep = {},
+            refreshAfterUnauthorized = { refreshes++; "new" })
+        assertFailsWith<SimklApiException> { client.execute(SimklApiRequest(SimklHttpMethod.GET, "/private")) }
+        assertEquals(1, refreshes)
+        assertEquals(2, engine.requests.size)
+    }
+
+    @Test
+    fun `missing bearer error is not an expiry signal`() = runBlocking {
+        val engine = RecordingEngine(response(401, """{"error":"user_token_required"}"""))
+        var refreshes = 0
+        val client = SimklApiClient(engine, { "old" }, {}, refreshAfterUnauthorized = { refreshes++; "new" })
+        assertFailsWith<SimklApiException> { client.execute(SimklApiRequest(SimklHttpMethod.GET, "/private")) }
+        assertEquals(0, refreshes)
+    }
+
     private class TestHarness(
         engine: RecordingEngine,
         responseDurationMs: Long = 0L,

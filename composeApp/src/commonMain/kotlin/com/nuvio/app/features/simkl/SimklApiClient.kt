@@ -64,11 +64,12 @@ internal fun interface SimklHttpEngine {
 
 internal class SimklApiClient(
     private val engine: SimklHttpEngine,
-    private val accessToken: () -> String?,
+    private val accessToken: suspend () -> String?,
     private val onUnauthorized: () -> Unit,
     private val nowEpochMs: () -> Long = SimklPlatformClock::nowEpochMs,
     private val sleep: suspend (Long) -> Unit = { delayMs -> delay(delayMs) },
     private val retryJitterMs: () -> Long = { Random.nextLong(RETRY_JITTER_BOUND_MS + 1L) },
+    private val refreshAfterUnauthorized: suspend (String) -> String? = { onUnauthorized(); null },
 ) {
     private val requestMutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
@@ -76,7 +77,7 @@ internal class SimklApiClient(
     private var nextPostAtEpochMs = 0L
 
     suspend fun execute(request: SimklApiRequest): SimklApiResponse = requestMutex.withLock {
-        val token = if (request.requiresAuthentication) {
+        var token = if (request.requiresAuthentication) {
             accessToken()?.takeIf(String::isNotBlank)
                 ?: throw SimklApiException(
                     status = 401,
@@ -94,7 +95,9 @@ internal class SimklApiClient(
             SimklRetryPolicy.NEVER -> 1
         }
         var syncWriteLockRetried = false
-        for (attempt in 0 until maxAttempts) {
+        var authRetried = false
+        var attempt = 0
+        while (attempt < maxAttempts) {
             val response = try {
                 executeRateLimited(request.method) {
                     engine.execute(
@@ -119,6 +122,7 @@ internal class SimklApiClient(
                     )
                 }
                 sleep(retryDelayMs(attempt, retryAfterHeader = null, retryJitterMs()))
+                attempt++
                 continue
             }
 
@@ -137,6 +141,7 @@ internal class SimklApiClient(
             ) {
                 syncWriteLockRetried = true
                 sleep(SYNC_WRITE_LOCK_RETRY_DELAY_MS)
+                attempt++
                 continue
             }
 
@@ -146,7 +151,17 @@ internal class SimklApiClient(
                     return@withLock response.toApiResponse(isSoftSuccess = true)
                 }
                 SimklResponseAction.REAUTHENTICATE -> {
-                    if (request.requiresAuthentication) onUnauthorized()
+                    val rejected = token
+                    if (request.requiresAuthentication && rejected != null && !authRetried &&
+                        response.errorCode(json) != "user_token_required"
+                    ) {
+                        authRetried = true
+                        val replacement = refreshAfterUnauthorized(rejected)
+                        if (!replacement.isNullOrBlank() && replacement != rejected) {
+                            token = replacement
+                            continue
+                        }
+                    }
                     throw response.toApiException(json)
                 }
                 SimklResponseAction.FAIL -> throw response.toApiException(json)
@@ -159,6 +174,7 @@ internal class SimklApiClient(
                             jitterMs = retryJitterMs(),
                         ),
                     )
+                    attempt++
                 }
             }
         }
@@ -243,7 +259,8 @@ internal object SimklApi {
                 )
             },
             accessToken = SimklAuthRepository::authorizedAccessToken,
-            onUnauthorized = SimklAuthRepository::onUnauthorizedResponse,
+            onUnauthorized = {},
+            refreshAfterUnauthorized = SimklAuthRepository::refreshAfterUnauthorized,
         )
     }
 }

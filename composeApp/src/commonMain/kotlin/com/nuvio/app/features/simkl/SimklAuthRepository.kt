@@ -1,6 +1,7 @@
 package com.nuvio.app.features.simkl
 
 import co.touchlab.kermit.Logger
+import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tracking.TrackingAuthProvider
 import com.nuvio.app.features.tracking.TrackingCapability
 import com.nuvio.app.features.tracking.TrackingProviderDescriptor
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -58,6 +58,9 @@ object SimklAuthRepository : TrackingAuthProvider {
     private var hasLoaded = false
     private var storedState = SimklStoredAuthState()
     private var accessToken: String? = null
+    private var refreshToken: String? = null
+    private var sessionGeneration = 0L
+    private var refreshRetryAt = 0L
 
     init {
         TrackingProviderRegistry.register(this)
@@ -73,9 +76,12 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     override fun clearLocalState() {
+        sessionGeneration++
         hasLoaded = false
         storedState = SimklStoredAuthState()
         accessToken = null
+        refreshToken = null
+        refreshRetryAt = 0L
         publish()
     }
 
@@ -97,6 +103,7 @@ object SimklAuthRepository : TrackingAuthProvider {
             return null
         }
 
+        sessionGeneration++
         val material = generateSimklPkceMaterial()
         SimklAuthStorage.saveCodeVerifier(material.verifier)
         storedState = storedState.copy(
@@ -138,6 +145,7 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     fun onCancelAuthorization() {
         ensureLoaded()
+        sessionGeneration++
         clearPendingAuthorization()
         persistMetadata()
         publish(error = null)
@@ -162,28 +170,80 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     fun onDisconnectRequested() {
         ensureLoaded()
-        accessToken = null
-        SimklAuthStorage.saveAccessToken(null)
-        clearPendingAuthorization()
-        storedState = SimklStoredAuthState()
-        persistMetadata()
-        SimklSyncRepository.clearLocalState()
-        publish(error = null)
-    }
-
-    internal fun authorizedAccessToken(): String? {
-        ensureLoaded()
-        val token = accessToken?.takeIf(String::isNotBlank) ?: return null
-        val expiresAt = storedState.tokenExpiresAtEpochMs
-        if (expiresAt != null && SimklPlatformClock.nowEpochMs() >= expiresAt - TOKEN_EXPIRY_SKEW_MS) {
-            invalidateCredentials(SimklAuthError.AUTHORIZATION_EXPIRED)
-            return null
+        val revokeToken = refreshToken ?: accessToken
+        invalidateCredentials(null)
+        if (revokeToken != null) scope.launch {
+            try { SimklOAuthV2.revoke(revokeToken) }
+            catch (error: CancellationException) { throw error }
+            catch (_: Throwable) { log.w { "SIMKL revocation unavailable" } }
         }
-        return token
     }
 
-    internal fun onUnauthorizedResponse() {
-        invalidateCredentials(SimklAuthError.AUTHORIZATION_REVOKED)
+    private fun sameSession(generation: Long, profile: Int): Boolean =
+        generation == sessionGeneration && profile == ProfileRepository.activeProfileId
+
+    internal suspend fun authorizedAccessToken(): String? = refreshAccessTokenIfNeeded(null)
+
+    internal suspend fun refreshAfterUnauthorized(rejected: String): String? =
+        refreshAccessTokenIfNeeded(rejected)
+
+    private suspend fun refreshAccessTokenIfNeeded(rejected: String?): String? = authorizationMutex.withLock {
+        ensureLoaded()
+        val current = accessToken ?: return@withLock null
+        val now = SimklPlatformClock.nowEpochMs()
+        // Never retry a request using credentials belonging to a newly selected profile.
+        if (rejected != null && current != rejected) return@withLock null
+        if (rejected == null && !simklNeedsRefresh(storedState.tokenExpiresAtEpochMs, now)) return@withLock current
+        val validAccess = storedState.tokenExpiresAtEpochMs?.let { now < it } == true
+        val refresh = refreshToken
+        if (refresh.isNullOrBlank() || storedState.refreshExpiresAtEpochMs?.let { now >= it } == true) {
+            if (validAccess && rejected == null) return@withLock current
+            invalidateCredentials(SimklAuthError.AUTHORIZATION_EXPIRED)
+            return@withLock null
+        }
+        if (now < refreshRetryAt) {
+            if (validAccess && rejected == null) return@withLock current
+            throw SimklApiException(null, "refresh_temporarily_unavailable", "SIMKL session refresh temporarily unavailable")
+        }
+        val generation = sessionGeneration
+        val profile = ProfileRepository.activeProfileId
+        try {
+            val token = SimklOAuthV2.token(simklRefreshForm(SimklConfig.CLIENT_ID, refresh))
+            if (!sameSession(generation, profile)) return@withLock null
+            storeV2Token(token, refresh)
+            publish(error = null)
+            accessToken
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            if (!sameSession(generation, profile)) return@withLock null
+            if (error is SimklV2OAuthException && error.requiresReconnect) {
+                invalidateCredentials(SimklAuthError.AUTHORIZATION_REVOKED)
+                return@withLock null
+            }
+            refreshRetryAt = SimklPlatformClock.nowEpochMs() + 60_000L
+            if (validAccess && rejected == null && storedState.tokenExpiresAtEpochMs?.let { SimklPlatformClock.nowEpochMs() < it } == true) {
+                return@withLock current
+            }
+            throw SimklApiException(null, "refresh_temporarily_unavailable", "SIMKL session refresh temporarily unavailable")
+        }
+    }
+
+    private fun storeV2Token(token: SimklV2Token, existingRefresh: String? = null) {
+        val refresh = token.refreshToken?.takeIf(String::isNotBlank) ?: existingRefresh
+        require(!refresh.isNullOrBlank()) { "Missing SIMKL refresh token" }
+        require((token.scope == null && existingRefresh != null) || token.hasWriteScope()) { "SIMKL write permission required" }
+        val now = SimklPlatformClock.nowEpochMs()
+        SimklAuthStorage.saveRefreshToken(refresh)
+        SimklAuthStorage.saveAccessToken(token.accessToken)
+        refreshToken = refresh
+        accessToken = token.accessToken
+        refreshRetryAt = 0L
+        storedState = storedState.copy(
+            tokenExpiresAtEpochMs = token.expiresAt(now),
+            refreshExpiresAtEpochMs = now + SIMKL_V2_REFRESH_LIFETIME_MS,
+        )
+        persistMetadata()
     }
 
     suspend fun refreshUserSettings(): String? {
@@ -205,8 +265,8 @@ object SimklAuthRepository : TrackingAuthProvider {
         }
     }
 
-    private suspend fun completeAuthorization(callback: SimklAuthCallback.AuthorizationCode) =
-        authorizationMutex.withLock {
+    private suspend fun completeAuthorization(callback: SimklAuthCallback.AuthorizationCode) {
+        val connected = authorizationMutex.withLock {
             publish(isLoading = true, error = null)
             val expectedState = storedState.pendingAuthorizationState
             val verifier = SimklAuthStorage.loadCodeVerifier()
@@ -218,68 +278,55 @@ object SimklAuthRepository : TrackingAuthProvider {
                 clearPendingAuthorization()
                 persistMetadata()
                 publish(isLoading = false, error = SimklAuthError.AUTHORIZATION_EXPIRED)
-                return@withLock
+                return@withLock false
             }
             if (!constantTimeEquals(callback.state, expectedState)) {
                 clearPendingAuthorization()
                 persistMetadata()
                 publish(isLoading = false, error = SimklAuthError.INVALID_CALLBACK_STATE)
-                return@withLock
+                return@withLock false
             }
 
-            val request = SimklTokenRequest(
-                code = callback.code,
-                clientId = SimklConfig.CLIENT_ID,
-                codeVerifier = verifier,
-                redirectUri = SimklConfig.REDIRECT_URI,
-            )
-            val response = try {
-                SimklApi.client.execute(
-                    SimklApiRequest(
-                        method = SimklHttpMethod.POST,
-                        path = "/oauth/token",
-                        body = json.encodeToString(request),
-                        requiresAuthentication = false,
-                        retryPolicy = SimklRetryPolicy.NEVER,
-                    ),
-                )
+            val generation = sessionGeneration
+            val profile = ProfileRepository.activeProfileId
+            val token = try {
+                SimklOAuthV2.token(simklCodeForm(SimklConfig.CLIENT_ID, callback.code, verifier, SimklConfig.REDIRECT_URI))
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: Throwable) {
-                log.w { "Simkl token exchange failed: ${error.message}" }
-                clearPendingAuthorization()
-                persistMetadata()
-                publish(isLoading = false, error = SimklAuthError.TOKEN_EXCHANGE_FAILED)
-                return@withLock
+            } catch (_: Throwable) {
+                if (sameSession(generation, profile)) {
+                    clearPendingAuthorization()
+                    persistMetadata()
+                    publish(isLoading = false, error = SimklAuthError.TOKEN_EXCHANGE_FAILED)
+                }
+                return@withLock false
             }
-            val token = runCatching { json.decodeFromString<SimklTokenResponse>(response.body) }
-                .getOrNull()
-                ?.takeIf { it.accessToken.isNotBlank() }
-            if (token == null) {
+            if (!sameSession(generation, profile)) return@withLock false
+            if (token.refreshToken.isNullOrBlank() || !token.hasWriteScope()) {
                 clearPendingAuthorization()
                 persistMetadata()
                 publish(isLoading = false, error = SimklAuthError.INVALID_TOKEN_RESPONSE)
-                return@withLock
+                return@withLock false
             }
-
-            accessToken = token.accessToken
-            SimklAuthStorage.saveAccessToken(token.accessToken)
+            storeV2Token(token)
             clearPendingAuthorization()
-            storedState = storedState.copy(
-                tokenExpiresAtEpochMs = token.expiresIn
-                    ?.takeIf { seconds -> seconds > 0L }
-                    ?.let { seconds -> SimklPlatformClock.nowEpochMs() + seconds * 1_000L },
-            )
             persistMetadata()
             publish(isLoading = false, error = null)
+            true
+        }
+        // Media requests may themselves need refresh; do not hold the auth mutex here.
+        if (connected) {
             fetchAndStoreUserSettings()
             SimklSyncRepository.refreshAsync(
                 intent = TrackingRefreshIntent.INVALIDATED,
                 origin = SimklRefreshOrigin.AUTHORIZATION,
             )
         }
+    }
 
     private suspend fun fetchAndStoreUserSettings(activityWatermark: String? = null): Boolean {
+        val generation = sessionGeneration
+        val profile = ProfileRepository.activeProfileId
         val response = try {
             SimklApi.client.execute(
                 SimklApiRequest(
@@ -293,6 +340,7 @@ object SimklAuthRepository : TrackingAuthProvider {
             log.w { "Failed to fetch Simkl user settings: ${error.message}" }
             return false
         }
+        if (!sameSession(generation, profile)) return false
         val settings = runCatching { json.decodeFromString<SimklUserSettingsResponse>(response.body) }
             .getOrNull() ?: return false
         storedState = storedState.copy(
@@ -307,6 +355,8 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     private fun loadFromDisk() {
+        sessionGeneration++
+        refreshRetryAt = 0L
         hasLoaded = true
         storedState = SimklAuthStorage.loadMetadataPayload()
             ?.trim()
@@ -318,14 +368,11 @@ object SimklAuthRepository : TrackingAuthProvider {
             }
             ?: SimklStoredAuthState()
         accessToken = SimklAuthStorage.loadAccessToken()?.takeIf(String::isNotBlank)
-        if (accessToken != null && storedState.tokenExpiresAtEpochMs?.let { expiresAt ->
-                SimklPlatformClock.nowEpochMs() >= expiresAt - TOKEN_EXPIRY_SKEW_MS
-            } == true
-        ) {
-            accessToken = null
-            SimklAuthStorage.saveAccessToken(null)
-            storedState = SimklStoredAuthState()
-            persistMetadata()
+        refreshToken = SimklAuthStorage.loadRefreshToken()?.takeIf(String::isNotBlank)
+        // Old V1 grants cannot be upgraded. Retain expired V2 access tokens for refresh.
+        if (accessToken != null && (!accessToken.orEmpty().startsWith("simkl_at_") || refreshToken.isNullOrBlank())) {
+            invalidateCredentials(SimklAuthError.AUTHORIZATION_EXPIRED)
+            return
         }
         if (storedState.hasPendingAuthorization && isSimklAuthorizationExpired(
                 startedAtEpochMs = storedState.pendingAuthorizationStartedAtEpochMs,
@@ -338,9 +385,13 @@ object SimklAuthRepository : TrackingAuthProvider {
         publish(error = null)
     }
 
-    private fun invalidateCredentials(error: SimklAuthError) {
+    private fun invalidateCredentials(error: SimklAuthError?) {
+        sessionGeneration++
         accessToken = null
+        refreshToken = null
+        refreshRetryAt = 0L
         SimklAuthStorage.saveAccessToken(null)
+        SimklAuthStorage.saveRefreshToken(null)
         clearPendingAuthorization()
         storedState = SimklStoredAuthState()
         persistMetadata()
@@ -391,25 +442,7 @@ object SimklAuthRepository : TrackingAuthProvider {
             material = material,
         )
 
-    private const val TOKEN_EXPIRY_SKEW_MS = 60_000L
 }
-
-@Serializable
-private data class SimklTokenRequest(
-    val code: String,
-    @SerialName("client_id") val clientId: String,
-    @SerialName("code_verifier") val codeVerifier: String,
-    @SerialName("redirect_uri") val redirectUri: String,
-    @SerialName("grant_type") val grantType: String = "authorization_code",
-)
-
-@Serializable
-private data class SimklTokenResponse(
-    @SerialName("access_token") val accessToken: String,
-    @SerialName("token_type") val tokenType: String? = null,
-    val scope: String? = null,
-    @SerialName("expires_in") val expiresIn: Long? = null,
-)
 
 @Serializable
 private data class SimklUserSettingsResponse(
