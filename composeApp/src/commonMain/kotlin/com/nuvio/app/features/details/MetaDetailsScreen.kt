@@ -59,6 +59,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -115,6 +117,14 @@ import com.nuvio.app.features.details.components.DetailProductionSection
 import com.nuvio.app.features.details.components.DetailSeriesContent
 import com.nuvio.app.features.details.components.DetailSeriesListEpisode
 import com.nuvio.app.features.details.components.DetailSeriesListHeader
+import com.nuvio.app.features.details.components.EpisodeNavigationToolbar
+import com.nuvio.app.features.details.components.EpisodeNavigationSort
+import com.nuvio.app.features.details.components.EpisodeNavigationSortSheet
+import com.nuvio.app.features.details.components.EpisodeNavigationJumpSheet
+import com.nuvio.app.features.details.components.EPISODE_NAV_TOOLBAR_KEY
+import com.nuvio.app.features.details.components.EPISODE_NAV_ROW_PREFIX
+import com.nuvio.app.features.details.components.sortNavigationEpisodes
+import com.nuvio.app.features.details.components.filterNavigationEpisodes
 import com.nuvio.app.features.details.components.DetailTrailersSection
 import com.nuvio.app.features.details.components.EpisodeWatchedActionSheet
 import com.nuvio.app.features.details.components.RatingSheet
@@ -1003,6 +1013,32 @@ fun MetaDetailsScreen(
                     )
                 }
                 val listState = rememberLazyListState()
+                var episodeQuery by rememberSaveable(meta.id, currentEpisodeListSeason) { mutableStateOf("") }
+                var episodeSortName by rememberSaveable(meta.id) { mutableStateOf(EpisodeNavigationSort.FIRST.name) }
+                val episodeSort = EpisodeNavigationSort.valueOf(episodeSortName)
+                val navigationEpisodes = episodeListGroupedEpisodes[currentEpisodeListSeason].orEmpty()
+                val navigationWatched = remember(meta, watchedUiState.watchedKeys, progressByVideoId) {
+                    { video: MetaVideo -> isEpisodeWatchedForActions(meta, video, watchedUiState.watchedKeys, progressByVideoId) }
+                }
+                val sortedNavigationEpisodes = remember(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate) {
+                    sortNavigationEpisodes(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate)
+                }
+                val visibleNavigationEpisodes = remember(sortedNavigationEpisodes, episodeQuery) {
+                    filterNavigationEpisodes(sortedNavigationEpisodes, episodeQuery)
+                }
+                var navigationSheet by remember(meta.id, currentEpisodeListSeason) { mutableStateOf<String?>(null) }
+                var compactEpisodeToolbar by remember(meta.id, currentEpisodeListSeason) { mutableStateOf(false) }
+                LaunchedEffect(listState, currentEpisodeListSeason) {
+                    var previousIndex = listState.firstVisibleItemIndex
+                    var previousOffset = listState.firstVisibleItemScrollOffset
+                    snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { (index, offset) ->
+                        if (index != previousIndex || kotlin.math.abs(offset - previousOffset) > 8) {
+                            compactEpisodeToolbar = index > previousIndex || (index == previousIndex && offset > previousOffset)
+                            previousIndex = index
+                            previousOffset = offset
+                        }
+                    }
+                }
                 val heroStretchState = rememberHeroStretchState(listState)
                 val density = LocalDensity.current
                 val safeAreaTopPx = with(density) {
@@ -1047,6 +1083,37 @@ fun MetaDetailsScreen(
                     val screenHeight = maxHeight
                     val isTablet = useTabletLayout || maxWidth >= 720.dp
                     val contentHorizontalPadding = if (isTablet) 32.dp else 18.dp
+                    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+                    val episodeToolbarTop = (statusTop - 6.dp).coerceAtLeast(statusTop * 0.8f) + 56.dp
+                    val episodeToolbarTopPx = with(density) { episodeToolbarTop.roundToPx() }
+                    val pinEpisodeToolbar by remember(listState, episodeToolbarTopPx, currentEpisodeListSeason) {
+                        derivedStateOf {
+                            val visible = listState.layoutInfo.visibleItemsInfo
+                            val toolbar = visible.firstOrNull { it.key == EPISODE_NAV_TOOLBAR_KEY }
+                            val first = visible.firstOrNull()?.key as? String
+                            (toolbar != null && toolbar.offset <= episodeToolbarTopPx) ||
+                                first?.startsWith(EPISODE_NAV_ROW_PREFIX) == true
+                        }
+                    }
+                    val jumpToEpisode: (MetaVideo) -> Unit = { video ->
+                        val anchor = listState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item ->
+                            val key = item.key as? String ?: return@firstNotNullOfOrNull null
+                            when {
+                                key == EPISODE_NAV_TOOLBAR_KEY -> item.index + 1
+                                key.startsWith(EPISODE_NAV_ROW_PREFIX) -> key.removePrefix(EPISODE_NAV_ROW_PREFIX).substringBefore("-").toIntOrNull()?.let { item.index - it }
+                                else -> null
+                            }
+                        }
+                        val target = sortedNavigationEpisodes.indexOf(video)
+                        navigationSheet = null
+                        if (anchor != null && target >= 0) {
+                            episodeQuery = ""
+                            detailsScope.launch {
+                                withFrameNanos { }
+                                listState.scrollToItem(anchor + target, -episodeToolbarTopPx - with(density) { 72.dp.roundToPx() })
+                            }
+                        }
+                    }
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
                     val backdropUrl = meta.background ?: meta.poster
                     val backgroundMode = metaScreenSettingsUiState.backgroundMode
@@ -1271,6 +1338,17 @@ fun MetaDetailsScreen(
                                         episodeListGroupedEpisodes = episodeListGroupedEpisodes,
                                         episodeListSeasons = episodeListSeasons,
                                         episodeListCurrentSeason = currentEpisodeListSeason,
+                                        visibleNavigationEpisodes = visibleNavigationEpisodes,
+                                        episodeNavigationToolbar = {
+                                            EpisodeNavigationToolbar(
+                                                seasonLabel = selectedSeasonLabel(currentEpisodeListSeason ?: 1),
+                                                query = episodeQuery, onQueryChange = { episodeQuery = it },
+                                                count = visibleNavigationEpisodes.size, total = navigationEpisodes.size,
+                                                sort = episodeSort, compact = false,
+                                                onExpandSearch = { compactEpisodeToolbar = false },
+                                                onJump = { navigationSheet = "jump" }, onSort = { navigationSheet = "sort" },
+                                            )
+                                        },
                                         onEpisodeListSeasonSelect = { selectedEpisodeListSeason = it },
                                         onRetryComments = {
                                             detailsScope.launch {
@@ -1375,6 +1453,31 @@ fun MetaDetailsScreen(
                             onBack = onBackFromDetails,
                             onToggleSaved = toggleSaved,
                         )
+
+                        if (pinEpisodeToolbar && currentEpisodeListSeason != null && navigationEpisodes.isNotEmpty()) {
+                            Box(Modifier.fillMaxWidth().padding(top = episodeToolbarTop).zIndex(1.5f).background(MaterialTheme.colorScheme.background).padding(horizontal = contentHorizontalPadding)) {
+                                EpisodeNavigationToolbar(
+                                    seasonLabel = selectedSeasonLabel(currentEpisodeListSeason),
+                                    query = episodeQuery, onQueryChange = { episodeQuery = it },
+                                    count = visibleNavigationEpisodes.size, total = navigationEpisodes.size,
+                                    sort = episodeSort, compact = compactEpisodeToolbar && episodeQuery.isEmpty(),
+                                    onExpandSearch = { compactEpisodeToolbar = false },
+                                    onJump = { navigationSheet = "jump" }, onSort = { navigationSheet = "sort" },
+                                )
+                            }
+                        }
+                        if (navigationSheet == "jump") {
+                            EpisodeNavigationJumpSheet(
+                                episodes = navigationEpisodes,
+                                preferred = seriesAction?.episodeNumber?.takeIf { seriesAction?.seasonNumber == currentEpisodeListSeason },
+                                watched = navigationWatched,
+                                onSelect = jumpToEpisode,
+                                onDismiss = { navigationSheet = null },
+                            )
+                        }
+                        if (navigationSheet == "sort") {
+                            EpisodeNavigationSortSheet(episodeSort, onSelect = { episodeSortName = it.name; navigationSheet = null }, onDismiss = { navigationSheet = null })
+                        }
 
                         selectedEpisodeForActions
                             ?.takeIf { selectedEpisodeZoomAnchor == null }
@@ -2010,6 +2113,8 @@ private fun LazyListScope.configuredMetaSectionItems(
     episodeListGroupedEpisodes: Map<Int, List<MetaVideo>>,
     episodeListSeasons: List<Int>,
     episodeListCurrentSeason: Int?,
+    visibleNavigationEpisodes: List<MetaVideo>,
+    episodeNavigationToolbar: @Composable () -> Unit,
     onEpisodeListSeasonSelect: (Int) -> Unit,
     onRetryComments: () -> Unit,
     onLoadMoreComments: () -> Unit,
@@ -2115,8 +2220,8 @@ private fun LazyListScope.configuredMetaSectionItems(
 
     fun addLazyEpisodeListItems(key: String) {
         val currentSeason = episodeListCurrentSeason ?: return
-        val episodes = episodeListGroupedEpisodes[currentSeason].orEmpty()
-        if (episodes.isEmpty()) return
+        val episodes = visibleNavigationEpisodes
+        if (episodeListGroupedEpisodes[currentSeason].isNullOrEmpty()) return
 
         item(
             key = "$key-header",
@@ -2138,10 +2243,22 @@ private fun LazyListScope.configuredMetaSectionItems(
                 )
             }
         }
+        item(key = EPISODE_NAV_TOOLBAR_KEY, contentType = "detail-episode-toolbar") {
+            DetailSectionContainer(horizontalPadding = contentHorizontalPadding, contentMaxWidth = contentMaxWidth, bottomPadding = 8.dp) {
+                episodeNavigationToolbar()
+            }
+        }
+        if (episodes.isEmpty()) {
+            item(key = "$key-empty-search") {
+                DetailSectionContainer(horizontalPadding = contentHorizontalPadding, contentMaxWidth = contentMaxWidth) {
+                    Text(stringResource(Res.string.extra_episode_no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         itemsIndexed(
             items = episodes,
             key = { index, episode ->
-                "$key-episode-$currentSeason-${episode.episode}-${episode.id}-$index"
+                "$EPISODE_NAV_ROW_PREFIX$index-${episode.id}"
             },
             contentType = { _, _ -> "detail-episode" },
         ) { index, episode ->
