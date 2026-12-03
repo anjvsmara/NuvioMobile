@@ -1,93 +1,68 @@
 package com.nuvio.app.features.anilist
 
-import com.nuvio.app.features.tracking.TRACKING_RATING_MAX
-import com.nuvio.app.features.tracking.TRACKING_RATING_MIN
-import com.nuvio.app.features.tracking.TrackingExternalIds
-import com.nuvio.app.features.tracking.TrackingMediaKind
 import com.nuvio.app.features.tracking.TrackingMediaReference
+import com.nuvio.app.features.tracking.TrackingMutationResult
 import com.nuvio.app.features.tracking.TrackingProviderId
-import com.nuvio.app.features.tracking.TrackingRatingException
 import com.nuvio.app.features.tracking.TrackingRatingProvider
-import com.nuvio.app.features.tracking.TrackingRatingRecord
-import com.nuvio.app.features.tracking.TrackingRatingScope
-import com.nuvio.app.features.tracking.TrackingRatingTarget
 import kotlinx.coroutines.CancellationException
-import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.Flow
 
 internal class AniListRatingsProvider(
     private val sync: AniListSyncRepository,
     private val writes: AniListTrackingWrites,
 ) : TrackingRatingProvider {
     override val providerId = TrackingProviderId.ANILIST
-    override val supportedScopes = setOf(TrackingRatingScope.MOVIE, TrackingRatingScope.SHOW)
+    override val changes: Flow<Any?>
+        get() = sync.projectionState
 
-    override fun canRate(target: TrackingRatingTarget): Boolean {
-        if (target.scope !in supportedScopes) return false
-        val ids = target.ids
-        if (ids.anilist != null || ids.mal != null || ids.kitsu != null || ids.anidb != null) return true
+    override fun supports(media: TrackingMediaReference): Boolean {
+        if (media.episode != null) return false
+        val ids = media.ids
+        return ids.anilist != null || ids.mal != null || ids.kitsu != null || ids.anidb != null ||
+            exactEntryId(media, sync.currentProjection()) != null
+    }
+
+    override fun rating(media: TrackingMediaReference): Double? {
+        if (!supports(media)) return null
         val projection = sync.currentProjection()
-        return listOfNotNull(target.catalog?.contentId, ids.imdb).any { projection.mediaIdFor(it) != null }
+        val mediaId = exactEntryId(media, projection) ?: return null
+        return projection.entryByMediaId[mediaId]?.score
+            ?.takeIf { it > 0.0 }
+            ?.let { (it / 10.0).coerceIn(1.0, 10.0) }
     }
 
-    override suspend fun fetchRatings(profileId: Int, scope: TrackingRatingScope): List<TrackingRatingRecord> {
-        scope(profileId)
-        if (scope !in supportedScopes) return emptyList()
+    override suspend fun rate(
+        profileId: Int,
+        media: TrackingMediaReference,
+        rating: Int?,
+    ): TrackingMutationResult {
+        if (!supports(media)) return TrackingMutationResult(attemptedCount = 1, notFoundCount = 1)
+        require(rating == null || rating in 1..10)
+        val scope = sync.currentScope()
+        if (scope.profileId != profileId) throw CancellationException("AniList profile changed")
         val projection = sync.currentProjection()
-        return projection.entryByMediaId.values.mapNotNull { entry ->
-            val media = entry.media ?: return@mapNotNull null
-            if (entry.score <= 0.0) return@mapNotNull null
-            val entryScope = if (media.isMovie) TrackingRatingScope.MOVIE else TrackingRatingScope.SHOW
-            if (entryScope != scope) return@mapNotNull null
-            val mapping = projection.mapping(entry.mediaId)
-            TrackingRatingRecord(
-                scope = entryScope,
-                ids = TrackingExternalIds(
-                    imdb = mapping?.imdb,
-                    mal = mapping?.mal ?: media.idMal,
-                    anidb = mapping?.anidb,
-                    anilist = media.id,
-                    kitsu = mapping?.kitsu,
-                ),
-                rating = (entry.score / 10.0).roundToInt().coerceIn(TRACKING_RATING_MIN, TRACKING_RATING_MAX),
-            )
-        }
-    }
-
-    override suspend fun setRating(profileId: Int, target: TrackingRatingTarget, rating: Int) {
-        val authScope = scope(profileId)
-        val mediaId = resolve(target) ?: throw TrackingRatingException("This title could not be found on AniList")
-        writes.setScore(authScope, mediaId, rating.coerceIn(TRACKING_RATING_MIN, TRACKING_RATING_MAX) * 10)
-    }
-
-    override suspend fun removeRating(profileId: Int, target: TrackingRatingTarget) {
-        val authScope = scope(profileId)
-        val mediaId = resolve(target) ?: return
-        writes.setScore(authScope, mediaId, 0)
-    }
-
-    private suspend fun resolve(target: TrackingRatingTarget): Long? {
-        val projection = sync.currentProjection()
-        listOfNotNull(target.catalog?.contentId, target.ids.imdb)
-            .firstNotNullOfOrNull { projection.mediaIdFor(it) }
-            ?.let { return it }
+        val mediaId = exactEntryId(media, projection) ?: writes.resolve(media)?.mediaId
+            ?: return TrackingMutationResult(attemptedCount = 1, notFoundCount = 1)
         return try {
-            writes.resolve(
-                TrackingMediaReference(
-                    kind = if (target.scope == TrackingRatingScope.MOVIE) TrackingMediaKind.MOVIE else target.kind,
-                    title = target.title,
-                    year = target.year,
-                    ids = target.ids,
-                    catalog = target.catalog,
-                ),
-            )?.mediaId
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            null
+            writes.setScore(scope, mediaId, (rating ?: 0) * 10)
+            TrackingMutationResult(attemptedCount = 1)
+        } catch (error: AniListNotFoundException) {
+            TrackingMutationResult(attemptedCount = 1, notFoundCount = 1)
         }
     }
 
-    private fun scope(profileId: Int) = sync.currentScope().also {
-        if (it.profileId != profileId) throw CancellationException("AniList profile changed")
+    private fun exactEntryId(media: TrackingMediaReference, projection: AniListProjection): Long? {
+        val ids = media.ids
+        ids.anilist?.let { return it }
+        val keys = listOfNotNull(
+            ids.mal?.let { "mal:$it" },
+            ids.kitsu?.let { "kitsu:$it" },
+            ids.anidb?.let { "anidb:$it" },
+        )
+        if (keys.isNotEmpty()) {
+            return keys.firstNotNullOfOrNull { key -> projection.franchiseMediaIds(key).singleOrNull() }
+        }
+        return listOfNotNull(media.catalog?.contentId, ids.imdb)
+            .firstNotNullOfOrNull { key -> projection.franchiseMediaIds(key).singleOrNull() }
     }
 }
