@@ -10,13 +10,13 @@ permissions:
 
 concurrency:
   group: anilist-testing-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test-and-build:
     if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/testing'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     env:
       # Public client configuration from NuvioMedia/self-host/.env.example.
       # Never use a service-role key or a private server credential here.
@@ -32,24 +32,62 @@ jobs:
           java-version: 17
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
-      - name: Prepare runtime properties
-        run: touch local.properties
+        with:
+          cache-read-only: false
+      - name: Prepare runtime properties and size Gradle for runner
+        shell: bash
+        run: |
+          touch local.properties
+          free -m
+          df -h .
+          cpus="$(nproc)"
+          ram_mib="$(awk '/^MemTotal:/ { print int($2/1024) }' /proc/meminfo)"
+          # Leave headroom for native tools, the OS, and non-heap JVM memory.
+          if (( ram_mib >= 14000 )); then
+            gradle_heap=8192
+            kotlin_heap=3072
+            workers=$(( cpus < 4 ? cpus : 4 ))
+          else
+            gradle_heap=4096
+            kotlin_heap=1536
+            workers=$(( cpus < 2 ? cpus : 2 ))
+          fi
+          echo "Runner: ${ram_mib} MiB RAM, ${cpus} CPUs; Gradle heap ${gradle_heap} MiB; Kotlin heap ${kotlin_heap} MiB; workers ${workers}"
+          # Only change the ephemeral runner copy, not the source configuration.
+          sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
       - name: Run AniList and Calendar regression tests
         shell: bash
         run: |
+          set -o pipefail
           # Retry only the specific transient plugin-resolution failure seen in build #3.
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace 2>&1 | tee "$log"; then
+          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
             exit 0
           fi
           if grep -Fq "could not resolve plugin artifact 'org.jetbrains.compose:org.jetbrains.compose.gradle.plugin:" "$log"; then
-            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace
+            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
           else
             exit 1
           fi
       - name: Build optimized non-debuggable ARM64 APK
-        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Emit lightweight diagnostics even when R8 has no progress output.
+          (
+            while true; do
+              echo "--- build diagnostics $(date -u +%FT%TZ) ---"
+              free -m
+              vmstat 1 2
+              ps -eo pid,comm,pcpu,pmem,rss,etime --sort=-rss | head -n 12 || true
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+          ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Verify ARM64-only APK
         run: |
           python3 - <<'PY'
