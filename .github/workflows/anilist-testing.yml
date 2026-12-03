@@ -31,13 +31,27 @@ jobs:
         run: touch local.properties
       - name: Run AniList Upcoming regression tests
         run: ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
-      - name: Build fullDebug APK
+      - name: Build optimized ARM64 debug APK
         run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace
+      - name: Verify ARM64-only APK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          apk = Path("androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk")
+          with zipfile.ZipFile(apk) as z:
+              abis = {p.split("/")[1] for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")}
+          print("Packaged ABIs:", sorted(abis))
+          if abis != {"arm64-v8a"}:
+              raise SystemExit(f"Unexpected native ABIs: {abis}")
+          print(f"APK size: {apk.stat().st_size / 1_000_000:.2f} MB")
+          apk.rename(apk.with_name("Nuvio-AniList-arm64.apk"))
+          PY
       - name: Upload test APK
         uses: actions/upload-artifact@v7
         with:
-          name: Nuvio-AniList-testing-debug
-          path: androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk
+          name: Nuvio-AniList-arm64
+          path: androidApp/build/outputs/apk/full/debug/Nuvio-AniList-arm64.apk
           archive: false
           if-no-files-found: error
           retention-days: 7
