@@ -93,6 +93,7 @@ import com.nuvio.app.features.watchprogress.WatchProgressSourceCoordinator
 import com.nuvio.app.features.watchprogress.buildContinueWatchingEpisodeSubtitle
 import com.nuvio.app.features.watchprogress.continueWatchingEntries
 import com.nuvio.app.features.watchprogress.toContinueWatchingItem
+import com.nuvio.app.features.watchprogress.titleWithAddonFallback
 import com.nuvio.app.features.watchprogress.toUpNextContinueWatchingItem
 import com.nuvio.app.core.ui.DisintegrationRequest
 import com.nuvio.app.core.poster.withCustomPosterUrls
@@ -1511,7 +1512,7 @@ private suspend fun resolveHomeNextUpCandidate(
         val nextVideo = metadataVideo?.copy(released = scheduledVideo.released, available = false)
             ?: scheduledVideo
         val seedWithArtwork = aniListSeed.copy(
-            title = meta?.name?.takeIf(String::isNotBlank) ?: aniListSeed.title,
+            title = aniListSeed.titleWithAddonFallback(meta?.name),
             logo = meta?.logo ?: aniListSeed.logo,
             poster = meta?.poster ?: aniListSeed.poster,
             background = meta?.background ?: aniListSeed.background,
@@ -1579,6 +1580,7 @@ private suspend fun resolveHomeNextUpCandidate(
     }
     val metadataDecision = classifyHomeNextUpCandidateMetadata(
         freshItem = completedEntry.toContinueWatchingSeed(meta)
+            .copy(title = aniListSeed?.titleWithAddonFallback(meta.name) ?: meta.name)
             .toUpNextContinueWatchingItem(nextEpisode),
         cachedFallbackItem = cachedFallbackItem,
         dismissedNextUpKeys = dismissedNextUpKeys,

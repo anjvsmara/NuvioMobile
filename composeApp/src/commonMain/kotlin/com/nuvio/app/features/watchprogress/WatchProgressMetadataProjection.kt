@@ -1,6 +1,9 @@
 package com.nuvio.app.features.watchprogress
 
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.anilist.ANILIST_SOURCE_PROGRESS
+import com.nuvio.app.features.anilist.ANILIST_SOURCE_NEXT
+import com.nuvio.app.features.anilist.ANILIST_SOURCE_LOCAL
 import com.nuvio.app.features.tracking.WatchProgressSource
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
@@ -14,6 +17,20 @@ internal fun WatchProgressEntry.metadataKey(): WatchProgressMetadataKey = WatchP
     metaId = parentMetaId,
     metaType = parentMetaType.ifBlank { contentType },
 )
+
+/** Keep the AniList display-title preference independent of addon artwork enrichment. */
+internal fun WatchProgressEntry.titleWithAddonFallback(addonTitle: String?): String {
+    val isAniList = source == ANILIST_SOURCE_PROGRESS ||
+        source == ANILIST_SOURCE_NEXT || source == ANILIST_SOURCE_LOCAL
+    val isUsefulTitle = title.isNotBlank() &&
+        !title.equals(parentMetaId, ignoreCase = true) &&
+        !Regex("""AniList \d+""", RegexOption.IGNORE_CASE).matches(title.trim())
+    return if (isAniList && isUsefulTitle) {
+        title
+    } else {
+        addonTitle?.takeIf(String::isNotBlank) ?: title
+    }
+}
 
 internal fun enrichWatchProgressEntry(
     current: WatchProgressEntry,
@@ -32,7 +49,7 @@ internal fun enrichWatchProgressEntry(
         } else {
             current.videoId
         },
-        title = meta.name.takeIf(String::isNotBlank) ?: current.title,
+        title = current.titleWithAddonFallback(meta.name),
         poster = meta.poster?.takeIf(String::isNotBlank) ?: current.poster,
         background = meta.background?.takeIf(String::isNotBlank) ?: current.background,
         logo = meta.logo?.takeIf(String::isNotBlank) ?: current.logo,

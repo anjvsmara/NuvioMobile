@@ -121,7 +121,18 @@ internal class AniListProjection(
     val continueWatching: List<WatchProgressEntry> = buildContinueWatching()
 
     fun progressEntries(localPlayback: List<WatchProgressEntry>): List<WatchProgressEntry> {
-        val local = localPlayback.filterNot { it.isEffectivelyCompleted }
+        val local = localPlayback.filterNot { it.isEffectivelyCompleted }.map { entry ->
+            // A local resume entry may have inherited a romaji addon title. Match a
+            // single AniList media entry before changing only its display title.
+            val candidates = franchiseMediaIds(entry.parentMetaId)
+            val matching = if (candidates.size == 1) candidates.singleOrNull() else {
+                candidates.filter { seasonNumber(it) == entry.seasonNumber }.singleOrNull()
+            }
+            val media = matching?.let { entryByMediaId[it]?.media }
+            val preferred = media?.displayTitle()
+            if (preferred.isNullOrBlank() || preferred == "AniList ${media?.id}") entry
+            else entry.copy(title = preferred)
+        }
         val localContentIds = local.mapTo(mutableSetOf()) { it.parentMetaId.lowercase() }
         return (local + continueWatching.filter { candidate ->
             candidate.source == ANILIST_SOURCE_PROGRESS || candidate.parentMetaId.lowercase() !in localContentIds
