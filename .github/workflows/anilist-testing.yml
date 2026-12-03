@@ -34,17 +34,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
       - name: Prepare runtime properties
         run: touch local.properties
-      - name: Run AniList Upcoming regression tests
+      - name: Run AniList and Calendar regression tests
         shell: bash
         run: |
           # Retry only the specific transient plugin-resolution failure seen in build #3.
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace 2>&1 | tee "$log"; then
+          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace 2>&1 | tee "$log"; then
             exit 0
           fi
           if grep -Fq "could not resolve plugin artifact 'org.jetbrains.compose:org.jetbrains.compose.gradle.plugin:" "$log"; then
-            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace
+            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace
           else
             exit 1
           fi
@@ -62,13 +62,13 @@ jobs:
           if abis != {"arm64-v8a"}:
               raise SystemExit(f"Unexpected native ABIs: {abis}")
           print(f"APK size: {apk.stat().st_size / 1_000_000:.2f} MB")
-          apk.rename(apk.with_name("Nuvio-arm64.apk"))
+          apk.rename(apk.with_name("Nuvio-Extra-arm64.apk"))
           PY
       - name: Upload test APK
         uses: actions/upload-artifact@v7
         with:
-          name: Nuvio-arm64
-          path: androidApp/build/outputs/apk/full/debug/Nuvio-arm64.apk
+          name: Nuvio-Extra-arm64
+          path: androidApp/build/outputs/apk/full/debug/Nuvio-Extra-arm64.apk
           archive: false
           if-no-files-found: error
           retention-days: 7

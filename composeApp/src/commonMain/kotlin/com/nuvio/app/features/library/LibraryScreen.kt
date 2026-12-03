@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -120,6 +121,7 @@ fun LibraryScreen(
         LibraryRepository.ensureLoaded()
         LibraryRepository.uiState
     }.collectAsStateWithLifecycle()
+    var showReleaseCalendar by rememberSaveable { mutableStateOf(false) }
     val libraryPosterPattern by remember {
         CustomPosterUrlRepository.ensureLoaded()
         CustomPosterUrlRepository.pattern
@@ -352,6 +354,13 @@ fun LibraryScreen(
                             actions = {
                                 if (sourceMode == LibraryViewMode.Saved) {
                                     LibraryListManagementButton()
+                                    IconButton(onClick = { showReleaseCalendar = true }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CalendarMonth,
+                                            contentDescription = stringResource(Res.string.library_calendar_open),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                     val targetLayout = if (displaySettings.layoutMode == LibraryLayoutMode.HORIZONTAL) {
                                         LibraryLayoutMode.VERTICAL
                                     } else {
@@ -552,6 +561,9 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+    if (showReleaseCalendar) {
+        LibraryReleaseCalendar(items = uiState.items, onDismiss = { showReleaseCalendar = false }, onPosterClick = onPosterClick)
     }
 }
 
