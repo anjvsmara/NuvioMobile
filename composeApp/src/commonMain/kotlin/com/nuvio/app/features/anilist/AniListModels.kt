@@ -221,6 +221,20 @@ internal fun AniListMedia.currentEpisodeCount(): Int {
     return ceil
 }
 
+/** Only use a real scheduled episode that immediately follows tracked progress. */
+internal fun AniListEntry.scheduledNextEpisode(): AniListAiringEpisode? {
+    val currentMedia = media ?: return null
+    if (!status.equals(AniListListStatus.CURRENT, ignoreCase = true) ||
+        !currentMedia.status.equals(AniListMediaStatus.RELEASING, ignoreCase = true) ||
+        currentMedia.isMovie || progress <= 0 || progress == Int.MAX_VALUE
+    ) return null
+    val next = currentMedia.nextAiringEpisode ?: return null
+    if (next.episode != progress + 1 || (next.airingAt ?: 0L) <= 0L) return null
+    val total = currentMedia.totalEpisodeCount()
+    if (total > 0 && progress >= total) return null
+    return next
+}
+
 internal fun AniListMedia.totalEpisodeCount(): Int = episodes ?: -1
 
 internal fun AniListMedia.releaseYear(): Int? = seasonYear ?: startDate?.year

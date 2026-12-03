@@ -46,6 +46,8 @@ import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryRepository
 import com.nuvio.app.features.cloud.CloudLibraryUiState
 import com.nuvio.app.features.cloud.findPlaybackTargetForProgress
+import com.nuvio.app.features.anilist.ANILIST_SOURCE_PROGRESS
+import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
@@ -1487,6 +1489,45 @@ private suspend fun resolveHomeNextUpCandidate(
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
         null
+    }
+    // AniList's exact next-airing schedule can supply a missing future episode without
+    // changing the metadata provider or the next-up behavior of other tracking sources.
+    val aniListSeed = watchProgressEntries.firstOrNull { entry ->
+        entry.source == ANILIST_SOURCE_PROGRESS &&
+            entry.parentMetaId == contentId &&
+            entry.seasonNumber == completedEntry.seasonNumber &&
+            entry.episodeNumber == completedEntry.episodeNumber &&
+            entry.lastUpdatedEpochMs == completedEntry.markedAtEpochMs
+    }
+    val scheduledVideo = aniListSeed?.let { seed ->
+        AniListTracker.sync.currentProjection().scheduledNextVideo(seed, WatchProgressClock.nowEpochMs())
+    }
+    if (aniListSeed != null && scheduledVideo != null) {
+        if (!showUnairedNextUp) return HomeNextUpResolutionAttempt.conclusiveNone()
+        val metadataVideo = meta?.videos?.firstOrNull { video ->
+            video.id == scheduledVideo.id ||
+                (video.season == scheduledVideo.season && video.episode == scheduledVideo.episode)
+        }
+        val nextVideo = metadataVideo?.copy(released = scheduledVideo.released, available = false)
+            ?: scheduledVideo
+        val seedWithArtwork = aniListSeed.copy(
+            title = meta?.name?.takeIf(String::isNotBlank) ?: aniListSeed.title,
+            logo = meta?.logo ?: aniListSeed.logo,
+            poster = meta?.poster ?: aniListSeed.poster,
+            background = meta?.background ?: aniListSeed.background,
+        )
+        val decision = classifyHomeNextUpCandidateMetadata(
+            freshItem = seedWithArtwork.toUpNextContinueWatchingItem(nextVideo),
+            cachedFallbackItem = cachedFallbackItem,
+            dismissedNextUpKeys = dismissedNextUpKeys,
+        )
+        return when (decision.outcome) {
+            HomeNextUpCandidateMetadataOutcome.Dismissed -> HomeNextUpResolutionAttempt.conclusiveNone()
+            HomeNextUpCandidateMetadataOutcome.Transient -> HomeNextUpResolutionAttempt.transientFailure()
+            HomeNextUpCandidateMetadataOutcome.Ready -> HomeNextUpResolutionAttempt.success(
+                contentId to (completedEntry.markedAtEpochMs to decision.item),
+            )
+        }
     }
     if (meta == null) {
         return HomeNextUpResolutionAttempt.transientFailure()

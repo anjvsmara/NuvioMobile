@@ -1,5 +1,6 @@
 package com.nuvio.app.features.anilist
 
+import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.home.PosterShape
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibrarySection
@@ -202,6 +203,33 @@ internal class AniListProjection(
         return ((date?.year ?: 9999).toLong() * 10_000L) + ((date?.month ?: 12) * 100L) + (date?.day ?: 31)
     }
 
+    /** The next airing is tied to the exact completed AniList seed, not merely a franchise ID. */
+    fun scheduledNextVideo(seed: WatchProgressEntry, nowEpochMs: Long): MetaVideo? {
+        if (seed.source != ANILIST_SOURCE_PROGRESS || !seed.isEffectivelyCompleted) return null
+        val mediaId = seed.trackingProviderItemId?.removePrefix("anilist:")?.toLongOrNull() ?: return null
+        val entry = entryByMediaId[mediaId] ?: return null
+        val scheduled = entry.scheduledNextEpisode() ?: return null
+        val airingAt = scheduled.airingAt ?: return null
+        if (airingAt <= nowEpochMs / 1_000L) return null
+        val mapping = mappingByMediaId[mediaId] ?: return null
+        val contentId = contentIdByMediaId[mediaId] ?: return null
+        if (!seed.parentMetaId.equals(contentId, ignoreCase = true)) return null
+        if (snapshot.dismissed[mediaId] == entry.updatedAt) return null
+        val (seedSeason, seedEpisode) = mapping.coordinates(contentId, entry.progress)
+        if (seed.seasonNumber != seedSeason || seed.episodeNumber != seedEpisode) return null
+        val (season, episode) = mapping.coordinates(contentId, scheduled.episode ?: return null)
+        if (season <= 0 || episode <= 0) return null
+        val release = runCatching { kotlin.time.Instant.fromEpochSeconds(airingAt).toString() }.getOrNull() ?: return null
+        return MetaVideo(
+            id = aniListVideoId(contentId, season, episode),
+            title = "",
+            released = release,
+            available = false,
+            season = season,
+            episode = episode,
+        )
+    }
+
     private fun buildContinueWatching(): List<WatchProgressEntry> {
         val visited = mutableSetOf<Long>()
         return listEntries.mapNotNull { entry ->
@@ -212,7 +240,9 @@ internal class AniListProjection(
                 return@mapNotNull null
             }
             val nextEpisodeToWatch = entry.progress + 1
-            if (nextEpisodeToWatch > media.currentEpisodeCount()) return@mapNotNull null
+            if (nextEpisodeToWatch > media.currentEpisodeCount() && entry.scheduledNextEpisode() == null) {
+                return@mapNotNull null
+            }
             if (snapshot.dismissed[entry.mediaId] == entry.updatedAt) return@mapNotNull null
             val mapping = mappingByMediaId[entry.mediaId] ?: return@mapNotNull null
             val contentId = contentIdByMediaId[entry.mediaId] ?: return@mapNotNull null
