@@ -155,26 +155,9 @@ internal fun LazyListScope.trackingSettingsContent(
             TrackingDataSources(
                 isTablet = isTablet,
                 settingsUiState = settingsUiState,
-                traktConnected = traktUiState.mode == TraktConnectionMode.CONNECTED,
+                traktConnected = false,
                 simklConnected = simklUiState.mode == SimklConnectionMode.CONNECTED,
             )
-        }
-    }
-
-    if (traktUiState.mode == TraktConnectionMode.CONNECTED) {
-        item {
-            SettingsSection(
-                title = stringResource(Res.string.settings_tracking_viewing_discovery),
-                isTablet = isTablet,
-            ) {
-                TrackingViewingAndDiscovery(
-                    isTablet = isTablet,
-                    settingsUiState = settingsUiState,
-                    traktConnected = true,
-                    commentsEnabled = commentsEnabled,
-                    onCommentsEnabledChange = onCommentsEnabledChange,
-                )
-            }
         }
     }
 
@@ -197,16 +180,6 @@ internal fun LazyListScope.trackingSettingsContent(
         }
     }
 
-    if (mdbListConnected) {
-        item {
-            SettingsSection(
-                title = stringResource(Res.string.settings_tracking_mdblist_section),
-                isTablet = isTablet,
-            ) {
-                MdbListLibraryListsSection(isTablet = isTablet)
-            }
-        }
-    }
 }
 
 private enum class TrackingDataPicker {
@@ -230,7 +203,7 @@ private fun TrackingDataSources(
         WatchProgressSourceCoordinator.ensureStarted()
         WatchProgressSourceCoordinator.uiState
     }.collectAsStateWithLifecycle()
-    val mdblistConnected by remember { MdbListTracker.ensureLoaded(); MdbListTracker.isAuthenticated }.collectAsStateWithLifecycle()
+    val mdblistConnected = false
     val anilistConnected by remember { AniListTracker.ensureLoaded(); AniListTracker.isAuthenticated }.collectAsStateWithLifecycle()
     val connectedProviders = buildSet {
         if (traktConnected) add(TrackingProviderId.TRAKT)
@@ -539,25 +512,11 @@ private fun librarySourceOptions(
             description = stringResource(Res.string.settings_tracking_nuvio_library_description),
         ),
         TrackingPickerOption(
-            value = LibrarySourceMode.TRAKT,
-            title = stringResource(Res.string.trakt_library_source_trakt),
-            description = stringResource(Res.string.settings_tracking_trakt_library_description),
-            enabled = traktAvailable,
-            unavailableReason = trackingUnavailableReason(TrackingBrand.TRAKT, traktAvailable),
-        ),
-        TrackingPickerOption(
             value = LibrarySourceMode.SIMKL,
             title = stringResource(Res.string.tracking_source_simkl),
             description = stringResource(Res.string.settings_tracking_simkl_library_description),
             enabled = simklAvailable,
             unavailableReason = trackingUnavailableReason(TrackingBrand.SIMKL, simklAvailable),
-        ),
-        TrackingPickerOption(
-            value = LibrarySourceMode.MDBLIST,
-            title = stringResource(Res.string.tracking_source_mdblist),
-            description = stringResource(Res.string.settings_mdblist_library_description),
-            enabled = mdblistConnected,
-            unavailableReason = trackingUnavailableReason(TrackingBrand.MDBLIST, mdblistConnected),
         ),
         TrackingPickerOption(
             value = LibrarySourceMode.ANILIST,
@@ -585,25 +544,11 @@ private fun watchProgressSourceOptions(
             description = stringResource(Res.string.settings_tracking_nuvio_progress_description),
         ),
         TrackingPickerOption(
-            value = WatchProgressSource.TRAKT,
-            title = stringResource(Res.string.trakt_watch_progress_source_trakt),
-            description = stringResource(Res.string.settings_tracking_trakt_progress_description),
-            enabled = traktAvailable,
-            unavailableReason = trackingUnavailableReason(TrackingBrand.TRAKT, traktAvailable),
-        ),
-        TrackingPickerOption(
             value = WatchProgressSource.SIMKL,
             title = stringResource(Res.string.tracking_source_simkl),
             description = stringResource(Res.string.settings_tracking_simkl_progress_description),
             enabled = simklAvailable,
             unavailableReason = trackingUnavailableReason(TrackingBrand.SIMKL, simklAvailable),
-        ),
-        TrackingPickerOption(
-            value = WatchProgressSource.MDBLIST,
-            title = stringResource(Res.string.tracking_source_mdblist),
-            description = stringResource(Res.string.settings_mdblist_progress_description),
-            enabled = mdblistConnected,
-            unavailableReason = trackingUnavailableReason(TrackingBrand.MDBLIST, mdblistConnected),
         ),
         TrackingPickerOption(
             value = WatchProgressSource.ANILIST,
@@ -641,13 +586,6 @@ private fun recommendationsSourceOptions(
             description = stringResource(Res.string.settings_tracking_tmdb_recommendations_description),
         ),
         TrackingPickerOption(
-            value = MoreLikeThisSourcePreference.TRAKT,
-            title = stringResource(Res.string.trakt_more_like_this_source_trakt),
-            description = stringResource(Res.string.settings_tracking_trakt_recommendations_description),
-            enabled = traktAvailable,
-            unavailableReason = trackingUnavailableReason(TrackingBrand.TRAKT, traktAvailable),
-        ),
-        TrackingPickerOption(
             value = MoreLikeThisSourcePreference.SIMKL,
             title = stringResource(Res.string.trakt_more_like_this_source_simkl),
             description = stringResource(Res.string.settings_tracking_simkl_recommendations_description),
@@ -673,13 +611,6 @@ private fun ratingSourceOptions(
         description = stringResource(Res.string.settings_tracking_ratings_simkl_description),
         enabled = simklConnected,
         unavailableReason = trackingUnavailableReason(TrackingBrand.SIMKL, simklConnected),
-    ),
-    TrackingPickerOption(
-        value = TrackingProviderId.MDBLIST,
-        title = ratingSourceLabel(TrackingProviderId.MDBLIST),
-        description = stringResource(Res.string.settings_tracking_ratings_mdblist_description),
-        enabled = mdblistConnected,
-        unavailableReason = trackingUnavailableReason(TrackingBrand.MDBLIST, mdblistConnected),
     ),
 )
 

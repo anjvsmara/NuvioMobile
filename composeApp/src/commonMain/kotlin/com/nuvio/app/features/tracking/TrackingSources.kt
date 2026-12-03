@@ -26,11 +26,18 @@ enum class WatchProgressSource {
     }
 }
 
-val DEFAULT_WATCH_PROGRESS_SOURCE: WatchProgressSource = WatchProgressSource.TRAKT
-val DEFAULT_LIBRARY_SOURCE_MODE: LibrarySourceMode = LibrarySourceMode.TRAKT
+val DEFAULT_WATCH_PROGRESS_SOURCE: WatchProgressSource = WatchProgressSource.NUVIO_SYNC
+val DEFAULT_LIBRARY_SOURCE_MODE: LibrarySourceMode = LibrarySourceMode.LOCAL
 
 fun librarySourceModeFromStorage(value: String?): LibrarySourceMode =
     LibrarySourceMode.entries.firstOrNull { it.name == value } ?: DEFAULT_LIBRARY_SOURCE_MODE
+
+// Legacy enum values remain readable; only exposed preferences are normalized.
+internal fun WatchProgressSource.visiblePreference(): WatchProgressSource =
+    if (this == WatchProgressSource.TRAKT || this == WatchProgressSource.MDBLIST) WatchProgressSource.NUVIO_SYNC else this
+
+internal fun LibrarySourceMode.visiblePreference(): LibrarySourceMode =
+    if (this == LibrarySourceMode.TRAKT || this == LibrarySourceMode.MDBLIST) LibrarySourceMode.LOCAL else this
 
 val LibrarySourceMode.providerId: TrackingProviderId?
     get() = when (this) {

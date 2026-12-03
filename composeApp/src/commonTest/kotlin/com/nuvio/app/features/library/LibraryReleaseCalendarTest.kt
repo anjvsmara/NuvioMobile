@@ -14,7 +14,9 @@ class LibraryReleaseCalendarTest {
     @Test fun mondayFirstAndMonthNavigation() {
         val month = LibraryCalendarMonth(2026, 12)
         val cells = libraryCalendarCells(month)
-        assertEquals(42, cells.size)
+        assertEquals(35, cells.size)
+        assertEquals(42, libraryCalendarCells(LibraryCalendarMonth(2026, 3)).size)
+        assertEquals(28, libraryCalendarCells(LibraryCalendarMonth(2027, 2)).size)
         assertNull(cells[0])
         assertEquals("2026-12-01", cells[1]?.iso)
         assertEquals("2027-01", month.next().key)

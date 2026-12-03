@@ -29,6 +29,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -661,15 +665,15 @@ private fun LibraryCalendarCard(
     }
     Surface(
         modifier = swipeModifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(28.dp),
         border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f),
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
         ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
@@ -678,7 +682,7 @@ private fun LibraryCalendarCard(
             ) {
                 IconButton(
                     onClick = onPrevious,
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
@@ -690,13 +694,21 @@ private fun LibraryCalendarCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 3.dp),
                 ) {
                     Text(
-                        text = month.displayTitle,
-                        style = MaterialTheme.typography.titleLarge,
+                        text = buildAnnotatedString {
+                            append(localizedMonthName(month.month))
+                            append(" ")
+                            withStyle(SpanStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)) {
+                                append(month.year.toString())
+                            }
+                        },
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp),
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = libraryCalendarReleaseCountText(monthEventCount),
@@ -706,20 +718,20 @@ private fun LibraryCalendarCard(
                 }
                 Surface(
                     modifier = Modifier.clickable(onClick = onToday),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = lerp(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, 0.07f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(50),
                 ) {
                     Text(
                         text = stringResource(Res.string.library_calendar_today),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
                 IconButton(
                     onClick = onNext,
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
@@ -891,7 +903,7 @@ private fun LibraryCalendarAgendaHeader(
             )
         }
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = lerp(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, 0.07f),
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             shape = RoundedCornerShape(50),
         ) {
@@ -917,11 +929,11 @@ private fun libraryCalendarReleaseCountText(count: Int): String =
 private fun LibraryCalendarNoDayEvents() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
         ),
     ) {
         Row(
@@ -977,11 +989,11 @@ private fun LibraryCalendarEventRow(
     }
     Surface(
         modifier = modifier.padding(bottom = 10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(
             1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f),
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.38f),
         ),
     ) {
         Row(
@@ -1042,7 +1054,7 @@ private fun LibraryCalendarEventArtwork(event: LibraryCalendarEvent) {
         modifier = Modifier
             .size(width = 104.dp, height = 62.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(lerp(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, 0.07f)),
         contentAlignment = Alignment.Center,
     ) {
         if (!event.imageUrl.isNullOrBlank()) {
@@ -1222,7 +1234,7 @@ internal fun libraryCalendarCells(month: LibraryCalendarMonth): List<LibraryCale
     for (day in 1..days) {
         cells += LibraryCalendarDate(month.year, month.month, day)
     }
-    while (cells.size < 42) {
+    while (cells.size % 7 != 0) {
         cells += null
     }
     return cells

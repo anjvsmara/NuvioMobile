@@ -38,6 +38,18 @@ class TrackingSourcesTest {
     }
 
     @Test
+    fun `hidden preferences fall back without changing supported choices`() {
+        assertEquals(WatchProgressSource.NUVIO_SYNC, WatchProgressSource.TRAKT.visiblePreference())
+        assertEquals(WatchProgressSource.NUVIO_SYNC, WatchProgressSource.MDBLIST.visiblePreference())
+        assertEquals(WatchProgressSource.ANILIST, WatchProgressSource.ANILIST.visiblePreference())
+        assertEquals(WatchProgressSource.SIMKL, WatchProgressSource.SIMKL.visiblePreference())
+        assertEquals(LibrarySourceMode.LOCAL, LibrarySourceMode.TRAKT.visiblePreference())
+        assertEquals(LibrarySourceMode.LOCAL, LibrarySourceMode.MDBLIST.visiblePreference())
+        assertEquals(LibrarySourceMode.ANILIST, LibrarySourceMode.ANILIST.visiblePreference())
+        assertEquals(LibrarySourceMode.SIMKL, LibrarySourceMode.SIMKL.visiblePreference())
+    }
+
+    @Test
     fun `local sources have no remote provider`() {
         assertNull(WatchProgressSource.NUVIO_SYNC.providerId)
         assertNull(LibrarySourceMode.LOCAL.providerId)

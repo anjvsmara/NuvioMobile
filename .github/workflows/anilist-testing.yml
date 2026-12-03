@@ -36,8 +36,14 @@ jobs:
           cache-read-only: false
       - name: Prepare runtime properties and size Gradle for runner
         shell: bash
+        env:
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
         run: |
-          touch local.properties
+          if [[ -z "${SIMKL_CLIENT_ID:-}" ]]; then
+            echo "::error::Missing SIMKL_CLIENT_ID Actions secret"
+            exit 1
+          fi
+          printf 'SIMKL_CLIENT_ID=%s\nSIMKL_REDIRECT_URI=nuvio://auth/simkl\nSIMKL_APP_NAME=Nuvio Extra\n' "$SIMKL_CLIENT_ID" > local.properties
           free -m
           df -h .
           cpus="$(nproc)"
@@ -63,11 +69,11 @@ jobs:
           # Retry only the specific transient plugin-resolution failure seen in build #3.
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
+          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
             exit 0
           fi
           if grep -Fq "could not resolve plugin artifact 'org.jetbrains.compose:org.jetbrains.compose.gradle.plugin:" "$log"; then
-            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
+            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
           else
             exit 1
           fi

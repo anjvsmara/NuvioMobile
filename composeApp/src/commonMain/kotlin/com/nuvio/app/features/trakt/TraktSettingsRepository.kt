@@ -4,6 +4,7 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.features.library.LibrarySourceMode
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.tracking.visiblePreference
 import com.nuvio.app.features.simkl.DEFAULT_SIMKL_ANIME_ID_PREFERENCE
 import com.nuvio.app.features.simkl.SimklAnimeIdPreference
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -52,7 +53,7 @@ enum class MoreLikeThisSourcePreference {
     }
 }
 
-val DEFAULT_MORE_LIKE_THIS_SOURCE: MoreLikeThisSourcePreference = MoreLikeThisSourcePreference.TRAKT
+val DEFAULT_MORE_LIKE_THIS_SOURCE: MoreLikeThisSourcePreference = MoreLikeThisSourcePreference.TMDB
 
 data class TraktSettingsUiState(
     val watchProgressSource: WatchProgressSource = DEFAULT_WATCH_PROGRESS_SOURCE,
@@ -103,15 +104,16 @@ object TraktSettingsRepository {
         profileId: Int = ProfileRepository.activeProfileId,
     ) {
         ensureLoaded()
-        if (_uiState.value.watchProgressSource == source) return
-        val nextState = _uiState.value.copy(watchProgressSource = source)
+        val normalized = source.visiblePreference()
+        if (_uiState.value.watchProgressSource == normalized) return
+        val nextState = _uiState.value.copy(watchProgressSource = normalized)
         persist(nextState)
         val authState = AuthRepository.state.value
         if (authState is AuthState.Authenticated && !authState.isAnonymous) {
             ProfileSettingsWatchSourceOutbox.record(
                 accountId = authState.userId,
                 profileId = profileId,
-                source = source,
+                source = normalized,
             )
         }
         _uiState.value = nextState
@@ -127,15 +129,17 @@ object TraktSettingsRepository {
 
     fun setLibrarySourceMode(mode: LibrarySourceMode) {
         ensureLoaded()
-        if (_uiState.value.librarySourceMode == mode) return
-        _uiState.value = _uiState.value.copy(librarySourceMode = mode)
+        val normalized = mode.visiblePreference()
+        if (_uiState.value.librarySourceMode == normalized) return
+        _uiState.value = _uiState.value.copy(librarySourceMode = normalized)
         persist()
     }
 
     fun setMoreLikeThisSource(source: MoreLikeThisSourcePreference) {
         ensureLoaded()
-        if (_uiState.value.moreLikeThisSource == source) return
-        _uiState.value = _uiState.value.copy(moreLikeThisSource = source)
+        val normalized = if (source == MoreLikeThisSourcePreference.TRAKT) MoreLikeThisSourcePreference.TMDB else source
+        if (_uiState.value.moreLikeThisSource == normalized) return
+        _uiState.value = _uiState.value.copy(moreLikeThisSource = normalized)
         persist()
     }
 
@@ -149,8 +153,9 @@ object TraktSettingsRepository {
 
     fun setRatingSource(source: TrackingProviderId?) {
         ensureLoaded()
-        if (_uiState.value.ratingSource == source) return
-        _uiState.value = _uiState.value.copy(ratingSource = source)
+        val normalized = source.takeUnless { it == TrackingProviderId.TRAKT || it == TrackingProviderId.MDBLIST }
+        if (_uiState.value.ratingSource == normalized) return
+        _uiState.value = _uiState.value.copy(ratingSource = normalized)
         persist()
     }
 
@@ -169,12 +174,12 @@ object TraktSettingsRepository {
 
         _uiState.value = if (stored != null) {
             TraktSettingsUiState(
-                watchProgressSource = WatchProgressSource.fromStorage(stored.watchProgressSource),
+                watchProgressSource = WatchProgressSource.fromStorage(stored.watchProgressSource).visiblePreference(),
                 continueWatchingDaysCap = normalizeTraktContinueWatchingDaysCap(stored.continueWatchingDaysCap),
-                librarySourceMode = librarySourceModeFromStorage(stored.librarySourceMode),
-                moreLikeThisSource = MoreLikeThisSourcePreference.fromStorage(stored.moreLikeThisSource),
+                librarySourceMode = librarySourceModeFromStorage(stored.librarySourceMode).visiblePreference(),
+                moreLikeThisSource = MoreLikeThisSourcePreference.fromStorage(stored.moreLikeThisSource).let { if (it == MoreLikeThisSourcePreference.TRAKT) MoreLikeThisSourcePreference.TMDB else it },
                 simklAnimeIdPreference = SimklAnimeIdPreference.fromStorage(stored.simklAnimeIdPreference),
-                ratingSource = TrackingProviderId.fromStorage(stored.ratingSource),
+                ratingSource = TrackingProviderId.fromStorage(stored.ratingSource).takeUnless { it == TrackingProviderId.TRAKT || it == TrackingProviderId.MDBLIST },
             )
         } else {
             TraktSettingsUiState()
