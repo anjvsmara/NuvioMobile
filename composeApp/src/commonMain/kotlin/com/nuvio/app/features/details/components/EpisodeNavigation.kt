@@ -8,6 +8,17 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -171,16 +182,25 @@ internal fun EpisodeNavigationSortSheet(selected: EpisodeNavigationSort, onSelec
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EpisodeNavigationJumpSheet(
-    episodes: List<MetaVideo>,
-    preferred: Int?,
+    episodesBySeason: Map<Int, List<MetaVideo>>,
+    seasons: List<Int>,
+    initialSeason: Int,
+    lastJumpBySeason: Map<Int, Int>,
+    upNextSeason: Int?,
+    upNextEpisode: Int?,
     watched: (MetaVideo) -> Boolean,
-    onSelect: (MetaVideo) -> Unit,
+    onSelect: (Int, MetaVideo) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val todayIsoDate = CurrentDateProvider.todayIsoDate()
+    var season by remember { mutableIntStateOf(initialSeason) }
+    val episodes = episodesBySeason[season].orEmpty()
     val ordered = remember(episodes) { episodes.filter { it.episode != null }.sortedBy { it.episode } }
+    val preferred = lastJumpBySeason[season]?.takeIf { n -> ordered.any { it.episode == n } }
+        ?: upNextEpisode?.takeIf { season == upNextSeason && ordered.any { video -> video.episode == it } }
+        ?: ordered.firstOrNull()?.episode
     val pageCount = ((ordered.size + EPISODE_NAV_PAGE_SIZE - 1) / EPISODE_NAV_PAGE_SIZE).coerceAtLeast(1)
-    var page by remember(ordered, preferred) { mutableIntStateOf(episodeNavigationPage(ordered, preferred)) }
+    var page by remember(season, ordered, preferred) { mutableIntStateOf(episodeNavigationPage(ordered, preferred)) }
     var input by remember { mutableStateOf("") }
     val target = input.toIntOrNull()?.let { n -> ordered.firstOrNull { it.episode == n } }
     val visible = ordered.drop(page * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE)
@@ -196,7 +216,7 @@ internal fun EpisodeNavigationJumpSheet(
             keyboardController?.hide()
             focusManager.clearFocus(force = true)
             // Scroll behind the outgoing sheet rather than waiting for it to disappear.
-            onSelect(episode)
+            onSelect(season, episode)
             scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) }
         }
     }
@@ -214,15 +234,24 @@ internal fun EpisodeNavigationJumpSheet(
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         ) {
             Text(stringResource(Res.string.extra_episode_jump), style = MaterialTheme.typography.titleLarge)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
-            ) {
-                Surface(Modifier.size(NuvioTokens.Space.s4), color = tokens.colors.accent, shape = CircleShape) {}
-                Text(watchedLabel, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textSecondary)
-            }
             // Match the native Search field (NuvioInputField), with numeric IME actions.
             val inputShape = RoundedCornerShape(NuvioTokens.Radius.xl)
+            if (seasons.size > 1) {
+                EpisodeSeasonDropdown(
+                    seasons = seasons,
+                    selectedSeason = season,
+                    enabled = !selecting,
+                    onSelect = { selected ->
+                        if (season != selected) {
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            input = ""
+                            pageDirection = 1
+                            season = selected
+                        }
+                    },
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
@@ -270,7 +299,7 @@ internal fun EpisodeNavigationJumpSheet(
                 }
             }
             AnimatedContent(
-                targetState = page,
+                targetState = season to page,
                 transitionSpec = {
                     val duration = NuvioTokens.Motion.fastMillis
                     val direction = pageDirection
@@ -278,22 +307,31 @@ internal fun EpisodeNavigationJumpSheet(
                         (slideOutHorizontally(tween(duration, easing = NuvioTokens.Motion.standard)) { -direction * it / 4 } + fadeOut(tween(duration)))
                 },
                 label = "episode-page",
-            ) { currentPage ->
+            ) { (shownSeason, currentPage) ->
+                val shownEpisodes = episodesBySeason[shownSeason].orEmpty().filter { it.episode != null }.sortedBy { it.episode }
+                val shownPreferred = lastJumpBySeason[shownSeason]?.takeIf { n -> shownEpisodes.any { it.episode == n } }
+                    ?: upNextEpisode?.takeIf { shownSeason == upNextSeason && shownEpisodes.any { video -> video.episode == it } }
+                    ?: shownEpisodes.firstOrNull()?.episode
                 Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
-                    ordered.drop(currentPage * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE).chunked(5).forEach { row ->
+                    shownEpisodes.drop(currentPage * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE).chunked(5).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
                             row.forEach { episode ->
-                                val unaired = !isReleasedBy(todayIsoDate = todayIsoDate, releasedDate = episode.released)
-                                val seen = !unaired && watched(episode)
-                                val upNext = episode.episode == preferred
+                                val unaired = !isReleasedBy(todayIsoDate = todayIsoDate, releasedDate = episode.released, available = episode.available)
+                                val seen = watched(episode)
+                                val highlighted = episode.episode == shownPreferred
+                                val upNext = highlighted && lastJumpBySeason[shownSeason] == null &&
+                                    shownSeason == upNextSeason && episode.episode == upNextEpisode
                                 val status = listOfNotNull(upNextLabel.takeIf { upNext }, watchedLabel.takeIf { seen }).joinToString(", ")
                                 Surface(
                                     onClick = { selectEpisode(episode) },
-                                    enabled = !selecting,
+                                    enabled = !selecting && shownSeason == season,
                                     modifier = Modifier.weight(1f).height(NuvioTokens.Space.s48)
-                                        .semantics { if (status.isNotEmpty()) stateDescription = status },
+                                        .semantics {
+                                            selected = highlighted
+                                            if (status.isNotEmpty()) stateDescription = status
+                                        },
                                     shape = tokens.shapes.compactCard,
-                                    color = if (upNext) lerp(tokens.colors.surfaceCard, tokens.colors.textPrimary, 0.13f) else tokens.colors.surfaceCard,
+                                    color = if (highlighted) lerp(tokens.colors.surfaceCard, tokens.colors.textPrimary, 0.13f) else tokens.colors.surfaceCard,
                                     contentColor = tokens.colors.textPrimary,
                                 ) {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -305,7 +343,7 @@ internal fun EpisodeNavigationJumpSheet(
                                             style = numberStyle.copy(lineHeight = numberStyle.fontSize, fontFeatureSettings = "tnum"),
                                             color = when {
                                                 unaired -> tokens.colors.textDisabled
-                                                seen && !upNext -> tokens.colors.textSecondary
+                                                seen && !highlighted -> tokens.colors.textSecondary
                                                 else -> tokens.colors.textPrimary
                                             },
                                             maxLines = 1,
@@ -350,3 +388,69 @@ internal fun EpisodeNavigationJumpSheet(
     }
 }
 
+
+@Composable
+private fun EpisodeSeasonDropdown(
+    seasons: List<Int>,
+    selectedSeason: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    val tokens = MaterialTheme.nuvio
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(NuvioTokens.Radius.xl)
+    var expanded by remember { mutableStateOf(false) }
+    var widthPx by remember { mutableIntStateOf(0) }
+    val labels = seasons.associateWith { season ->
+        if (season == 0) stringResource(Res.string.episodes_specials)
+        else stringResource(Res.string.episodes_season, season)
+    }
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .onSizeChanged { widthPx = it.width }
+                .heightIn(min = 44.dp)
+                .clip(shape)
+                .background(tokens.colors.surfaceCard)
+                .border(1.dp, if (expanded) tokens.colors.borderFocus else tokens.colors.borderDefault, shape)
+                .clickable(enabled = enabled) { expanded = true }
+                .padding(horizontal = NuvioTokens.Space.s16, vertical = NuvioTokens.Space.s8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                labels[selectedSeason].orEmpty(),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                color = tokens.colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = tokens.colors.textMuted)
+        }
+        DropdownMenu(
+            expanded = expanded && enabled,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .width(with(density) { widthPx.toDp() })
+                .heightIn(max = 280.dp),
+            shape = shape,
+            containerColor = tokens.colors.surfaceCard,
+        ) {
+            seasons.forEach { season ->
+                NuvioBottomSheetActionRow(
+                    title = labels[season].orEmpty(),
+                    selected = season == selectedSeason,
+                    onClick = {
+                        expanded = false
+                        onSelect(season)
+                    },
+                    trailingContent = {
+                        if (season == selectedSeason) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = tokens.colors.accent, modifier = Modifier.size(tokens.icons.md))
+                        }
+                    },
+                )
+            }
+        }
+    }
+}

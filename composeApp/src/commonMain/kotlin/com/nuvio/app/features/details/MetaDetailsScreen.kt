@@ -1026,7 +1026,9 @@ fun MetaDetailsScreen(
                     sortNavigationEpisodes(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate)
                 }
                 val navigationRowKeys = remember(sortedNavigationEpisodes) { episodeNavigationRowKeys(sortedNavigationEpisodes) }
-                var navigationSheet by remember(meta.id, currentEpisodeListSeason) { mutableStateOf<String?>(null) }
+                var navigationSheet by remember(meta.id) { mutableStateOf<String?>(null) }
+                var lastJumpBySeason by remember(meta.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+                var pendingSeasonJump by remember(meta.id) { mutableStateOf<Triple<Int, MetaVideo, Int>?>(null) }
                 val heroStretchState = rememberHeroStretchState(listState)
                 val density = LocalDensity.current
                 val safeAreaTopPx = with(density) {
@@ -1054,8 +1056,9 @@ fun MetaDetailsScreen(
                     derivedStateOf {
                         val measuredHeroHeightPx = heroHeightPx.intValue
                         val thresholdPx = (measuredHeroHeightPx - safeAreaTopPx).coerceAtLeast(0f)
-                        measuredHeroHeightPx > 0 &&
-                            (listState.firstVisibleItemIndex > 0 || detailScrollOffsetPx() > thresholdPx)
+                        // The hero may be offscreen and not measured after returning from playback.
+                        listState.firstVisibleItemIndex > 0 ||
+                            (measuredHeroHeightPx > 0 && detailScrollOffsetPx() > thresholdPx)
                     }
                 }
                 val heroTrailerSourceUrl = heroTrailerPlaybackSource
@@ -1083,7 +1086,7 @@ fun MetaDetailsScreen(
                                 first?.startsWith(EPISODE_NAV_ROW_PREFIX) == true
                         }
                     }
-                    val jumpToEpisode: (MetaVideo) -> Unit = { video ->
+                    val jumpToEpisode: (Int, MetaVideo) -> Unit = { season, video ->
                         val anchor = listState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item ->
                             val key = item.key as? String ?: return@firstNotNullOfOrNull null
                             when {
@@ -1092,9 +1095,14 @@ fun MetaDetailsScreen(
                                 else -> null
                             }
                         }
+                        video.episode?.let { lastJumpBySeason = lastJumpBySeason + (season to it) }
                         val target = sortedNavigationEpisodes.indexOf(video)
-                        // The jump sheet dismisses itself after initiating the scroll.
-                        if (anchor != null && target >= 0) {
+                        // The episode section starts at the same index for every season.
+                        // Defer cross-season scrolling until the selected season's items are composed.
+                        if (anchor != null && season != currentEpisodeListSeason) {
+                            pendingSeasonJump = Triple(season, video, anchor)
+                            selectedEpisodeListSeason = season
+                        } else if (anchor != null && target >= 0) {
                             detailsScope.launch {
                                 val destination = anchor + target
                                 val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
@@ -1105,6 +1113,17 @@ fun MetaDetailsScreen(
                                 listState.animateScrollToItem(destination, offset)
                             }
                         }
+                    }
+                    LaunchedEffect(pendingSeasonJump, currentEpisodeListSeason, sortedNavigationEpisodes) {
+                        val (season, video, anchor) = pendingSeasonJump ?: return@LaunchedEffect
+                        if (season != currentEpisodeListSeason) return@LaunchedEffect
+                        val target = sortedNavigationEpisodes.indexOf(video)
+                        if (target >= 0) {
+                            val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                            // Explicitly override the old season's lazy-list key anchoring on remeasure.
+                            listState.requestScrollToItem(anchor + target, offset)
+                        }
+                        pendingSeasonJump = null
                     }
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
                     val backdropUrl = meta.background ?: meta.poster
@@ -1459,10 +1478,14 @@ fun MetaDetailsScreen(
                                 }
                             }
                         }
-                        if (navigationSheet == "jump") {
+                        if (navigationSheet == "jump" && currentEpisodeListSeason != null) {
                             EpisodeNavigationJumpSheet(
-                                episodes = navigationEpisodes,
-                                preferred = seriesAction?.episodeNumber?.takeIf { seriesAction?.seasonNumber == currentEpisodeListSeason },
+                                episodesBySeason = episodeListGroupedEpisodes,
+                                seasons = episodeListSeasons.filter { season -> episodeListGroupedEpisodes[season].orEmpty().any { it.episode != null } },
+                                initialSeason = currentEpisodeListSeason,
+                                lastJumpBySeason = lastJumpBySeason,
+                                upNextSeason = seriesAction?.seasonNumber,
+                                upNextEpisode = seriesAction?.episodeNumber,
                                 watched = navigationWatched,
                                 onSelect = jumpToEpisode,
                                 onDismiss = { navigationSheet = null },
