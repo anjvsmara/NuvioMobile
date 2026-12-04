@@ -116,13 +116,10 @@ import com.nuvio.app.features.details.components.DetailSeriesContent
 import com.nuvio.app.features.details.components.DetailSeriesListEpisode
 import com.nuvio.app.features.details.components.DetailSeriesListHeader
 import com.nuvio.app.features.details.components.EpisodeNavigationToolbar
-import com.nuvio.app.features.details.components.EpisodeNavigationSort
-import com.nuvio.app.features.details.components.EpisodeNavigationSortSheet
 import com.nuvio.app.features.details.components.EpisodeNavigationJumpSheet
 import com.nuvio.app.features.details.components.EPISODE_NAV_TOOLBAR_KEY
 import com.nuvio.app.features.details.components.EPISODE_NAV_ROW_PREFIX
 import com.nuvio.app.features.details.components.episodeNavigationRowKeys
-import com.nuvio.app.features.details.components.sortNavigationEpisodes
 import com.nuvio.app.features.details.components.DetailTrailersSection
 import com.nuvio.app.features.details.components.EpisodeWatchedActionSheet
 import com.nuvio.app.features.details.components.RatingSheet
@@ -1016,14 +1013,12 @@ fun MetaDetailsScreen(
                     )
                 }
                 val listState = rememberLazyListState()
-                var episodeSortName by rememberSaveable(meta.id) { mutableStateOf(EpisodeNavigationSort.FIRST.name) }
-                val episodeSort = EpisodeNavigationSort.valueOf(episodeSortName)
                 val navigationEpisodes = episodeListGroupedEpisodes[currentEpisodeListSeason].orEmpty()
                 val navigationWatched = remember(meta, watchedUiState.watchedKeys, progressByVideoId) {
                     { video: MetaVideo -> isEpisodeWatchedForActions(meta, video, watchedUiState.watchedKeys, progressByVideoId) }
                 }
-                val sortedNavigationEpisodes = remember(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate) {
-                    sortNavigationEpisodes(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate)
+                val sortedNavigationEpisodes = remember(navigationEpisodes) {
+                    navigationEpisodes.sortedBy { it.episode ?: Int.MAX_VALUE }
                 }
                 val navigationRowKeys = remember(sortedNavigationEpisodes) { episodeNavigationRowKeys(sortedNavigationEpisodes) }
                 var navigationSheet by remember(meta.id) { mutableStateOf<String?>(null) }
@@ -1355,7 +1350,7 @@ fun MetaDetailsScreen(
                                             EpisodeNavigationToolbar(
                                                 seasonLabel = if (meta.type != "series" && (currentEpisodeListSeason ?: 1) <= 0) stringResource(Res.string.details_videos) else selectedSeasonLabel(currentEpisodeListSeason ?: 1),
                                                 total = navigationEpisodes.size,
-                                                onJump = { navigationSheet = "jump" }, onSort = { navigationSheet = "sort" },
+                                                onJump = { navigationSheet = "jump" },
                                             )
                                         },
                                         onEpisodeListSeasonSelect = { selectedEpisodeListSeason = it },
@@ -1473,7 +1468,7 @@ fun MetaDetailsScreen(
                                     EpisodeNavigationToolbar(
                                         seasonLabel = if (meta.type != "series" && currentEpisodeListSeason <= 0) stringResource(Res.string.details_videos) else selectedSeasonLabel(currentEpisodeListSeason),
                                         total = navigationEpisodes.size,
-                                        onJump = { navigationSheet = "jump" }, onSort = { navigationSheet = "sort" },
+                                        onJump = { navigationSheet = "jump" },
                                     )
                                 }
                             }
@@ -1481,6 +1476,8 @@ fun MetaDetailsScreen(
                         if (navigationSheet == "jump" && currentEpisodeListSeason != null) {
                             EpisodeNavigationJumpSheet(
                                 episodesBySeason = episodeListGroupedEpisodes,
+                                seasonPosters = meta.seasonPosters,
+                                seriesPoster = meta.poster,
                                 seasons = episodeListSeasons.filter { season -> episodeListGroupedEpisodes[season].orEmpty().any { it.episode != null } },
                                 initialSeason = currentEpisodeListSeason,
                                 lastJumpBySeason = lastJumpBySeason,
@@ -1490,9 +1487,6 @@ fun MetaDetailsScreen(
                                 onSelect = jumpToEpisode,
                                 onDismiss = { navigationSheet = null },
                             )
-                        }
-                        if (navigationSheet == "sort") {
-                            EpisodeNavigationSortSheet(episodeSort, onSelect = { episodeSortName = it.name; navigationSheet = null }, onDismiss = { navigationSheet = null })
                         }
 
                         selectedEpisodeForActions

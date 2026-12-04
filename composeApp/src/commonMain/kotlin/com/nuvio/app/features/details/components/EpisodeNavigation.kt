@@ -1,7 +1,7 @@
 package com.nuvio.app.features.details.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
@@ -35,15 +37,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
-import com.nuvio.app.core.ui.NuvioDropdownOptionsSheet
-import com.nuvio.app.core.ui.NuvioDropdownOption
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
@@ -99,20 +102,10 @@ internal fun episodeNavigationPage(episodes: List<MetaVideo>, preferred: Int?): 
     episodes.indexOfFirst { it.episode == preferred && preferred != null }.coerceAtLeast(0) / EPISODE_NAV_PAGE_SIZE
 
 @Composable
-internal fun EpisodeNavigationSort.label(): String = stringResource(when (this) {
-    EpisodeNavigationSort.FIRST -> Res.string.extra_episode_first
-    EpisodeNavigationSort.LAST -> Res.string.extra_episode_last
-    EpisodeNavigationSort.RATING -> Res.string.extra_episode_rating
-    EpisodeNavigationSort.AIRED -> Res.string.extra_episode_aired
-    EpisodeNavigationSort.UNWATCHED -> Res.string.extra_episode_unwatched
-})
-
-@Composable
 internal fun EpisodeNavigationToolbar(
     seasonLabel: String,
     total: Int,
     onJump: () -> Unit,
-    onSort: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
@@ -126,10 +119,7 @@ internal fun EpisodeNavigationToolbar(
                     Text(stringResource(Res.string.extra_episode_total, total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onJump) {
-                    EpisodeNavigationGlyph(sort = false, description = stringResource(Res.string.extra_episode_jump))
-                }
-                IconButton(onClick = onSort) {
-                    EpisodeNavigationGlyph(sort = true, description = stringResource(Res.string.extra_episode_sort))
+                    EpisodeNavigationGlyph(description = stringResource(Res.string.extra_episode_jump))
                 }
             }
         }
@@ -137,8 +127,8 @@ internal fun EpisodeNavigationToolbar(
 }
 
 @Composable
-private fun EpisodeNavigationGlyph(sort: Boolean, description: String) {
-    val tint = LocalContentColor.current
+private fun EpisodeNavigationGlyph(description: String) {
+    val tint = MaterialTheme.nuvio.colors.accent
     Canvas(Modifier.size(24.dp).semantics { contentDescription = description }) {
         val u = size.minDimension / 24f
         fun point(x: Float, y: Float) = Offset(x * u, y * u)
@@ -146,44 +136,17 @@ private fun EpisodeNavigationGlyph(sort: Boolean, description: String) {
             drawLine(tint, point(x1, y1), point(x2, y2), strokeWidth = 2f * u, cap = StrokeCap.Round)
         for (y in listOf(5f, 12f, 19f)) {
             line(10f, y, 21f, y)
-            if (!sort) drawCircle(tint, 1.5f * u, point(4f, y))
-        }
-        if (sort) {
-            line(4f, 19f, 4f, 5f)
-            line(1f, 8f, 4f, 5f)
-            line(4f, 5f, 7f, 8f)
+            drawCircle(tint, 1.5f * u, point(4f, y))
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun EpisodeNavigationSortSheet(selected: EpisodeNavigationSort, onSelect: (EpisodeNavigationSort) -> Unit, onDismiss: () -> Unit) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    var selecting by remember { mutableStateOf(false) }
-    val options = EpisodeNavigationSort.entries.map { option ->
-        NuvioDropdownOption(key = option.name, label = option.label())
-    }
-    NuvioDropdownOptionsSheet(
-        title = stringResource(Res.string.extra_episode_sort),
-        options = options,
-        selectedKey = selected.name,
-        sheetState = sheetState,
-        onDismiss = onDismiss,
-        onSelected = { option ->
-            if (!selecting) {
-                selecting = true
-                scope.launch { dismissNuvioBottomSheet(sheetState) { onSelect(EpisodeNavigationSort.valueOf(option.key)) } }
-            }
-        },
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EpisodeNavigationJumpSheet(
     episodesBySeason: Map<Int, List<MetaVideo>>,
+    seasonPosters: Map<Int, String>,
+    seriesPoster: String?,
     seasons: List<Int>,
     initialSeason: Int,
     lastJumpBySeason: Map<Int, Int>,
@@ -203,6 +166,7 @@ internal fun EpisodeNavigationJumpSheet(
     val pageCount = ((ordered.size + EPISODE_NAV_PAGE_SIZE - 1) / EPISODE_NAV_PAGE_SIZE).coerceAtLeast(1)
     var page by remember(season, ordered, preferred) { mutableIntStateOf(episodeNavigationPage(ordered, preferred)) }
     var input by remember { mutableStateOf("") }
+    var searchExpanded by remember { mutableStateOf(false) }
     val target = input.toIntOrNull()?.let { n -> ordered.firstOrNull { it.episode == n } }
     val visible = ordered.drop(page * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -234,7 +198,30 @@ internal fun EpisodeNavigationJumpSheet(
                 .padding(vertical = NuvioTokens.Space.s16),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         ) {
-            Text(stringResource(Res.string.extra_episode_jump), style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(Res.string.settings_meta_episodes),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    enabled = !selecting,
+                    onClick = {
+                        searchExpanded = !searchExpanded
+                        if (!searchExpanded) {
+                            input = ""
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                        }
+                    },
+                ) {
+                    Icon(
+                        if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                        contentDescription = stringResource(if (searchExpanded) Res.string.action_close else Res.string.compose_nav_search),
+                        tint = if (searchExpanded) tokens.colors.accent else tokens.colors.textMuted,
+                    )
+                }
+            }
             // Match the native Search field (NuvioInputField), with numeric IME actions.
             val inputShape = RoundedCornerShape(NuvioTokens.Radius.xl)
             if (seasons.size > 1) {
@@ -253,6 +240,11 @@ internal fun EpisodeNavigationJumpSheet(
                     },
                 )
             }
+            AnimatedVisibility(
+                visible = searchExpanded,
+                enter = fadeIn(tween(NuvioTokens.Motion.fastMillis)),
+                exit = fadeOut(tween(NuvioTokens.Motion.fastMillis)),
+            ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
@@ -299,6 +291,7 @@ internal fun EpisodeNavigationJumpSheet(
                     Text(stringResource(Res.string.extra_episode_go))
                 }
             }
+            }
             AnimatedContent(
                 targetState = season to page,
                 transitionSpec = {
@@ -313,9 +306,12 @@ internal fun EpisodeNavigationJumpSheet(
                 val shownPreferred = lastJumpBySeason[shownSeason]?.takeIf { n -> shownEpisodes.any { it.episode == n } }
                     ?: upNextEpisode?.takeIf { shownSeason == upNextSeason && shownEpisodes.any { video -> video.episode == it } }
                     ?: shownEpisodes.firstOrNull()?.episode
-                Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
+                val poster = seasonPosters[shownSeason]?.takeIf { it.isNotBlank() }
+                    ?: shownEpisodes.firstNotNullOfOrNull { it.seasonPoster?.takeIf(String::isNotBlank) }
+                    ?: seriesPoster?.takeIf { it.isNotBlank() }
+                Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4)) {
                     shownEpisodes.drop(currentPage * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE).chunked(5).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4)) {
                             row.forEach { episode ->
                                 val unaired = !isReleasedBy(todayIsoDate = todayIsoDate, releasedDate = episode.released, available = episode.available)
                                 val seen = watched(episode)
@@ -324,58 +320,81 @@ internal fun EpisodeNavigationJumpSheet(
                                     shownSeason == upNextSeason && episode.episode == upNextEpisode
                                 val status = listOfNotNull(upNextLabel.takeIf { upNext }, watchedLabel.takeIf { seen }).joinToString(", ")
                                 val activeSelection = highlighted && !unaired
-                                val tileColor by animateColorAsState(
-                                    targetValue = when {
-                                        activeSelection -> tokens.colors.accent
-                                        highlighted -> lerp(tokens.colors.surfaceCard, tokens.colors.accent, tokens.opacity.selected)
-                                        else -> tokens.colors.surfaceCard
-                                    },
-                                    animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
-                                    label = "episode-selection",
-                                )
+                                val shape = RoundedCornerShape(10.dp)
+                                val artwork = poster.takeUnless { unaired }
                                 Surface(
                                     onClick = { selectEpisode(episode) },
                                     enabled = !selecting && shownSeason == season,
-                                    modifier = Modifier.weight(1f).height(NuvioTokens.Space.s48)
+                                    modifier = Modifier.weight(1f).aspectRatio(0.72f)
                                         .semantics {
                                             selected = highlighted
                                             if (status.isNotEmpty()) stateDescription = status
                                         },
-                                    shape = tokens.shapes.compactCard,
-                                    color = tileColor,
-                                    contentColor = if (activeSelection) tokens.colors.onAccent else tokens.colors.textPrimary,
+                                    shape = shape,
+                                    color = tokens.colors.surfaceCard,
+                                    contentColor = tokens.colors.textPrimary,
                                 ) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        // Follow the calendar's selected-number lift without moving the tile.
-                                        val numberStyle = MaterialTheme.typography.labelLarge
-                                        val numberSize = if (activeSelection) numberStyle.fontSize * 1.12f else numberStyle.fontSize
+                                    Box(Modifier.fillMaxSize()) {
+                                        if (artwork != null) {
+                                            AsyncImage(
+                                                model = artwork,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Box(
+                                                Modifier.fillMaxSize().background(
+                                                    Brush.verticalGradient(
+                                                        0f to Color.Black.copy(alpha = 0.65f),
+                                                        0.55f to Color.Transparent,
+                                                    )
+                                                )
+                                            )
+                                        }
                                         Text(
-                                            episode.episode.toString(),
-                                            modifier = Modifier.align(Alignment.Center)
-                                                .padding(bottom = if (activeSelection) NuvioTokens.Space.s6 else NuvioTokens.Space.none),
-                                            style = numberStyle.copy(fontSize = numberSize, lineHeight = numberSize, fontFeatureSettings = "tnum"),
-                                            fontWeight = if (unaired) FontWeight.Normal else FontWeight.SemiBold,
+                                            text = episode.episode.toString(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = when {
+                                                unaired -> FontWeight.Normal
+                                                activeSelection -> FontWeight.Bold
+                                                else -> FontWeight.SemiBold
+                                            },
                                             color = when {
+                                                unaired -> tokens.colors.textMuted
                                                 activeSelection -> tokens.colors.onAccent
-                                                unaired && highlighted -> tokens.colors.textMuted
-                                                unaired -> tokens.colors.textDisabled
-                                                seen -> tokens.colors.textSecondary
+                                                artwork != null -> Color.White
                                                 else -> tokens.colors.textPrimary
                                             },
+                                            modifier = Modifier.align(Alignment.TopStart)
+                                                .padding(NuvioTokens.Space.s4)
+                                                .then(
+                                                    if (activeSelection) Modifier.clip(RoundedCornerShape(50)).background(tokens.colors.accent)
+                                                    else Modifier
+                                                )
+                                                .padding(horizontal = if (activeSelection) NuvioTokens.Space.s5 else NuvioTokens.Space.s2),
                                             maxLines = 1,
                                         )
                                         if (seen) {
-                                            Surface(
-                                                Modifier.align(Alignment.BottomCenter)
-                                                    .padding(bottom = if (activeSelection) NuvioTokens.Space.s10 else NuvioTokens.Space.s7)
-                                                    .size(NuvioTokens.Space.s4),
-                                                color = when {
-                                                    activeSelection -> tokens.colors.onAccent
-                                                    highlighted -> tokens.colors.accent.copy(alpha = tokens.opacity.secondary)
-                                                    else -> tokens.colors.accent
-                                                },
-                                                shape = CircleShape,
-                                            ) {}
+                                            Box(
+                                                Modifier.align(Alignment.BottomEnd)
+                                                    .padding(NuvioTokens.Space.s3)
+                                                    .clip(RoundedCornerShape(NuvioTokens.Radius.sm))
+                                                    .background(Color.Black.copy(alpha = 0.65f))
+                                                    .padding(NuvioTokens.Space.s4)
+                                                    .size(NuvioTokens.Space.s4)
+                                                    .clip(CircleShape)
+                                                    .background(tokens.colors.accent)
+                                            )
+                                        }
+                                        if (highlighted) {
+                                            Box(
+                                                Modifier.matchParentSize()
+                                                    .border(
+                                                        NuvioTokens.Border.medium,
+                                                        if (unaired) tokens.colors.accent.copy(alpha = tokens.opacity.muted) else tokens.colors.accent,
+                                                        shape,
+                                                    )
+                                            )
                                         }
                                     }
                                 }
