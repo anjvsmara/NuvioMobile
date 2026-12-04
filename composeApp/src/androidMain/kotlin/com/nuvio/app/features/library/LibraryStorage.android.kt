@@ -16,6 +16,15 @@ actual object LibraryStorage {
     actual fun loadPayload(profileId: Int): String? =
         preferences?.getString(payloadKey(profileId), null)
 
+    private fun calendarKey(accountId: String, profileId: Int) = "calendar_v1_${accountId}_$profileId"
+
+    actual fun loadCalendarPayload(accountId: String, profileId: Int): String? =
+        preferences?.getString(calendarKey(accountId, profileId), null)
+
+    actual fun saveCalendarPayload(accountId: String, profileId: Int, payload: String) {
+        preferences?.edit()?.putString(calendarKey(accountId, profileId), payload)?.apply()
+    }
+
     actual fun savePayload(profileId: Int, payload: String) {
         preferences
             ?.edit()

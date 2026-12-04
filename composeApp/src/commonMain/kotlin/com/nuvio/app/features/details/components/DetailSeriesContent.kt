@@ -108,6 +108,7 @@ fun DetailSeriesContent(
     progressByVideoId: Map<String, WatchProgressEntry> = emptyMap(),
     watchedKeys: Set<String> = emptySet(),
     episodeRatings: Map<Pair<Int, Int>, Double> = emptyMap(),
+    episodeRatingsAreTmdb: Boolean = false,
     episodeRatingsVisibility: EpisodeRatingsVisibility = EpisodeRatingsVisibility.SHOW_ALL,
     blurUnwatchedEpisodes: Boolean = false,
     onEpisodeClick: ((MetaVideo) -> Unit)? = null,
@@ -228,6 +229,7 @@ fun DetailSeriesContent(
                             fallbackImage = meta.background ?: meta.poster,
                             progressByVideoId = progressByVideoId,
                             episodeRatings = episodeRatings,
+                            episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                             episodeRatingsVisibility = episodeRatingsVisibility,
                             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                             preferredEpisodeNumber = preferredEpisodeNumberForSeason(
@@ -254,6 +256,7 @@ fun DetailSeriesContent(
                                     fallbackImage = meta.background ?: meta.poster,
                                     progressEntry = progressByVideoId[episodeVideoId],
                                     imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
+                                    isTmdbRating = episodeRatingsAreTmdb && episode.seasonEpisodeKey()?.let { it in episodeRatings } == true,
                                     isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                                         WatchingState.isEpisodeWatched(
                                             watchedKeys = watchedKeys,
@@ -320,6 +323,7 @@ internal fun DetailSeriesListEpisode(
     progressByVideoId: Map<String, WatchProgressEntry>,
     watchedKeys: Set<String>,
     episodeRatings: Map<Pair<Int, Int>, Double>,
+    episodeRatingsAreTmdb: Boolean = false,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
     onEpisodeClick: ((MetaVideo) -> Unit)?,
@@ -339,6 +343,7 @@ internal fun DetailSeriesListEpisode(
             fallbackImage = meta.background ?: meta.poster,
             progressEntry = progressByVideoId[episodeVideoId],
             imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
+            isTmdbRating = episodeRatingsAreTmdb && episode.seasonEpisodeKey()?.let { it in episodeRatings } == true,
             isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                 WatchingState.isEpisodeWatched(
                     watchedKeys = watchedKeys,
@@ -709,6 +714,7 @@ private fun EpisodeHorizontalRow(
     fallbackImage: String?,
     progressByVideoId: Map<String, WatchProgressEntry>,
     episodeRatings: Map<Pair<Int, Int>, Double>,
+    episodeRatingsAreTmdb: Boolean = false,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
     preferredEpisodeNumber: Int? = null,
@@ -761,6 +767,7 @@ private fun EpisodeHorizontalRow(
                 fallbackImage = fallbackImage,
                 progressEntry = progressByVideoId[episodeVideoId],
                 imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
+                isTmdbRating = episodeRatingsAreTmdb && episode.seasonEpisodeKey()?.let { it in episodeRatings } == true,
                 isWatched = progressByVideoId[episodeVideoId]?.isEffectivelyCompleted == true ||
                     WatchingState.isEpisodeWatched(
                         watchedKeys = watchedKeys,
@@ -785,6 +792,7 @@ private fun EpisodeHorizontalCard(
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
+    isTmdbRating: Boolean = false,
     isWatched: Boolean,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
@@ -931,6 +939,7 @@ private fun EpisodeHorizontalCard(
                     ratingLabel?.let { rating ->
                         ImdbEpisodeRatingBadge(
                             rating = rating,
+                            isTmdb = isTmdbRating,
                             logoWidth = metrics.imdbLogoWidth,
                             logoHeight = metrics.imdbLogoHeight,
                             textSize = metrics.metaTextSize,
@@ -1130,6 +1139,7 @@ private fun EpisodeCodeBadge(
 @Composable
 private fun ImdbEpisodeRatingBadge(
     rating: String,
+    isTmdb: Boolean = false,
     logoWidth: Dp,
     logoHeight: Dp,
     textSize: androidx.compose.ui.unit.TextUnit,
@@ -1138,7 +1148,14 @@ private fun ImdbEpisodeRatingBadge(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (AppFeaturePolicy.imdbRatingLogoEnabled) {
+        if (isTmdb) {
+            Image(
+                painter = painterResource(Res.drawable.rating_tmdb),
+                contentDescription = "TMDB",
+                modifier = Modifier.width(logoWidth).height(logoHeight),
+                contentScale = ContentScale.Fit,
+            )
+        } else if (AppFeaturePolicy.imdbRatingLogoEnabled) {
             Image(
                 painter = painterResource(Res.drawable.rating_imdb),
                 contentDescription = stringResource(Res.string.source_imdb),
@@ -1165,7 +1182,7 @@ private fun ImdbEpisodeRatingBadge(
                 fontSize = textSize,
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = Color(0xFFF5C518),
+            color = if (isTmdb) MaterialTheme.colorScheme.onSurface else Color(0xFFF5C518),
             maxLines = 1,
         )
     }
@@ -1178,6 +1195,7 @@ private fun EpisodeListCard(
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
+    isTmdbRating: Boolean = false,
     isWatched: Boolean,
     episodeRatingsVisibility: EpisodeRatingsVisibility,
     blurUnwatchedEpisodes: Boolean,
@@ -1319,6 +1337,7 @@ private fun EpisodeListCard(
                         ratingLabel?.let { rating ->
                             ImdbEpisodeRatingBadge(
                                 rating = rating,
+                                isTmdb = isTmdbRating,
                                 logoWidth = 24.dp,
                                 logoHeight = 12.dp,
                                 textSize = sizing.metaTextSize,

@@ -38,6 +38,10 @@ val sentryAuthToken = envOrLocalProperty("SENTRY_AUTH_TOKEN")
 val sentryOrg = envOrLocalProperty("SENTRY_ORG")
 val sentryProject = envOrLocalProperty("SENTRY_PROJECT")
 val sentryMappingUploadEnabled = sentryAuthToken != null && sentryOrg != null && sentryProject != null
+// Personal testing APK signing is independent of the upstream release keystore.
+val extraStoreFile = envOrLocalProperty("NUVIO_EXTRA_KEYSTORE_FILE")?.let(rootProject::file)
+val extraStorePassword = envOrLocalProperty("NUVIO_EXTRA_KEYSTORE_PASSWORD")
+val extraVersionCode = providers.gradleProperty("nuvio.extra.versionCode").orNull?.toInt()
 val appVersionConfigFile = rootProject.file("iosApp/Configuration/Version.xcconfig")
 val releaseAppVersionName = providers.gradleProperty("nuvio.app.versionName").orNull
     ?: readXcconfigValue(appVersionConfigFile, "MARKETING_VERSION")
@@ -56,6 +60,15 @@ android {
     compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     signingConfigs {
+        if (extraStoreFile != null && extraStorePassword != null) {
+            create("extraTesting") {
+                storeFile = extraStoreFile
+                storePassword = extraStorePassword
+                keyAlias = "nuvio-extra"
+                keyPassword = extraStorePassword
+                storeType = "PKCS12"
+            }
+        }
         create("release") {
             if (releaseKeystore != null && releaseStorePassword != null && releaseKeyAlias != null && releaseKeyPassword != null) {
                 storeFile = releaseKeystore
@@ -135,7 +148,9 @@ android {
 
     buildTypes {
         getByName("debug") {
-            // Personal ARM64 APK: use release-style runtime optimization with debug signing.
+            // Personal ARM64 APK: retain the existing package ID and runtime optimization.
+            // CI requires the permanent key; local development may still use debug signing.
+            signingConfigs.findByName("extraTesting")?.let { signingConfig = it }
             isDebuggable = false
             ndk {
                 abiFilters.clear()
@@ -183,6 +198,9 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         variant.applicationId.set("com.nuvio.anilist.testing")
+        if (extraVersionCode != null) {
+            variant.outputs.forEach { it.versionCode.set(extraVersionCode) }
+        }
     }
     onVariants(selector().withBuildType("benchmark")) { variant ->
         variant.applicationId.set("com.nuviodebug.com")

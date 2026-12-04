@@ -23,6 +23,21 @@ jobs:
       NUVIO_SUPABASE_URL: "https://api.nuvio.tv"
       NUVIO_SUPABASE_ANON_KEY: "sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN"
     steps:
+      - name: Require permanent signing configuration
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NUVIO_EXTRA_KEYSTORE_BASE64 }}
+          NUVIO_EXTRA_KEYSTORE_PASSWORD: ${{ secrets.NUVIO_EXTRA_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.NUVIO_EXTRA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$NUVIO_EXTRA_KEYSTORE_PASSWORD" || -z "$EXPECTED_CERT" ]]; then
+            echo "::error::Permanent Nuvio Extra signing secrets are missing. No APK will be built."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nuvio-extra.p12"
+          test -s "$RUNNER_TEMP/nuvio-extra.p12"
       - name: Checkout testing
         uses: actions/checkout@v6
       - name: Set up Java
@@ -30,6 +45,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Verify permanent keystore certificate
+        shell: bash
+        env:
+          NUVIO_EXTRA_KEYSTORE_PASSWORD: ${{ secrets.NUVIO_EXTRA_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.NUVIO_EXTRA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          actual="$(LC_ALL=C keytool -J-Duser.language=en -J-Duser.country=US -list -v -storetype PKCS12 -keystore "$RUNNER_TEMP/nuvio-extra.p12" -alias nuvio-extra -storepass:env NUVIO_EXTRA_KEYSTORE_PASSWORD | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$actual" != "$expected" ]]; then
+            echo "::error::Keystore certificate does not match the pinned signing certificate"
+            exit 1
+          fi
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
@@ -69,16 +97,19 @@ jobs:
           # Retry only the specific transient plugin-resolution failure seen in build #3.
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
+          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
             exit 0
           fi
           if grep -Fq "could not resolve plugin artifact 'org.jetbrains.compose:org.jetbrains.compose.gradle.plugin:" "$log"; then
-            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
+            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
           else
             exit 1
           fi
       - name: Build optimized non-debuggable ARM64 APK
         shell: bash
+        env:
+          NUVIO_EXTRA_KEYSTORE_FILE: ${{ runner.temp }}/nuvio-extra.p12
+          NUVIO_EXTRA_KEYSTORE_PASSWORD: ${{ secrets.NUVIO_EXTRA_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
           # Emit lightweight diagnostics even when R8 has no progress output.
@@ -93,7 +124,19 @@ jobs:
           ) &
           monitor_pid=$!
           trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
-          ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+          ./gradlew :androidApp:assembleFullDebug -Pnuvio.extra.versionCode="$((100000 + GITHUB_RUN_NUMBER))" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Verify APK signing certificate
+        shell: bash
+        env:
+          EXPECTED_CERT: ${{ secrets.NUVIO_EXTRA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          actual="$("$apksigner" verify --print-certs androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          [[ "$actual" == "$expected" && "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::APK signer mismatch"; exit 1; }
+          echo "Permanent signing certificate verified."
       - name: Verify ARM64-only APK
         run: |
           python3 - <<'PY'
@@ -116,3 +159,7 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 7
+      - name: Clean temporary signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/nuvio-extra.p12"

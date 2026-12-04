@@ -121,6 +121,7 @@ import com.nuvio.app.features.details.components.EpisodeNavigationSortSheet
 import com.nuvio.app.features.details.components.EpisodeNavigationJumpSheet
 import com.nuvio.app.features.details.components.EPISODE_NAV_TOOLBAR_KEY
 import com.nuvio.app.features.details.components.EPISODE_NAV_ROW_PREFIX
+import com.nuvio.app.features.details.components.episodeNavigationRowKeys
 import com.nuvio.app.features.details.components.sortNavigationEpisodes
 import com.nuvio.app.features.details.components.DetailTrailersSection
 import com.nuvio.app.features.details.components.EpisodeWatchedActionSheet
@@ -289,6 +290,7 @@ fun MetaDetailsScreen(
     }
     val trackingListsUpdateFailedMessage = stringResource(Res.string.tracking_lists_update_failed)
     var episodeImdbRatings by remember(type, id) { mutableStateOf<Map<Pair<Int, Int>, Double>>(emptyMap()) }
+    var episodeRatingsAreTmdb by remember(type, id) { mutableStateOf(false) }
     var deferredMetaWorkAllowed by remember(type, id) { mutableStateOf(false) }
 
     LaunchedEffect(
@@ -385,15 +387,18 @@ fun MetaDetailsScreen(
         displayedMeta?.videos,
         deferredMetaWorkAllowed,
         metaScreenSettingsUiState.episodeRatingsVisibility,
+        tmdbSettingsUiState.apiKey,
     ) {
         if (!metaScreenSettingsUiState.episodeRatingsVisibility.showRatings) {
             episodeImdbRatings = emptyMap()
+            episodeRatingsAreTmdb = false
             return@LaunchedEffect
         }
         val metaForRatings = displayedMeta
         if (!deferredMetaWorkAllowed) return@LaunchedEffect
         if (metaForRatings == null || !metaForRatings.isSeriesLikeForEpisodeRatings()) {
             episodeImdbRatings = emptyMap()
+            episodeRatingsAreTmdb = false
             return@LaunchedEffect
         }
 
@@ -405,14 +410,15 @@ fun MetaDetailsScreen(
 
         if (imdbId == null && tmdbId == null) {
             episodeImdbRatings = emptyMap()
+            episodeRatingsAreTmdb = false
             return@LaunchedEffect
         }
 
-        episodeImdbRatings = ImdbEpisodeRatingsRepository.getEpisodeRatings(
-            imdbId = imdbId,
-            tmdbId = tmdbId,
-            addonEpisodes = metaForRatings.videos.map { AddonEpisodeAirDate(it.season, it.episode, it.released) },
-        )
+        val addonEpisodes = metaForRatings.videos.map { AddonEpisodeAirDate(it.season, it.episode, it.released) }
+        val originalRatings = ImdbEpisodeRatingsRepository.getEpisodeRatings(imdbId, tmdbId, addonEpisodes)
+        val fallbackRatings = if (originalRatings.isEmpty() && tmdbId != null) TmdbEpisodeRatings.get(tmdbId, addonEpisodes) else emptyMap()
+        episodeRatingsAreTmdb = fallbackRatings.isNotEmpty()
+        episodeImdbRatings = if (episodeRatingsAreTmdb) fallbackRatings else originalRatings
     }
 
     LaunchedEffect(type, id, displayedMeta, uiState.isLoading, autoLoadAttempted) {
@@ -1019,6 +1025,7 @@ fun MetaDetailsScreen(
                 val sortedNavigationEpisodes = remember(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate) {
                     sortNavigationEpisodes(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate)
                 }
+                val navigationRowKeys = remember(sortedNavigationEpisodes) { episodeNavigationRowKeys(sortedNavigationEpisodes) }
                 var navigationSheet by remember(meta.id, currentEpisodeListSeason) { mutableStateOf<String?>(null) }
                 val heroStretchState = rememberHeroStretchState(listState)
                 val density = LocalDensity.current
@@ -1081,7 +1088,7 @@ fun MetaDetailsScreen(
                             val key = item.key as? String ?: return@firstNotNullOfOrNull null
                             when {
                                 key == EPISODE_NAV_TOOLBAR_KEY -> item.index + 1
-                                key.startsWith(EPISODE_NAV_ROW_PREFIX) -> key.removePrefix(EPISODE_NAV_ROW_PREFIX).substringBefore("-").toIntOrNull()?.let { item.index - it }
+                                key.startsWith(EPISODE_NAV_ROW_PREFIX) -> navigationRowKeys.indexOf(key).takeIf { it >= 0 }?.let { item.index - it }
                                 else -> null
                             }
                         }
@@ -1089,7 +1096,13 @@ fun MetaDetailsScreen(
                         navigationSheet = null
                         if (anchor != null && target >= 0) {
                             detailsScope.launch {
-                                listState.scrollToItem(anchor + target, -episodeToolbarTopPx - with(density) { 64.dp.roundToPx() })
+                                val destination = anchor + target
+                                val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                                val distance = destination - listState.firstVisibleItemIndex
+                                if (kotlin.math.abs(distance) > 8) {
+                                    listState.scrollToItem((destination - if (distance > 0) 2 else -2).coerceIn(0, listState.layoutInfo.totalItemsCount - 1))
+                                }
+                                listState.animateScrollToItem(destination, offset)
                             }
                         }
                     }
@@ -1314,6 +1327,7 @@ fun MetaDetailsScreen(
                                         commentsPageCount = commentsPageCount,
                                         commentsError = commentsError,
                                         episodeImdbRatings = episodeImdbRatings,
+                                        episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                                         episodeListGroupedEpisodes = episodeListGroupedEpisodes,
                                         episodeListSeasons = episodeListSeasons,
                                         episodeListCurrentSeason = currentEpisodeListSeason,
@@ -2089,6 +2103,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     commentsPageCount: Int,
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
+    episodeRatingsAreTmdb: Boolean,
     episodeListGroupedEpisodes: Map<Int, List<MetaVideo>>,
     episodeListSeasons: List<Int>,
     episodeListCurrentSeason: Int?,
@@ -2176,6 +2191,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     commentsPageCount = commentsPageCount,
                     commentsError = commentsError,
                     episodeImdbRatings = episodeImdbRatings,
+                    episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                     onRetryComments = onRetryComments,
                     onLoadMoreComments = onLoadMoreComments,
                     onCommentClick = onCommentClick,
@@ -2230,17 +2246,17 @@ private fun LazyListScope.configuredMetaSectionItems(
                 episodeNavigationToolbar()
             }
         }
+        val rowKeys = episodeNavigationRowKeys(episodes)
         itemsIndexed(
             items = episodes,
-            key = { index, episode ->
-                "$EPISODE_NAV_ROW_PREFIX$index-${episode.id}"
-            },
+            key = { index, _ -> rowKeys[index] },
             contentType = { _, _ -> "detail-episode" },
         ) { index, episode ->
             DetailSectionContainer(
                 horizontalPadding = contentHorizontalPadding,
                 contentMaxWidth = contentMaxWidth,
                 bottomPadding = if (index == episodes.lastIndex) 20.dp else 12.dp,
+                modifier = Modifier.animateItem(),
             ) {
                 DetailSeriesListEpisode(
                     meta = meta,
@@ -2248,6 +2264,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     progressByVideoId = progressByVideoId,
                     watchedKeys = watchedKeys,
                     episodeRatings = episodeImdbRatings,
+                    episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                     episodeRatingsVisibility = settings.episodeRatingsVisibility,
                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                     onEpisodeClick = onEpisodeClick,
@@ -2324,10 +2341,11 @@ private fun DetailSectionContainer(
     horizontalPadding: Dp,
     contentMaxWidth: Dp,
     bottomPadding: Dp = 20.dp,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = horizontalPadding)
             .padding(bottom = bottomPadding),
@@ -2413,6 +2431,7 @@ private fun ConfiguredMetaSections(
     commentsPageCount: Int,
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
+    episodeRatingsAreTmdb: Boolean,
     onRetryComments: () -> Unit,
     onLoadMoreComments: () -> Unit,
     onCommentClick: (TraktCommentReview) -> Unit,
@@ -2528,6 +2547,7 @@ private fun ConfiguredMetaSections(
                         progressByVideoId = progressByVideoId,
                         watchedKeys = watchedKeys,
                         episodeRatings = episodeImdbRatings,
+                        episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                         episodeRatingsVisibility = settings.episodeRatingsVisibility,
                         blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                         onEpisodeClick = onEpisodeClick,

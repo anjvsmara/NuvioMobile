@@ -3,6 +3,29 @@ package com.nuvio.app.features.library
 // Calendar UI and date/event helpers adapted from NuvioMobile-Enhanced (luqmanfadlli).
 // https://github.com/luqmanfadlli/NuvioMobile-Enhanced/blob/enhanced/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.Crossfade
+import com.nuvio.app.core.ui.NuvioTokens
+import com.nuvio.app.core.ui.NuvioLoadingIndicator
+import com.nuvio.app.core.auth.AuthRepository
+import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -60,22 +83,126 @@ import kotlin.time.Instant
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 
-// Dialog-scoped work only: no startup warming, polling, or shared cache writes.
+// Calendar-only persistent cache, loaded on demand. Never stores account credentials
+// or mutates the original library, tracking, and metadata caches.
+internal const val CALENDAR_CACHE_TTL_MS = 3L * 60L * 60L * 1000L
+internal fun calendarCacheIsFresh(fetchedAt: Long, now: Long): Boolean =
+    fetchedAt > 0L && now >= fetchedAt && now - fetchedAt < CALENDAR_CACHE_TTL_MS
+
+@Serializable
+private data class CalendarCachedEpisode(
+    val key: String,
+    val rawReleaseInfo: String,
+    val subtitle: String?,
+    val thumbnail: String?,
+    val seasonNumber: Int?,
+    val episodeNumber: Int?,
+) {
+    fun event(item: LibraryItem): LibraryCalendarEvent? {
+        val date = parseLibraryCalendarDate(rawReleaseInfo) ?: return null
+        return LibraryCalendarEvent(
+            key = key, date = date, rawReleaseInfo = rawReleaseInfo, item = item,
+            title = item.name, subtitle = subtitle, imageUrl = thumbnail ?: item.banner ?: item.poster,
+            sortTitle = "${item.name} ${seasonNumber ?: 0} ${episodeNumber ?: 0}",
+            seasonNumber = seasonNumber, episodeNumber = episodeNumber,
+        )
+    }
+}
+@Serializable
+private data class CalendarCacheEntry(val fetchedAt: Long, val episodes: List<CalendarCachedEpisode>)
+@Serializable
+private data class CalendarCachePayload(val sourceKey: Int, val entries: Map<String, CalendarCacheEntry>)
+private val calendarCacheJson = Json { ignoreUnknownKeys = true }
+private fun LibraryItem.calendarKey() = "${type.lowercase()}:$id:${trackingProviderId.orEmpty()}:${trackingProviderItemId.orEmpty()}"
+
+private fun LibraryCalendarEvent.cachedEpisode() = CalendarCachedEpisode(
+    key, rawReleaseInfo, subtitle, imageUrl, seasonNumber, episodeNumber,
+)
+
+
 @Composable
 internal fun LibraryReleaseCalendar(
     items: List<LibraryItem>,
     onDismiss: () -> Unit,
     onPosterClick: ((LibraryItem) -> Unit)?,
 ) {
-    var refresh by remember { mutableStateOf(0) }
-    var events by remember(items) { mutableStateOf(buildLibraryReleaseCalendarFallbackEvents(items)) }
-    var loading by remember(items) { mutableStateOf(true) }
-    var failures by remember(items) { mutableStateOf(0) }
-    LaunchedEffect(items, refresh) {
+    val authState by AuthRepository.state.collectAsState()
+    val profileState by ProfileRepository.state.collectAsState()
+    val addonState by AddonRepository.uiState.collectAsState()
+    val tmdbSettings by TmdbSettingsRepository.uiState.collectAsState()
+    val accountId = (authState as? AuthState.Authenticated)?.userId.orEmpty()
+    val profileId = profileState.activeProfile?.profileIndex ?: ProfileRepository.activeProfileId
+    val sourceKey = remember(addonState.addons, tmdbSettings) {
+        // Do not persist the addon URLs or the TMDB API key in the cache.
+        31 * addonState.addons.filter { it.enabled }.map { it.manifestUrl }.hashCode() + tmdbSettings.hashCode()
+    }
+    var refresh by remember(accountId, profileId, sourceKey) { mutableIntStateOf(0) }
+    var handledRefresh by remember(accountId, profileId, sourceKey) { mutableIntStateOf(0) }
+    var events by remember(accountId, profileId, sourceKey, items) { mutableStateOf(buildLibraryReleaseCalendarFallbackEvents(items)) }
+    var loading by remember(accountId, profileId, sourceKey, items) { mutableStateOf(true) }
+    var failures by remember(accountId, profileId, sourceKey, items) { mutableIntStateOf(0) }
+    LaunchedEffect(accountId, profileId, sourceKey, items, refresh) {
+        val forced = refresh != handledRefresh
+        handledRefresh = refresh
         loading = true
-        val (loaded, failed) = loadCalendarEvents(items)
-        events = loaded
-        failures = failed
+        failures = 0
+        val unique = items.distinctBy { it.calendarKey() }
+        val series = unique.filter(LibraryItem::isLibrarySeries)
+        val keys = series.map { it.calendarKey() }.toSet()
+        val stored = if (accountId.isBlank()) null else withContext(Dispatchers.Default) {
+            runCatching {
+                LibraryStorage.loadCalendarPayload(accountId, profileId)?.let { calendarCacheJson.decodeFromString<CalendarCachePayload>(it) }
+            }.getOrNull()
+        }
+        val entries = stored?.takeIf { it.sourceKey == sourceKey }?.entries.orEmpty()
+            .filterKeys { it in keys }.toMutableMap()
+        fun publish() {
+            val episodes = series.flatMap { item ->
+                entries[item.calendarKey()]?.episodes.orEmpty().mapNotNull { it.event(item) }
+            }
+            events = mergeCalendarEvents(unique, episodes)
+        }
+        publish()
+        val now = LibraryClock.nowEpochMs()
+        val requested = series.filter { item ->
+            forced || entries[item.calendarKey()]?.let { calendarCacheIsFresh(it.fetchedAt, now) } != true
+        }
+        val permits = Semaphore(3)
+        coroutineScope {
+            requested.map { item ->
+                async {
+                    permits.withPermit {
+                        val details = try {
+                            withTimeoutOrNull(30_000L) {
+                                MetaDetailsRepository.fetch(item.type, item.id, cacheResult = false, bypassCache = true)
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (details != null) {
+                            val episodes = details.videos.mapNotNull { it.toLibraryCalendarEvent(item)?.cachedEpisode() }
+                            entries[item.calendarKey()] = CalendarCacheEntry(LibraryClock.nowEpochMs(), episodes)
+                            publish()
+                        } else {
+                            // Keep stale data on a transient per-series error.
+                            failures++
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        if (accountId.isNotBlank() &&
+            (AuthRepository.state.value as? AuthState.Authenticated)?.userId == accountId &&
+            ProfileRepository.activeProfileId == profileId &&
+            (requested.isNotEmpty() || stored?.entries?.keys != keys)
+        ) {
+            val payload = CalendarCachePayload(sourceKey, entries.toMap())
+            withContext(Dispatchers.Default) {
+                runCatching { LibraryStorage.saveCalendarPayload(accountId, profileId, calendarCacheJson.encodeToString(payload)) }
+            }
+        }
         loading = false
     }
     LibraryReleaseCalendarPanel(
@@ -90,28 +217,8 @@ internal fun LibraryReleaseCalendar(
     )
 }
 
-private suspend fun loadCalendarEvents(items: List<LibraryItem>): Pair<List<LibraryCalendarEvent>, Int> = coroutineScope {
-    val unique = items.distinctBy { "${it.type.lowercase()}:${it.id}" }
-    val permits = Semaphore(3)
-    val result = unique.filter(LibraryItem::isLibrarySeries).map { item ->
-        async {
-            permits.withPermit {
-                val details = try {
-                    withTimeoutOrNull(30_000L) {
-                        MetaDetailsRepository.fetch(item.type, item.id, cacheResult = false)
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
-                item to details
-            }
-        }
-    }.awaitAll()
-    val episodes = result.flatMap { (item, details) ->
-        details?.videos.orEmpty().mapNotNull { it.toLibraryCalendarEvent(item) }
-    }.toMutableList()
+private fun mergeCalendarEvents(unique: List<LibraryItem>, cachedEpisodes: List<LibraryCalendarEvent>): List<LibraryCalendarEvent> {
+    val episodes = cachedEpisodes.toMutableList()
     // AniList's real upcoming timestamp fills gaps when an addon has not published the episode yet.
     val entries = AniListTracker.sync.currentSnapshot()?.entries.orEmpty().associateBy { it.mediaId }
     for (item in unique.filter { it.trackingProviderId == "anilist" && it.isLibrarySeries() }) {
@@ -133,9 +240,8 @@ private suspend fun loadCalendarEvents(items: List<LibraryItem>): Pair<List<Libr
     val fallback = buildLibraryReleaseCalendarFallbackEvents(unique).filterNot {
         Triple(it.item.type, it.item.id, it.date.iso) in episodeDays
     }
-    (episodes + fallback).distinctBy { it.key }
-        .sortedWith(compareBy<LibraryCalendarEvent> { it.date.iso }.thenBy { it.sortTitle.lowercase() }) to
-        result.count { (_, details) -> details == null }
+    return (episodes + fallback).distinctBy { it.key }
+        .sortedWith(compareBy<LibraryCalendarEvent> { it.date.iso }.thenBy { it.sortTitle.lowercase() })
 }
 
 @Composable
@@ -159,28 +265,35 @@ private fun LibraryReleaseCalendarPanel(
     var monthNavigationDirection by remember { mutableStateOf(1) }
     val visibleMonth = calendarSelection.month
     val selectedDateIso = calendarSelection.dateIso
-    val monthEvents = remember(events, visibleMonth) {
-        events
-            .filter { event -> event.date.year == visibleMonth.year && event.date.month == visibleMonth.month }
-            .sortedWith(compareBy<LibraryCalendarEvent> { it.date.iso }.thenBy { it.sortTitle.lowercase() })
-    }
     val eventsByDate = remember(events) { events.groupBy { event -> event.date.iso } }
 
     val selectedEvents = eventsByDate[selectedDateIso].orEmpty()
+    val dialogScope = rememberCoroutineScope()
+    var panelVisible by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { panelVisible = true }
+    fun dismissCalendar(after: () -> Unit = {}) {
+        if (closing) return
+        closing = true
+        panelVisible = false
+        dialogScope.launch {
+            delay(NuvioTokens.Motion.sheetExitMillis.toLong())
+            onDismiss()
+            after()
+        }
+    }
     val handleEventClick: ((LibraryCalendarEvent) -> Unit)? = when {
         onCalendarEpisodeClick != null -> { event ->
-            onDismiss()
-            onCalendarEpisodeClick(event.item, event.seasonNumber, event.episodeNumber)
+            dismissCalendar { onCalendarEpisodeClick(event.item, event.seasonNumber, event.episodeNumber) }
         }
         onPosterClick != null -> { event ->
-            onDismiss()
-            onPosterClick(event.item)
+            dismissCalendar { onPosterClick(event.item) }
         }
         else -> null
     }
     val selectedDate = parseLibraryCalendarDate(selectedDateIso)
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { dismissCalendar() },
         properties = DialogProperties(
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false,
@@ -204,12 +317,19 @@ private fun LibraryReleaseCalendarPanel(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable(onClick = onDismiss),
+                    .clickable { dismissCalendar() },
             )
 
+            AnimatedVisibility(
+                visible = panelVisible,
+                modifier = Modifier.align(Alignment.TopEnd),
+                enter = fadeIn(tween(NuvioTokens.Motion.sheetEnterMillis, easing = NuvioTokens.Motion.decelerate)) +
+                    scaleIn(tween(NuvioTokens.Motion.sheetEnterMillis, easing = NuvioTokens.Motion.decelerate), initialScale = 0.98f),
+                exit = fadeOut(tween(NuvioTokens.Motion.sheetExitMillis, easing = NuvioTokens.Motion.accelerate)) +
+                    scaleOut(tween(NuvioTokens.Motion.sheetExitMillis, easing = NuvioTokens.Motion.accelerate), targetScale = 0.98f),
+            ) {
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
                     .widthIn(max = 760.dp)
                     .fillMaxWidth()
                     .height(panelHeight)
@@ -226,7 +346,7 @@ private fun LibraryReleaseCalendarPanel(
                     LibraryCalendarTopBar(
                         title = stringResource(Res.string.library_calendar_title),
                         subtitle = stringResource(Res.string.library_calendar_exact_dates_only),
-                        onDismiss = onDismiss,
+                        onDismiss = { dismissCalendar() },
                         isRefreshing = isLoading,
                         onRefresh = onRefresh,
                     )
@@ -253,8 +373,8 @@ private fun LibraryReleaseCalendarPanel(
                                             targetState = visibleMonth,
                                             transitionSpec = {
                                                 val direction = monthNavigationDirection
-                                                (slideInHorizontally { width -> direction * width } togetherWith
-                                                    slideOutHorizontally { width -> -direction * width })
+                                                (slideInHorizontally(tween(NuvioTokens.Motion.normalMillis, easing = NuvioTokens.Motion.standard)) { width -> direction * width } + fadeIn(tween(NuvioTokens.Motion.fastMillis))) togetherWith
+                                                    (slideOutHorizontally(tween(NuvioTokens.Motion.normalMillis, easing = NuvioTokens.Motion.standard)) { width -> -direction * width } + fadeOut(tween(NuvioTokens.Motion.fastMillis)))
                                             },
                                             label = "library-calendar-month",
                                         ) { animatedMonth ->
@@ -317,8 +437,8 @@ private fun LibraryReleaseCalendarPanel(
                                         targetState = visibleMonth,
                                         transitionSpec = {
                                             val direction = monthNavigationDirection
-                                            (slideInHorizontally { width -> direction * width } togetherWith
-                                                slideOutHorizontally { width -> -direction * width })
+                                            (slideInHorizontally(tween(NuvioTokens.Motion.normalMillis, easing = NuvioTokens.Motion.standard)) { width -> direction * width } + fadeIn(tween(NuvioTokens.Motion.fastMillis))) togetherWith
+                                                (slideOutHorizontally(tween(NuvioTokens.Motion.normalMillis, easing = NuvioTokens.Motion.standard)) { width -> -direction * width } + fadeOut(tween(NuvioTokens.Motion.fastMillis)))
                                         },
                                         label = "library-calendar-month",
                                     ) { animatedMonth ->
@@ -370,6 +490,7 @@ private fun LibraryReleaseCalendarPanel(
                     }
                 }
             }
+            }
         }
     }
 }
@@ -383,10 +504,11 @@ private fun LazyListScope.libraryCalendarAgendaContent(
 ) {
     item {
         Spacer(modifier = Modifier.height(4.dp))
-        LibraryCalendarAgendaHeader(
-            selectedDate = selectedDate,
-            eventCount = selectedEvents.size,
-        )
+        Crossfade(
+            targetState = selectedDate to selectedEvents.size,
+            animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
+            label = "calendar-agenda",
+        ) { (date, count) -> LibraryCalendarAgendaHeader(selectedDate = date, eventCount = count) }
         Spacer(modifier = Modifier.height(12.dp))
     }
     if (selectedEvents.isEmpty()) {
@@ -397,6 +519,7 @@ private fun LazyListScope.libraryCalendarAgendaContent(
                 event = event,
                 todayIso = todayIso,
                 onClick = onEventClick?.let { eventClick -> { eventClick(event) } },
+                animationModifier = Modifier.animateItem(),
             )
         }
     }
@@ -450,9 +573,8 @@ private fun LibraryCalendarTopBar(
                 modifier = Modifier.size(40.dp),
             ) {
                 if (isRefreshing) {
-                    CircularProgressIndicator(
+                    NuvioLoadingIndicator(
                         modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
@@ -580,10 +702,9 @@ private fun LibraryCalendarLoadingState() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CircularProgressIndicator(
+        NuvioLoadingIndicator(
             modifier = Modifier.size(28.dp),
             color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 2.dp,
         )
         Text(
             text = stringResource(Res.string.library_calendar_loading),
@@ -602,10 +723,9 @@ private fun LibraryCalendarInlineLoading() {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CircularProgressIndicator(
+        NuvioLoadingIndicator(
             modifier = Modifier.size(18.dp),
             color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 2.dp,
         )
     }
 }
@@ -717,13 +837,13 @@ private fun LibraryCalendarCard(
                     )
                 }
                 Surface(
-                    modifier = Modifier.clickable(onClick = onToday),
+                    modifier = Modifier.clickable(onClickLabel = stringResource(Res.string.library_calendar_today), onClick = onToday),
                     color = lerp(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurface, 0.07f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(50),
                 ) {
                     Text(
-                        text = stringResource(Res.string.library_calendar_today),
+                        text = calendarSelectedDayLabel(selectedDateIso, todayIso),
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -750,6 +870,24 @@ private fun LibraryCalendarCard(
                 onDateSelected = onDateSelected,
             )
         }
+    }
+}
+
+internal fun calendarSelectedWeekday(dateIso: String): Int? =
+    parseLibraryCalendarDate(dateIso)?.let { date -> (firstLibraryCalendarWeekdayOffset(date.year, date.month) + date.day - 1) % 7 }
+
+@Composable
+private fun calendarSelectedDayLabel(selected: String?, today: String): String {
+    if (selected == null || selected == today) return stringResource(Res.string.library_calendar_today)
+    return when (calendarSelectedWeekday(selected)) {
+        0 -> stringResource(Res.string.library_calendar_weekday_mon)
+        1 -> stringResource(Res.string.library_calendar_weekday_tue)
+        2 -> stringResource(Res.string.library_calendar_weekday_wed)
+        3 -> stringResource(Res.string.library_calendar_weekday_thu)
+        4 -> stringResource(Res.string.library_calendar_weekday_fri)
+        5 -> stringResource(Res.string.library_calendar_weekday_sat)
+        6 -> stringResource(Res.string.library_calendar_weekday_sun)
+        else -> stringResource(Res.string.library_calendar_today)
     }
 }
 
@@ -822,13 +960,16 @@ private fun LibraryCalendarMonthGrid(
                                 hasEvents || isToday -> MaterialTheme.colorScheme.onSurface
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
+                            val selectedColor by animateColorAsState(
+                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
+                                label = "calendar-day-selection",
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(13.dp))
-                                    .background(
-                                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                    )
+                                    .background(selectedColor)
                                     .then(
                                         if (!isSelected && isToday) {
                                             Modifier.border(
@@ -977,6 +1118,7 @@ private fun LibraryCalendarEventRow(
     event: LibraryCalendarEvent,
     todayIso: String,
     onClick: (() -> Unit)?,
+    animationModifier: Modifier = Modifier,
 ) {
     val isUpcoming = event.date.iso > todayIso
     val modifier = if (onClick != null) {
@@ -988,7 +1130,7 @@ private fun LibraryCalendarEventRow(
         Modifier.fillMaxWidth()
     }
     Surface(
-        modifier = modifier.padding(bottom = 10.dp),
+        modifier = animationModifier.then(modifier).padding(bottom = 10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(
