@@ -125,17 +125,30 @@ jobs:
           monitor_pid=$!
           trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
           ./gradlew :androidApp:assembleFullDebug -Pnuvio.extra.versionCode="$((100000 + GITHUB_RUN_NUMBER))" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
-      - name: Verify APK signing certificate
+      - name: Sign final APK with permanent keystore and verify certificate
         shell: bash
         env:
+          NUVIO_EXTRA_KEYSTORE_PASSWORD: ${{ secrets.NUVIO_EXTRA_KEYSTORE_PASSWORD }}
           EXPECTED_CERT: ${{ secrets.NUVIO_EXTRA_CERT_SHA256 }}
         run: |
           set -euo pipefail
+          export LC_ALL=C
+          apk="androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk"
+          signed="${apk%.apk}-permanent.apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
           test -x "$apksigner"
-          actual="$("$apksigner" verify --print-certs androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -s "$apk"
           expected="$(printf '%s' "$EXPECTED_CERT" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
-          [[ "$actual" == "$expected" && "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::APK signer mismatch"; exit 1; }
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid pinned certificate fingerprint"; exit 1; }
+          # Sign the final artifact explicitly, replacing any signature selected by Gradle.
+          "$apksigner" sign --ks "$RUNNER_TEMP/nuvio-extra.p12" --ks-type PKCS12 \
+            --ks-key-alias nuvio-extra --ks-pass env:NUVIO_EXTRA_KEYSTORE_PASSWORD \
+            --key-pass env:NUVIO_EXTRA_KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out "$signed" "$apk"
+          verification="$("$apksigner" verify --verbose --print-certs "$signed")"
+          actual="$(printf '%s\n' "$verification" | awk -F: '/^Signer #[0-9]+ certificate SHA-256 digest:/{print $2}' | tr -d '[:blank:]\r' | tr '[:upper:]' '[:lower:]')"
+          [[ "$actual" == "$expected" && "$actual" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::APK signer mismatch after explicit signing"; exit 1; }
+          mv -f "$signed" "$apk"
           echo "Permanent signing certificate verified."
       - name: Verify ARM64-only APK
         run: |
