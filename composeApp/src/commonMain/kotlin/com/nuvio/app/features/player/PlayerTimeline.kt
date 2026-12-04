@@ -82,17 +82,16 @@ internal fun PlayerTimelineDetails(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (badges.isNotEmpty()) {
-            PlayerBadges(badges = badges, modifier = Modifier.padding(vertical = 4.dp))
-        }
-        if (!releaseInfo.isNullOrBlank()) {
-            Text(
-                text = releaseInfo,
-                style = typeScale.labelSm.copy(fontSize = metrics.metadataSize),
-                color = Color.White.copy(alpha = 0.68f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        PlayerBadgesOrFallback(badges = badges, modifier = Modifier.padding(vertical = 4.dp)) {
+            if (!releaseInfo.isNullOrBlank()) {
+                Text(
+                    text = releaseInfo,
+                    style = typeScale.labelSm.copy(fontSize = metrics.metadataSize),
+                    color = Color.White.copy(alpha = 0.68f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

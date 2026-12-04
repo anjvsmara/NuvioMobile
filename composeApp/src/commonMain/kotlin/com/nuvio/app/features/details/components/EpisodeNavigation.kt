@@ -337,10 +337,11 @@ internal fun EpisodeNavigationJumpSheet(
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         // The number is centered independently of the watched marker.
                                         val numberStyle = MaterialTheme.typography.labelLarge
+                                        val numberSize = if (highlighted) numberStyle.fontSize * 1.12f else numberStyle.fontSize
                                         Text(
                                             episode.episode.toString(),
                                             modifier = Modifier.align(Alignment.Center),
-                                            style = numberStyle.copy(lineHeight = numberStyle.fontSize, fontFeatureSettings = "tnum"),
+                                            style = numberStyle.copy(fontSize = numberSize, lineHeight = numberSize, fontFeatureSettings = "tnum"),
                                             color = when {
                                                 unaired -> tokens.colors.textDisabled
                                                 seen && !highlighted -> tokens.colors.textSecondary

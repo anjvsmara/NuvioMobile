@@ -3,7 +3,10 @@ package com.nuvio.app.features.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
@@ -49,13 +52,44 @@ internal fun PlayerScreenRuntime.rememberPlayerBadges(): List<StreamBadge> {
     }
 }
 
+/** Keep the original metadata when no matching badge can be displayed. */
+@Composable
+internal fun PlayerBadgesOrFallback(
+    badges: List<StreamBadge>,
+    modifier: Modifier = Modifier,
+    fallback: @Composable () -> Unit,
+) {
+    var failedUrls by remember(badges) { mutableStateOf(emptySet<String>()) }
+    val visibleBadges = badges.filterNot { it.imageURL in failedUrls }
+    if (visibleBadges.isEmpty()) {
+        fallback()
+    } else {
+        PlayerBadges(
+            badges = visibleBadges,
+            modifier = modifier,
+            onBadgeError = { url -> failedUrls = failedUrls + url },
+        )
+    }
+}
+
 @Composable
 internal fun PlayerBadges(
     badges: List<StreamBadge>,
     modifier: Modifier = Modifier,
+    onBadgeError: ((String) -> Unit)? = null,
 ) {
     Layout(
-        content = { badges.forEach { StreamBadgeImage(badge = it, size = StreamBadgeChipSize.PLAYER) } },
+        content = {
+            badges.forEach { badge ->
+                key(badge) {
+                    StreamBadgeImage(
+                        badge = badge,
+                        size = StreamBadgeChipSize.PLAYER,
+                        onImageError = onBadgeError?.let { callback -> { callback(badge.imageURL) } },
+                    )
+                }
+            }
+        },
         modifier = modifier,
     ) { measurables, constraints ->
         val gap = 4.dp.roundToPx()

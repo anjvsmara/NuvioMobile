@@ -97,6 +97,7 @@ internal fun StreamBadgeChip(
     borderColor: String,
     size: StreamBadgeChipSize,
     modifier: Modifier = Modifier,
+    onImageError: (() -> Unit)? = null,
 ) {
     val backgroundColorArgb = if (tagStyle.equals("filled", ignoreCase = true)) {
         tagColor.toBadgeColorArgbOrNull()
@@ -128,6 +129,7 @@ internal fun StreamBadgeChip(
                 .widthIn(min = size.minImageWidth, max = size.maxImageWidth)
                 .clip(shape),
             contentScale = ContentScale.Fit,
+            onError = { onImageError?.invoke() },
         )
     }
 }
@@ -136,6 +138,7 @@ internal fun StreamBadgeChip(
 internal fun StreamBadgeImage(
     badge: StreamBadge,
     size: StreamBadgeChipSize = StreamBadgeChipSize.STREAM,
+    onImageError: (() -> Unit)? = null,
 ) {
     StreamBadgeChip(
         imageURL = badge.imageURL,
@@ -144,6 +147,7 @@ internal fun StreamBadgeImage(
         tagStyle = badge.tagStyle,
         borderColor = badge.borderColor,
         size = size,
+        onImageError = onImageError,
     )
 }
 

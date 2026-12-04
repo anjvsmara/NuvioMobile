@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -228,6 +229,7 @@ internal fun PlayerControlsShell(
                     title = title,
                     streamTitle = streamTitle,
                     providerName = providerName,
+                    badges = badges,
                     seasonNumber = seasonNumber,
                     episodeNumber = episodeNumber,
                     episodeTitle = episodeTitle,
@@ -241,6 +243,7 @@ internal fun PlayerControlsShell(
                     onLockToggle = onLockToggle,
                     onVideoSettingsClick = onVideoSettingsClick,
                     onOpenInExternalPlayer = onOpenInExternalPlayer,
+                    onStreamInfoClick = onStreamInfoClick,
                     onPartyClick = onPartyClick,
                     partyActive = partyActive,
                     onBack = onBack,
@@ -390,6 +393,7 @@ private fun PlayerHeader(
     title: String,
     streamTitle: String,
     providerName: String,
+    badges: List<StreamBadge>,
     seasonNumber: Int?,
     episodeNumber: Int?,
     episodeTitle: String?,
@@ -403,6 +407,7 @@ private fun PlayerHeader(
     onLockToggle: () -> Unit,
     onVideoSettingsClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
+    onStreamInfoClick: () -> Unit,
     onPartyClick: (() -> Unit)?,
     partyActive: Boolean,
     onBack: () -> Unit,
@@ -456,31 +461,39 @@ private fun PlayerHeader(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = streamTitle,
-                            style = typeScale.labelSm.copy(
-                                fontSize = metrics.metadataSize,
-                                lineHeight = metrics.metadataSize * 1.25f,
-                            ),
-                            color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = providerName,
-                            style = typeScale.labelSm.copy(
-                                fontSize = metrics.metadataSize,
-                                lineHeight = metrics.metadataSize * 1.25f,
-                                fontStyle = FontStyle.Italic,
-                            ),
-                            color = Color.White.copy(alpha = 0.7f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    PlayerBadgesOrFallback(badges = badges) {
+                        if (streamTitle.isNotBlank() || providerName.isNotBlank()) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (streamTitle.isNotBlank()) {
+                                    Text(
+                                        text = streamTitle,
+                                        style = typeScale.labelSm.copy(
+                                            fontSize = metrics.metadataSize,
+                                            lineHeight = metrics.metadataSize * 1.25f,
+                                        ),
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (providerName.isNotBlank()) {
+                                    Text(
+                                        text = providerName,
+                                        style = typeScale.labelSm.copy(
+                                            fontSize = metrics.metadataSize,
+                                            lineHeight = metrics.metadataSize * 1.25f,
+                                            fontStyle = FontStyle.Italic,
+                                        ),
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 ParentalGuideOverlay(
@@ -514,6 +527,13 @@ private fun PlayerHeader(
                             onClick = onOpenInExternalPlayer,
                         )
                     }
+                    PlayerHeaderIconButton(
+                        icon = Icons.Rounded.Info,
+                        contentDescription = stringResource(Res.string.cd_stream_info),
+                        buttonSize = metrics.headerIconSize + 16.dp,
+                        iconSize = metrics.headerIconSize,
+                        onClick = onStreamInfoClick,
+                    )
                     if (onPartyClick != null) {
                         PlayerHeaderIconButton(
                             icon = Icons.Rounded.Groups,

@@ -324,7 +324,7 @@ private fun DetailIconAction(
         contentColor = if (active) {
             MaterialTheme.colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.primary
+            MaterialTheme.colorScheme.onSurface
         },
         tonalElevation = 6.dp,
     ) {

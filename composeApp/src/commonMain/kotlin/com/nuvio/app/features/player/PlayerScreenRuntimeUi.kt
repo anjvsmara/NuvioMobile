@@ -382,7 +382,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     }
     AnimatedVisibility(
         visible = (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
-            !(folded && isPanelOpen),
+            !(folded && isPanelOpen) &&
+            !(playerSettingsUiState.useLegacyPlayerLayout && !folded && showStreamInfo),
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
@@ -867,7 +868,13 @@ private fun PlayerScreenRuntime.RenderPlayerModals(displayedPositionMs: Long) {
         audioTrack = audioTracks.firstOrNull { it.index == selectedAudioIndex },
         subtitleTrack = subtitleTracks.firstOrNull { it.index == selectedSubtitleIndex }.takeIf { !useCustomSubtitles },
         addonSubtitle = selectedAddonSubtitle.takeIf { useCustomSubtitles },
-        onDismiss = { showStreamInfo = false },
+        onDismiss = {
+            showStreamInfo = false
+            if (playerSettingsUiState.useLegacyPlayerLayout && !playerControlsLocked) {
+                controlsVisible = true
+                controlsActivityTick += 1
+            }
+        },
     )
     val switchEngineTarget = playerController?.playbackEngine?.switchTarget
     if (switchEngineTarget != null) {
