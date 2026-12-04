@@ -1093,7 +1093,7 @@ fun MetaDetailsScreen(
                             }
                         }
                         val target = sortedNavigationEpisodes.indexOf(video)
-                        navigationSheet = null
+                        // The jump sheet dismisses itself after initiating the scroll.
                         if (anchor != null && target >= 0) {
                             detailsScope.launch {
                                 val destination = anchor + target

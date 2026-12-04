@@ -5,9 +5,9 @@ package com.nuvio.app.features.library
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.Crossfade
@@ -19,8 +19,8 @@ import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -85,6 +85,8 @@ import org.jetbrains.compose.resources.stringResource
 
 // Calendar-only persistent cache, loaded on demand. Never stores account credentials
 // or mutates the original library, tracking, and metadata caches.
+private const val CALENDAR_ENTER_MS = 200
+private const val CALENDAR_EXIT_MS = 120
 internal const val CALENDAR_CACHE_TTL_MS = 3L * 60L * 60L * 1000L
 internal fun calendarCacheIsFresh(fetchedAt: Long, now: Long): Boolean =
     fetchedAt > 0L && now >= fetchedAt && now - fetchedAt < CALENDAR_CACHE_TTL_MS
@@ -269,15 +271,17 @@ private fun LibraryReleaseCalendarPanel(
 
     val selectedEvents = eventsByDate[selectedDateIso].orEmpty()
     val dialogScope = rememberCoroutineScope()
-    var panelVisible by remember { mutableStateOf(false) }
+    val panelVisibility = remember { MutableTransitionState(false).apply { targetState = true } }
     var closing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { panelVisible = true }
     fun dismissCalendar(after: () -> Unit = {}) {
         if (closing) return
         closing = true
-        panelVisible = false
+        panelVisibility.targetState = false
         dialogScope.launch {
-            delay(NuvioTokens.Motion.sheetExitMillis.toLong())
+            // Remove the dialog only after its panel is fully invisible.
+            snapshotFlow { panelVisibility.isIdle && !panelVisibility.currentState && !panelVisibility.targetState }
+                .first { it }
+            withFrameNanos { }
             onDismiss()
             after()
         }
@@ -321,12 +325,11 @@ private fun LibraryReleaseCalendarPanel(
             )
 
             AnimatedVisibility(
-                visible = panelVisible,
+                visibleState = panelVisibility,
                 modifier = Modifier.align(Alignment.TopEnd),
-                enter = fadeIn(tween(NuvioTokens.Motion.sheetEnterMillis, easing = NuvioTokens.Motion.decelerate)) +
-                    scaleIn(tween(NuvioTokens.Motion.sheetEnterMillis, easing = NuvioTokens.Motion.decelerate), initialScale = 0.98f),
-                exit = fadeOut(tween(NuvioTokens.Motion.sheetExitMillis, easing = NuvioTokens.Motion.accelerate)) +
-                    scaleOut(tween(NuvioTokens.Motion.sheetExitMillis, easing = NuvioTokens.Motion.accelerate), targetScale = 0.98f),
+                enter = fadeIn(tween(CALENDAR_ENTER_MS, easing = NuvioTokens.Motion.decelerate)) +
+                    scaleIn(tween(CALENDAR_ENTER_MS, easing = NuvioTokens.Motion.decelerate), initialScale = 0.98f),
+                exit = fadeOut(tween(CALENDAR_EXIT_MS, easing = NuvioTokens.Motion.standard)),
             ) {
             Surface(
                 modifier = Modifier
