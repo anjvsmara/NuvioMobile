@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
@@ -119,7 +120,7 @@ internal fun EpisodeNavigationToolbar(
                     Text(stringResource(Res.string.extra_episode_total, total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onJump) {
-                    EpisodeNavigationGlyph(description = stringResource(Res.string.extra_episode_jump))
+                    EpisodeNavigationGlyph(description = stringResource(Res.string.settings_meta_episodes))
                 }
             }
         }
@@ -128,7 +129,7 @@ internal fun EpisodeNavigationToolbar(
 
 @Composable
 private fun EpisodeNavigationGlyph(description: String) {
-    val tint = MaterialTheme.nuvio.colors.accent
+    val tint = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.size(24.dp).semantics { contentDescription = description }) {
         val u = size.minDimension / 24f
         fun point(x: Float, y: Float) = Offset(x * u, y * u)
@@ -321,7 +322,7 @@ internal fun EpisodeNavigationJumpSheet(
                                 val status = listOfNotNull(upNextLabel.takeIf { upNext }, watchedLabel.takeIf { seen }).joinToString(", ")
                                 val activeSelection = highlighted && !unaired
                                 val shape = RoundedCornerShape(10.dp)
-                                val artwork = poster.takeUnless { unaired }
+                                val artwork = poster
                                 Surface(
                                     onClick = { selectEpisode(episode) },
                                     enabled = !selecting && shownSeason == season,
@@ -340,8 +341,12 @@ internal fun EpisodeNavigationJumpSheet(
                                                 model = artwork,
                                                 contentDescription = null,
                                                 contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
+                                                modifier = Modifier.fillMaxSize()
+                                                    .then(if (unaired) Modifier.blur(8.dp) else Modifier),
                                             )
+                                            if (unaired) {
+                                                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
+                                            }
                                             Box(
                                                 Modifier.fillMaxSize().background(
                                                     Brush.verticalGradient(
@@ -360,6 +365,7 @@ internal fun EpisodeNavigationJumpSheet(
                                                 else -> FontWeight.SemiBold
                                             },
                                             color = when {
+                                                unaired && artwork != null -> Color.White.copy(alpha = 0.78f)
                                                 unaired -> tokens.colors.textMuted
                                                 activeSelection -> tokens.colors.onAccent
                                                 artwork != null -> Color.White
