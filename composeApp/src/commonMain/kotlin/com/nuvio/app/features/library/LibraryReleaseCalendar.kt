@@ -12,6 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.Crossfade
 import com.nuvio.app.core.ui.NuvioTokens
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.nuvioModalSurfaceBorder
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
@@ -340,6 +342,7 @@ private fun LibraryReleaseCalendarPanel(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(28.dp),
                 shadowElevation = 18.dp,
+                border = nuvioModalSurfaceBorder(),
             ) {
                 Column(
                     modifier = Modifier
@@ -791,8 +794,8 @@ private fun LibraryCalendarCard(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(28.dp),
         border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.48f),
+            MaterialTheme.nuvio.borders.hairline,
+            MaterialTheme.nuvio.colors.borderDefault,
         ),
     ) {
         Column(
@@ -1136,10 +1139,6 @@ private fun LibraryCalendarEventRow(
         modifier = animationModifier.then(modifier).padding(bottom = 10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.38f),
-        ),
     ) {
         Row(
             modifier = Modifier.padding(10.dp),

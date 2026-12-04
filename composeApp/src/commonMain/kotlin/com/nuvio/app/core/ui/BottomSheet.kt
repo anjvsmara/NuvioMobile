@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 
 private val SheetShape = RoundedCornerShape(NuvioTokens.Space.s28)
+
+@Composable
+internal fun nuvioModalSurfaceBorder(): BorderStroke = BorderStroke(MaterialTheme.nuvio.borders.thin, SurfaceEdge)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
