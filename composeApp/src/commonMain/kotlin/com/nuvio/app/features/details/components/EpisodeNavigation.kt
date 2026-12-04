@@ -7,7 +7,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.*
@@ -25,7 +27,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -142,39 +146,69 @@ private fun EpisodeNavigationGlyph(sort: Boolean, description: String) {
     }
 }
 
+@Composable
+private fun EpisodeNavigationSort.description(): String = stringResource(when (this) {
+    EpisodeNavigationSort.FIRST -> Res.string.extra_episode_first_description
+    EpisodeNavigationSort.LAST -> Res.string.extra_episode_last_description
+    EpisodeNavigationSort.RATING -> Res.string.extra_episode_rating_description
+    EpisodeNavigationSort.AIRED -> Res.string.extra_episode_aired_description
+    EpisodeNavigationSort.UNWATCHED -> Res.string.extra_episode_unwatched_description
+})
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EpisodeNavigationSortSheet(selected: EpisodeNavigationSort, onSelect: (EpisodeNavigationSort) -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var selecting by remember { mutableStateOf(false) }
-    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    NuvioModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        showOuterBorder = false,
+    ) {
         val tokens = MaterialTheme.nuvio
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = tokens.spacing.sheetPadding)
-                .padding(top = NuvioTokens.Space.s12, bottom = NuvioTokens.Space.s20),
-            verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = tokens.spacing.sheetPadding)
+                .padding(vertical = NuvioTokens.Space.s16),
+            verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         ) {
             Text(stringResource(Res.string.extra_episode_sort), style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(NuvioTokens.Space.s4))
-            EpisodeNavigationSort.entries.forEach { option ->
-                TextButton(onClick = {
-                    if (!selecting) {
-                        selecting = true
-                        scope.launch { dismissNuvioBottomSheet(sheetState) { onSelect(option) } }
-                    }
-                },
-                    enabled = !selecting,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = NuvioTokens.Space.s48),
-                    shape = tokens.shapes.chip,
-                    colors = ButtonDefaults.textButtonColors(
-                        containerColor = if (option == selected) tokens.colors.overlaySelected else Color.Transparent,
-                        contentColor = tokens.colors.textPrimary,
-                    ),
-                ) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(option.label(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = if (option == selected) FontWeight.SemiBold else FontWeight.Normal)
-                        if (option == selected) Text("✓")
+            Column(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+            ) {
+                EpisodeNavigationSort.entries.forEach { option ->
+                    val active = option == selected
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = NuvioTokens.Space.s72)
+                            .clip(tokens.shapes.button)
+                            .background(if (active) lerp(tokens.colors.surfaceCard, tokens.colors.textPrimary, 0.13f) else tokens.colors.surfaceCard)
+                            .selectable(selected = active, enabled = !selecting, role = Role.RadioButton, onClick = {
+                                if (!selecting) {
+                                    selecting = true
+                                    scope.launch { dismissNuvioBottomSheet(sheetState) { onSelect(option) } }
+                                }
+                            })
+                            .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s12),
+                        horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = active,
+                            onClick = null,
+                            enabled = !selecting,
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = tokens.colors.accent,
+                                unselectedColor = tokens.colors.textMuted,
+                            ),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s2)) {
+                            Text(option.label(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, color = tokens.colors.textPrimary)
+                            Text(option.description(), style = MaterialTheme.typography.bodySmall, color = tokens.colors.textSecondary)
+                        }
                     }
                 }
             }
@@ -213,34 +247,28 @@ internal fun EpisodeNavigationJumpSheet(
             scope.launch { dismissNuvioBottomSheet(sheetState, onDismiss) }
         }
     }
-    NuvioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    NuvioModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        showOuterBorder = false,
+    ) {
         val tokens = MaterialTheme.nuvio
         val upNextLabel = stringResource(Res.string.settings_playback_page_up_next)
         val watchedLabel = stringResource(Res.string.episodes_cd_watched)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = tokens.spacing.sheetPadding)
-                .padding(top = NuvioTokens.Space.s12, bottom = NuvioTokens.Space.s20),
+                .padding(vertical = NuvioTokens.Space.s16),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         ) {
             Text(stringResource(Res.string.extra_episode_jump), style = MaterialTheme.typography.titleLarge)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s16),
+                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
-                    Surface(
-                        modifier = Modifier.size(NuvioTokens.Space.s12),
-                        shape = tokens.shapes.compactCard,
-                        color = tokens.colors.focusBackground,
-                        border = BorderStroke(tokens.borders.hairline, tokens.colors.borderSelected),
-                    ) {}
-                    Text(upNextLabel, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textSecondary)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s6)) {
-                    Surface(Modifier.size(NuvioTokens.Space.s5), color = tokens.colors.accent, shape = CircleShape) {}
-                    Text(watchedLabel, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textSecondary)
-                }
+                Surface(Modifier.size(NuvioTokens.Space.s4), color = tokens.colors.accent, shape = CircleShape) {}
+                Text(watchedLabel, style = MaterialTheme.typography.bodySmall, color = tokens.colors.textSecondary)
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -312,14 +340,16 @@ internal fun EpisodeNavigationJumpSheet(
                                     modifier = Modifier.weight(1f).height(NuvioTokens.Space.s48)
                                         .semantics { if (status.isNotEmpty()) stateDescription = status },
                                     shape = tokens.shapes.compactCard,
-                                    color = if (upNext) tokens.colors.focusBackground else tokens.colors.surfaceCard,
+                                    color = if (upNext) lerp(tokens.colors.surfaceCard, tokens.colors.textPrimary, 0.13f) else tokens.colors.surfaceCard,
                                     contentColor = tokens.colors.textPrimary,
-                                    border = if (upNext) BorderStroke(tokens.borders.hairline, tokens.colors.borderSelected) else null,
                                 ) {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        // The number is centered independently of the watched marker.
+                                        val numberStyle = MaterialTheme.typography.labelLarge
                                         Text(
                                             episode.episode.toString(),
-                                            style = MaterialTheme.typography.labelLarge,
+                                            modifier = Modifier.align(Alignment.Center),
+                                            style = numberStyle.copy(lineHeight = numberStyle.fontSize, fontFeatureSettings = "tnum"),
                                             color = if (seen && !upNext) tokens.colors.textSecondary else tokens.colors.textPrimary,
                                             maxLines = 1,
                                         )
@@ -341,7 +371,9 @@ internal fun EpisodeNavigationJumpSheet(
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { pageDirection = -1; page-- }, enabled = page > 0 && !selecting) { Text(stringResource(Res.string.extra_episode_prev)) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    TextButton(onClick = { pageDirection = -1; page-- }, enabled = page > 0 && !selecting, contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s4)) { Text(stringResource(Res.string.extra_episode_prev)) }
+                }
                 val range = if (visible.isEmpty()) "—" else "${visible.first().episode}–${visible.last().episode}"
                 val pageLabel = stringResource(Res.string.extra_episode_page, page + 1, pageCount)
                 Text(
@@ -350,10 +382,12 @@ internal fun EpisodeNavigationJumpSheet(
                     color = tokens.colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(2.6f),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                TextButton(onClick = { pageDirection = 1; page++ }, enabled = page + 1 < pageCount && !selecting) { Text(stringResource(Res.string.extra_episode_next)) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    TextButton(onClick = { pageDirection = 1; page++ }, enabled = page + 1 < pageCount && !selecting, contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s4)) { Text(stringResource(Res.string.extra_episode_next)) }
+                }
             }
         }
     }

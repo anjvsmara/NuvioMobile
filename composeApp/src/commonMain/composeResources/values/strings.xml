@@ -2656,6 +2656,11 @@
     <string name="extra_episode_rating">Highest rated</string>
     <string name="extra_episode_aired">Newest aired</string>
     <string name="extra_episode_unwatched">Unwatched first</string>
+    <string name="extra_episode_first_description">Show episodes in ascending order</string>
+    <string name="extra_episode_last_description">Show episodes in descending order</string>
+    <string name="extra_episode_rating_description">Show highest-rated episodes first</string>
+    <string name="extra_episode_aired_description">Show recently aired episodes first</string>
+    <string name="extra_episode_unwatched_description">Show unwatched episodes first</string>
     <string name="extra_episode_jump">Jump to episode</string>
     <string name="extra_episode_sort">Sort episodes</string>
     <string name="extra_episode_number">Episode number</string>
