@@ -59,8 +59,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -124,7 +122,6 @@ import com.nuvio.app.features.details.components.EpisodeNavigationJumpSheet
 import com.nuvio.app.features.details.components.EPISODE_NAV_TOOLBAR_KEY
 import com.nuvio.app.features.details.components.EPISODE_NAV_ROW_PREFIX
 import com.nuvio.app.features.details.components.sortNavigationEpisodes
-import com.nuvio.app.features.details.components.filterNavigationEpisodes
 import com.nuvio.app.features.details.components.DetailTrailersSection
 import com.nuvio.app.features.details.components.EpisodeWatchedActionSheet
 import com.nuvio.app.features.details.components.RatingSheet
@@ -1013,7 +1010,6 @@ fun MetaDetailsScreen(
                     )
                 }
                 val listState = rememberLazyListState()
-                var episodeQuery by rememberSaveable(meta.id, currentEpisodeListSeason) { mutableStateOf("") }
                 var episodeSortName by rememberSaveable(meta.id) { mutableStateOf(EpisodeNavigationSort.FIRST.name) }
                 val episodeSort = EpisodeNavigationSort.valueOf(episodeSortName)
                 val navigationEpisodes = episodeListGroupedEpisodes[currentEpisodeListSeason].orEmpty()
@@ -1023,22 +1019,7 @@ fun MetaDetailsScreen(
                 val sortedNavigationEpisodes = remember(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate) {
                     sortNavigationEpisodes(navigationEpisodes, episodeSort, episodeImdbRatings, navigationWatched, todayIsoDate)
                 }
-                val visibleNavigationEpisodes = remember(sortedNavigationEpisodes, episodeQuery) {
-                    filterNavigationEpisodes(sortedNavigationEpisodes, episodeQuery)
-                }
                 var navigationSheet by remember(meta.id, currentEpisodeListSeason) { mutableStateOf<String?>(null) }
-                var compactEpisodeToolbar by remember(meta.id, currentEpisodeListSeason) { mutableStateOf(false) }
-                LaunchedEffect(listState, currentEpisodeListSeason) {
-                    var previousIndex = listState.firstVisibleItemIndex
-                    var previousOffset = listState.firstVisibleItemScrollOffset
-                    snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }.collect { (index, offset) ->
-                        if (index != previousIndex || kotlin.math.abs(offset - previousOffset) > 8) {
-                            compactEpisodeToolbar = index > previousIndex || (index == previousIndex && offset > previousOffset)
-                            previousIndex = index
-                            previousOffset = offset
-                        }
-                    }
-                }
                 val heroStretchState = rememberHeroStretchState(listState)
                 val density = LocalDensity.current
                 val safeAreaTopPx = with(density) {
@@ -1107,10 +1088,8 @@ fun MetaDetailsScreen(
                         val target = sortedNavigationEpisodes.indexOf(video)
                         navigationSheet = null
                         if (anchor != null && target >= 0) {
-                            episodeQuery = ""
                             detailsScope.launch {
-                                withFrameNanos { }
-                                listState.scrollToItem(anchor + target, -episodeToolbarTopPx - with(density) { 72.dp.roundToPx() })
+                                listState.scrollToItem(anchor + target, -episodeToolbarTopPx - with(density) { 64.dp.roundToPx() })
                             }
                         }
                     }
@@ -1338,14 +1317,11 @@ fun MetaDetailsScreen(
                                         episodeListGroupedEpisodes = episodeListGroupedEpisodes,
                                         episodeListSeasons = episodeListSeasons,
                                         episodeListCurrentSeason = currentEpisodeListSeason,
-                                        visibleNavigationEpisodes = visibleNavigationEpisodes,
+                                        visibleNavigationEpisodes = sortedNavigationEpisodes,
                                         episodeNavigationToolbar = {
                                             EpisodeNavigationToolbar(
-                                                seasonLabel = selectedSeasonLabel(currentEpisodeListSeason ?: 1),
-                                                query = episodeQuery, onQueryChange = { episodeQuery = it },
-                                                count = visibleNavigationEpisodes.size, total = navigationEpisodes.size,
-                                                sort = episodeSort, compact = false,
-                                                onExpandSearch = { compactEpisodeToolbar = false },
+                                                seasonLabel = if (meta.type != "series" && (currentEpisodeListSeason ?: 1) <= 0) stringResource(Res.string.details_videos) else selectedSeasonLabel(currentEpisodeListSeason ?: 1),
+                                                total = navigationEpisodes.size,
                                                 onJump = { navigationSheet = "jump" }, onSort = { navigationSheet = "sort" },
                                             )
                                         },
@@ -1455,15 +1431,18 @@ fun MetaDetailsScreen(
                         )
 
                         if (pinEpisodeToolbar && currentEpisodeListSeason != null && navigationEpisodes.isNotEmpty()) {
-                            Box(Modifier.fillMaxWidth().padding(top = episodeToolbarTop).zIndex(1.5f).background(MaterialTheme.colorScheme.background).padding(horizontal = contentHorizontalPadding)) {
-                                EpisodeNavigationToolbar(
-                                    seasonLabel = selectedSeasonLabel(currentEpisodeListSeason),
-                                    query = episodeQuery, onQueryChange = { episodeQuery = it },
-                                    count = visibleNavigationEpisodes.size, total = navigationEpisodes.size,
-                                    sort = episodeSort, compact = compactEpisodeToolbar && episodeQuery.isEmpty(),
-                                    onExpandSearch = { compactEpisodeToolbar = false },
-                                    onJump = { navigationSheet = "jump" }, onSort = { navigationSheet = "sort" },
-                                )
+                            Box(Modifier.fillMaxWidth().padding(top = episodeToolbarTop).zIndex(1.5f).background(MaterialTheme.colorScheme.background)) {
+                                DetailSectionContainer(
+                                    horizontalPadding = contentHorizontalPadding,
+                                    contentMaxWidth = if (isTablet && !useTabletLayout) contentMaxWidth else Dp.Unspecified,
+                                    bottomPadding = 0.dp,
+                                ) {
+                                    EpisodeNavigationToolbar(
+                                        seasonLabel = if (meta.type != "series" && currentEpisodeListSeason <= 0) stringResource(Res.string.details_videos) else selectedSeasonLabel(currentEpisodeListSeason),
+                                        total = navigationEpisodes.size,
+                                        onJump = { navigationSheet = "jump" }, onSort = { navigationSheet = "sort" },
+                                    )
+                                }
                             }
                         }
                         if (navigationSheet == "jump") {
@@ -2223,36 +2202,32 @@ private fun LazyListScope.configuredMetaSectionItems(
         val episodes = visibleNavigationEpisodes
         if (episodeListGroupedEpisodes[currentSeason].isNullOrEmpty()) return
 
-        item(
-            key = "$key-header",
-            contentType = "detail-episode-header",
-        ) {
-            DetailSectionContainer(
-                horizontalPadding = contentHorizontalPadding,
-                contentMaxWidth = contentMaxWidth,
-                bottomPadding = 12.dp,
+        // Single-season heading is provided by the navigation row; keep the original multi-season selector.
+        if (episodeListSeasons.size > 1) {
+            item(
+                key = "$key-header",
+                contentType = "detail-episode-header",
             ) {
-                DetailSeriesListHeader(
-                    meta = meta,
-                    groupedEpisodes = episodeListGroupedEpisodes,
-                    seasons = episodeListSeasons,
-                    currentSeason = currentSeason,
-                    horizontalScrollPadding = contentHorizontalPadding,
-                    onSeasonSelect = onEpisodeListSeasonSelect,
-                    onSeasonLongPress = onSeasonLongPress,
-                )
+                DetailSectionContainer(
+                    horizontalPadding = contentHorizontalPadding,
+                    contentMaxWidth = contentMaxWidth,
+                    bottomPadding = 12.dp,
+                ) {
+                    DetailSeriesListHeader(
+                        meta = meta,
+                        groupedEpisodes = episodeListGroupedEpisodes,
+                        seasons = episodeListSeasons,
+                        currentSeason = currentSeason,
+                        horizontalScrollPadding = contentHorizontalPadding,
+                        onSeasonSelect = onEpisodeListSeasonSelect,
+                        onSeasonLongPress = onSeasonLongPress,
+                    )
+                }
             }
         }
         item(key = EPISODE_NAV_TOOLBAR_KEY, contentType = "detail-episode-toolbar") {
             DetailSectionContainer(horizontalPadding = contentHorizontalPadding, contentMaxWidth = contentMaxWidth, bottomPadding = 8.dp) {
                 episodeNavigationToolbar()
-            }
-        }
-        if (episodes.isEmpty()) {
-            item(key = "$key-empty-search") {
-                DetailSectionContainer(horizontalPadding = contentHorizontalPadding, contentMaxWidth = contentMaxWidth) {
-                    Text(stringResource(Res.string.extra_episode_no_results), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
             }
         }
         itemsIndexed(

@@ -1,10 +1,5 @@
 package com.nuvio.app.features.details.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,11 +8,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,16 +50,6 @@ internal fun sortNavigationEpisodes(
     }
 }
 
-internal fun filterNavigationEpisodes(episodes: List<MetaVideo>, query: String): List<MetaVideo> {
-    val q = query.trim()
-    if (q.isEmpty()) return episodes
-    val number = q.toIntOrNull()
-    return episodes.filter { video ->
-        if (number != null) video.episode == number
-        else video.title.contains(q, ignoreCase = true) || video.overview?.contains(q, ignoreCase = true) == true
-    }
-}
-
 internal fun episodeNavigationPage(episodes: List<MetaVideo>, preferred: Int?): Int =
     episodes.indexOfFirst { it.episode == preferred && preferred != null }.coerceAtLeast(0) / EPISODE_NAV_PAGE_SIZE
 
@@ -83,56 +65,29 @@ internal fun EpisodeNavigationSort.label(): String = stringResource(when (this) 
 @Composable
 internal fun EpisodeNavigationToolbar(
     seasonLabel: String,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    count: Int,
     total: Int,
-    sort: EpisodeNavigationSort,
-    compact: Boolean,
-    onExpandSearch: () -> Unit,
     onJump: () -> Unit,
     onSort: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
-        AnimatedContent(
-            targetState = compact,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
-            label = "episode_toolbar",
-        ) { collapsed ->
-            Column(Modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                if (collapsed) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(seasonLabel, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(stringResource(Res.string.extra_episode_count, count, total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        IconButton(onClick = onExpandSearch) { Icon(Icons.Default.Search, stringResource(Res.string.extra_episode_search)) }
-                        IconButton(onClick = onJump) { Icon(Icons.Default.List, stringResource(Res.string.extra_episode_jump)) }
-                        IconButton(onClick = onSort) { Icon(Icons.Default.Sort, stringResource(Res.string.extra_episode_sort)) }
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = query, onValueChange = onQueryChange,
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                            placeholder = { Text(stringResource(Res.string.extra_episode_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            leadingIcon = { Icon(Icons.Default.Search, null) },
-                            trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Default.Close, stringResource(Res.string.extra_episode_clear)) } }) else null,
-                            shape = RoundedCornerShape(14.dp),
-                        )
-                        OutlinedButton(onClick = onJump, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(Res.string.extra_episode_go_to)) }
-                        OutlinedButton(onClick = onSort, contentPadding = PaddingValues(horizontal = 12.dp)) { Text(stringResource(Res.string.extra_episode_sort_short)) }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(Res.string.extra_episode_count, count, total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(sort.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    }
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(seasonLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(Res.string.extra_episode_total, total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                IconButton(onClick = onJump) {
+                    Icon(Icons.Default.FormatListNumbered, stringResource(Res.string.extra_episode_jump), modifier = Modifier.size(24.dp))
+                }
+                IconButton(onClick = onSort) {
+                    Icon(Icons.Default.Sort, stringResource(Res.string.extra_episode_sort), modifier = Modifier.size(24.dp))
+                }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         }
     }
 }
@@ -205,13 +160,3 @@ internal fun EpisodeNavigationJumpSheet(
     }
 }
 
-@Composable
-internal fun EpisodeEyeBadge(isVisible: Boolean, modifier: Modifier = Modifier) {
-    if (isVisible) {
-        Surface(modifier = modifier.size(22.dp), color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Visibility, contentDescription = stringResource(Res.string.extra_episode_watched), modifier = Modifier.size(14.dp))
-            }
-        }
-    }
-}

@@ -66,6 +66,7 @@ import com.nuvio.app.core.format.formatCompactReleaseDate
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.core.ui.NuvioCardDepthSurface
+import com.nuvio.app.core.ui.NuvioAnimatedWatchedBadge
 import com.nuvio.app.core.ui.NuvioProgressBar
 import com.nuvio.app.core.ui.backdropControlColor
 import com.nuvio.app.core.ui.nuvioCardDepth
@@ -853,7 +854,7 @@ private fun EpisodeHorizontalCard(
                 ),
         )
 
-        EpisodeEyeBadge(
+        NuvioAnimatedWatchedBadge(
             isVisible = isWatched,
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -1250,7 +1251,7 @@ private fun EpisodeListCard(
                         .padding(start = 8.dp, top = 8.dp),
                 )
 
-                EpisodeEyeBadge(
+                NuvioAnimatedWatchedBadge(
                     isVisible = isWatched,
                     modifier = Modifier
                         .align(Alignment.TopEnd)

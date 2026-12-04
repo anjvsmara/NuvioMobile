@@ -2656,19 +2656,13 @@
     <string name="extra_episode_rating">Highest rated</string>
     <string name="extra_episode_aired">Newest aired</string>
     <string name="extra_episode_unwatched">Unwatched first</string>
-    <string name="extra_episode_search">Search episodes...</string>
-    <string name="extra_episode_clear">Clear search</string>
     <string name="extra_episode_jump">Jump to episode</string>
     <string name="extra_episode_sort">Sort episodes</string>
-    <string name="extra_episode_go_to">Go to</string>
-    <string name="extra_episode_sort_short">Sort</string>
-    <string name="extra_episode_count">%1$d of %2$d episodes</string>
     <string name="extra_episode_number">Episode number</string>
     <string name="extra_episode_go">Go</string>
     <string name="extra_episode_jump_hint">Type a number, or pick one below. Underlined = watched, outlined = up next.</string>
     <string name="extra_episode_prev">Prev</string>
     <string name="extra_episode_next">Next</string>
     <string name="extra_episode_page">Page %1$d of %2$d</string>
-    <string name="extra_episode_watched">Watched</string>
-    <string name="extra_episode_no_results">No matching episodes.</string>
+    <string name="extra_episode_total">%1$d episodes</string>
 </resources>
