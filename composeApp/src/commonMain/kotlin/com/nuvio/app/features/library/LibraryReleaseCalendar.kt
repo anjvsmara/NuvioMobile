@@ -962,12 +962,17 @@ private fun LibraryCalendarMonthGrid(
                             contentAlignment = Alignment.Center,
                         ) {
                             val dayColor = when {
-                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                isSelected && hasEvents -> MaterialTheme.colorScheme.onPrimary
+                                isSelected -> MaterialTheme.colorScheme.onSurfaceVariant
                                 hasEvents || isToday -> MaterialTheme.colorScheme.onSurface
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             val selectedColor by animateColorAsState(
-                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                when {
+                                    isSelected && hasEvents -> MaterialTheme.colorScheme.primary
+                                    isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = NuvioTokens.Opacity.selected)
+                                    else -> Color.Transparent
+                                },
                                 animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
                                 label = "calendar-day-selection",
                             )

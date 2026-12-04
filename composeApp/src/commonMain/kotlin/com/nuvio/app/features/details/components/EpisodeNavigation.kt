@@ -1,6 +1,7 @@
 package com.nuvio.app.features.details.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -322,6 +323,16 @@ internal fun EpisodeNavigationJumpSheet(
                                 val upNext = highlighted && lastJumpBySeason[shownSeason] == null &&
                                     shownSeason == upNextSeason && episode.episode == upNextEpisode
                                 val status = listOfNotNull(upNextLabel.takeIf { upNext }, watchedLabel.takeIf { seen }).joinToString(", ")
+                                val activeSelection = highlighted && !unaired
+                                val tileColor by animateColorAsState(
+                                    targetValue = when {
+                                        activeSelection -> tokens.colors.accent
+                                        highlighted -> lerp(tokens.colors.surfaceCard, tokens.colors.accent, tokens.opacity.selected)
+                                        else -> tokens.colors.surfaceCard
+                                    },
+                                    animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
+                                    label = "episode-selection",
+                                )
                                 Surface(
                                     onClick = { selectEpisode(episode) },
                                     enabled = !selecting && shownSeason == season,
@@ -331,20 +342,24 @@ internal fun EpisodeNavigationJumpSheet(
                                             if (status.isNotEmpty()) stateDescription = status
                                         },
                                     shape = tokens.shapes.compactCard,
-                                    color = if (highlighted) lerp(tokens.colors.surfaceCard, tokens.colors.textPrimary, 0.13f) else tokens.colors.surfaceCard,
-                                    contentColor = tokens.colors.textPrimary,
+                                    color = tileColor,
+                                    contentColor = if (activeSelection) tokens.colors.onAccent else tokens.colors.textPrimary,
                                 ) {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        // The number is centered independently of the watched marker.
+                                        // Follow the calendar's selected-number lift without moving the tile.
                                         val numberStyle = MaterialTheme.typography.labelLarge
-                                        val numberSize = if (highlighted) numberStyle.fontSize * 1.12f else numberStyle.fontSize
+                                        val numberSize = if (activeSelection) numberStyle.fontSize * 1.12f else numberStyle.fontSize
                                         Text(
                                             episode.episode.toString(),
-                                            modifier = Modifier.align(Alignment.Center),
+                                            modifier = Modifier.align(Alignment.Center)
+                                                .padding(bottom = if (activeSelection) NuvioTokens.Space.s6 else NuvioTokens.Space.none),
                                             style = numberStyle.copy(fontSize = numberSize, lineHeight = numberSize, fontFeatureSettings = "tnum"),
+                                            fontWeight = if (unaired) FontWeight.Normal else FontWeight.SemiBold,
                                             color = when {
+                                                activeSelection -> tokens.colors.onAccent
+                                                unaired && highlighted -> tokens.colors.textMuted
                                                 unaired -> tokens.colors.textDisabled
-                                                seen && !highlighted -> tokens.colors.textSecondary
+                                                seen -> tokens.colors.textSecondary
                                                 else -> tokens.colors.textPrimary
                                             },
                                             maxLines = 1,
@@ -352,9 +367,13 @@ internal fun EpisodeNavigationJumpSheet(
                                         if (seen) {
                                             Surface(
                                                 Modifier.align(Alignment.BottomCenter)
-                                                    .padding(bottom = NuvioTokens.Space.s5)
+                                                    .padding(bottom = if (activeSelection) NuvioTokens.Space.s10 else NuvioTokens.Space.s7)
                                                     .size(NuvioTokens.Space.s4),
-                                                color = tokens.colors.accent,
+                                                color = when {
+                                                    activeSelection -> tokens.colors.onAccent
+                                                    highlighted -> tokens.colors.accent.copy(alpha = tokens.opacity.secondary)
+                                                    else -> tokens.colors.accent
+                                                },
                                                 shape = CircleShape,
                                             ) {}
                                         }
