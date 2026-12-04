@@ -48,6 +48,18 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.nuvio.app.features.calendar.CalendarScreen
+import com.nuvio.app.features.calendar.CalendarSeries
+import com.nuvio.app.features.calendar.CalendarEpisode
+import com.nuvio.app.features.calendar.CalendarArtwork
+import com.nuvio.app.features.calendar.CalendarWatched
+import com.nuvio.app.features.calendar.completedCalendarEpisodes
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import com.nuvio.app.features.calendar.buildCalendarUiState
+import com.nuvio.app.features.calendar.calendarToday
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
+import com.nuvio.app.features.watched.WatchedRepository
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +82,7 @@ import coil3.compose.AsyncImage
 import com.nuvio.app.core.i18n.localizedMonthName
 import com.nuvio.app.core.i18n.localizedShortMonthName
 import com.nuvio.app.features.anilist.AniListTracker
+import com.nuvio.app.features.anilist.coordinates
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
@@ -101,6 +114,7 @@ private data class CalendarCachedEpisode(
     val thumbnail: String?,
     val seasonNumber: Int?,
     val episodeNumber: Int?,
+    val videoId: String? = null,
 ) {
     fun event(item: LibraryItem): LibraryCalendarEvent? {
         val date = parseLibraryCalendarDate(rawReleaseInfo) ?: return null
@@ -108,7 +122,7 @@ private data class CalendarCachedEpisode(
             key = key, date = date, rawReleaseInfo = rawReleaseInfo, item = item,
             title = item.name, subtitle = subtitle, imageUrl = thumbnail ?: item.banner ?: item.poster,
             sortTitle = "${item.name} ${seasonNumber ?: 0} ${episodeNumber ?: 0}",
-            seasonNumber = seasonNumber, episodeNumber = episodeNumber,
+            seasonNumber = seasonNumber, episodeNumber = episodeNumber, videoId = videoId,
         )
     }
 }
@@ -120,7 +134,7 @@ private val calendarCacheJson = Json { ignoreUnknownKeys = true }
 private fun LibraryItem.calendarKey() = "${type.lowercase()}:$id:${trackingProviderId.orEmpty()}:${trackingProviderItemId.orEmpty()}"
 
 private fun LibraryCalendarEvent.cachedEpisode() = CalendarCachedEpisode(
-    key, rawReleaseInfo, subtitle, imageUrl, seasonNumber, episodeNumber,
+    key, rawReleaseInfo, subtitle, imageUrl, seasonNumber, episodeNumber, videoId,
 )
 
 
@@ -209,36 +223,100 @@ internal fun LibraryReleaseCalendar(
         }
         loading = false
     }
-    LibraryReleaseCalendarPanel(
-        events = events,
-        isLoading = loading,
-        onDismiss = onDismiss,
-        onPosterClick = onPosterClick,
-        onCalendarEpisodeClick = null,
-        onMonthRequested = {},
-        failedSeriesCount = failures,
-        onRefresh = { refresh++ },
+    val metaSettings by remember {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.uiState
+    }.collectAsState()
+    val artworkSettings by remember {
+        ContinueWatchingPreferencesRepository.ensureLoaded()
+        ContinueWatchingPreferencesRepository.uiState
+    }.collectAsState()
+    val watchedState by remember {
+        WatchedRepository.ensureLoaded()
+        WatchedRepository.uiState
+    }.collectAsState()
+    val progressState by remember {
+        WatchProgressRepository.ensureLoaded()
+        WatchProgressRepository.uiState
+    }.collectAsState()
+    val calendarWatched = remember(watchedState.watchedKeys, progressState.entries) {
+        CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progressState.entries))
+    }
+    val today = calendarToday()
+    val series = remember(events) {
+        events.filter { it.seasonNumber != null && it.episodeNumber != null && it.item.isLibrarySeries() }
+            .groupBy { it.item.calendarKey() }.values.map { group ->
+                val item = group.first().item
+                CalendarSeries(
+                    contentId = item.id,
+                    contentType = item.type,
+                    name = item.name,
+                    poster = item.poster,
+                    background = item.banner,
+                    logo = item.logo,
+                    episodes = group.map { event ->
+                        val season = requireNotNull(event.seasonNumber)
+                        val episode = requireNotNull(event.episodeNumber)
+                        val label = "S${season}E${episode}"
+                        CalendarEpisode(
+                            videoId = event.videoId ?: "${item.id}:$season:$episode",
+                            season = season,
+                            episode = episode,
+                            title = event.subtitle?.removePrefix(label)?.removePrefix(" - ")?.takeIf { it.isNotBlank() && it != "E$episode" },
+                            released = event.rawReleaseInfo,
+                            thumbnail = event.imageUrl,
+                        )
+                    },
+                    fetchedAt = 0L,
+                    nextRefreshAt = 0L,
+                )
+            }
+    }
+    val calendarState = remember(series, today, loading, metaSettings.blurUnwatchedEpisodes, artworkSettings.useEpisodeThumbnails, calendarWatched) {
+        buildCalendarUiState(
+            series = series,
+            today = today,
+            isRefreshing = loading,
+            hasRefreshed = !loading,
+            artwork = CalendarArtwork(metaSettings.blurUnwatchedEpisodes, artworkSettings.useEpisodeThumbnails),
+            isWatched = calendarWatched::contains,
+        )
+    }
+    CalendarScreen(
+        state = calendarState,
+        onBack = onDismiss,
+        onOpenSeries = { entry ->
+            items.firstOrNull { it.id == entry.contentId && it.type == entry.contentType }?.let { onPosterClick?.invoke(it) }
+        },
     )
 }
 
 private fun mergeCalendarEvents(unique: List<LibraryItem>, cachedEpisodes: List<LibraryCalendarEvent>): List<LibraryCalendarEvent> {
     val episodes = cachedEpisodes.toMutableList()
     // AniList's real upcoming timestamp fills gaps when an addon has not published the episode yet.
-    val entries = AniListTracker.sync.currentSnapshot()?.entries.orEmpty().associateBy { it.mediaId }
+    val projection = AniListTracker.sync.currentProjection()
     for (item in unique.filter { it.trackingProviderId == "anilist" && it.isLibrarySeries() }) {
-        val id = item.trackingProviderItemId?.removePrefix("anilist:")?.toLongOrNull() ?: continue
-        val next = entries[id]?.media?.nextAiringEpisode ?: continue
-        val episode = next.episode?.takeIf { it > 0 } ?: continue
-        val timestamp = next.airingAt?.takeIf { it > 0 } ?: continue
-        if (episodes.any { it.item.id == item.id && it.episodeNumber == episode }) continue
-        val raw = Instant.fromEpochSeconds(timestamp).toString()
-        val date = parseLibraryCalendarDate(raw) ?: continue
-        episodes += LibraryCalendarEvent(
-            key = "anilist:${item.id}:$episode:${date.iso}",
-            date = date, rawReleaseInfo = raw, item = item, title = item.name,
-            subtitle = "E$episode", imageUrl = item.banner ?: item.poster,
-            episodeNumber = episode,
-        )
+        val representative = item.trackingProviderItemId?.removePrefix("anilist:")?.toLongOrNull()
+        val mediaIds = (projection.franchiseMediaIds(item.id) + listOfNotNull(representative)).distinct()
+        for (id in mediaIds) {
+            val entry = projection.entryByMediaId[id] ?: continue
+            if (entry.status.equals("PAUSED", true) || entry.status.equals("DROPPED", true)) continue
+            val next = entry.media?.nextAiringEpisode ?: continue
+            val localEpisode = next.episode?.takeIf { it > 0 } ?: continue
+            val timestamp = next.airingAt?.takeIf { it > 0 } ?: continue
+            val mapping = projection.mapping(id) ?: continue
+            val (season, episode) = mapping.coordinates(item.id, localEpisode)
+            if (season <= 0 || episode <= 0) continue
+            if (episodes.any { it.item.id == item.id && it.seasonNumber == season && it.episodeNumber == episode }) continue
+            val raw = Instant.fromEpochSeconds(timestamp).toString()
+            val date = parseLibraryCalendarDate(raw) ?: continue
+            episodes += LibraryCalendarEvent(
+                key = "anilist:${item.id}:$season:$episode:${date.iso}",
+                date = date, rawReleaseInfo = raw, item = item, title = item.name,
+                subtitle = "S${season}E${episode}", imageUrl = item.banner ?: item.poster,
+                seasonNumber = season, episodeNumber = episode,
+            )
+        }
     }
     val episodeDays = episodes.map { Triple(it.item.type, it.item.id, it.date.iso) }.toSet()
     val fallback = buildLibraryReleaseCalendarFallbackEvents(unique).filterNot {
@@ -1244,6 +1322,7 @@ private data class LibraryCalendarEvent(
     val sortTitle: String = title,
     val seasonNumber: Int? = null,
     val episodeNumber: Int? = null,
+    val videoId: String? = null,
 )
 
 private data class LibraryCalendarSelection(
@@ -1316,6 +1395,7 @@ private fun MetaVideo.toLibraryCalendarEvent(item: LibraryItem): LibraryCalendar
         sortTitle = "${item.name} ${season ?: 0} ${episode ?: 0} $title",
         seasonNumber = seasonNumber,
         episodeNumber = episodeNumber,
+        videoId = id,
     )
 }
 

@@ -115,13 +115,13 @@ fun LibraryScreen(
     onPreviewClick: ((MetaPreview) -> Unit)? = null,
     onPreviewLongClick: ((MetaPreview) -> Unit)? = null,
     onDownloadsClick: (() -> Unit)? = null,
+    onCalendarClick: (() -> Unit)? = null,
     disintegrationRequest: DisintegrationRequest<String>? = null,
 ) {
     val uiState by remember {
         LibraryRepository.ensureLoaded()
         LibraryRepository.uiState
     }.collectAsStateWithLifecycle()
-    var showReleaseCalendar by rememberSaveable { mutableStateOf(false) }
     val libraryPosterPattern by remember {
         CustomPosterUrlRepository.ensureLoaded()
         CustomPosterUrlRepository.pattern
@@ -354,7 +354,7 @@ fun LibraryScreen(
                             actions = {
                                 if (sourceMode == LibraryViewMode.Saved) {
                                     LibraryListManagementButton()
-                                    IconButton(onClick = { showReleaseCalendar = true }) {
+                                    if (onCalendarClick != null) IconButton(onClick = onCalendarClick) {
                                         Icon(
                                             imageVector = Icons.Rounded.CalendarMonth,
                                             contentDescription = stringResource(Res.string.library_calendar_open),
@@ -561,9 +561,6 @@ fun LibraryScreen(
                 }
             }
         }
-    }
-    if (showReleaseCalendar) {
-        LibraryReleaseCalendar(items = uiState.items, onDismiss = { showReleaseCalendar = false }, onPosterClick = onPosterClick)
     }
 }
 
