@@ -65,6 +65,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watching.domain.isReleasedBy
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
@@ -272,7 +273,11 @@ internal fun EpisodeNavigationJumpSheet(
                                 .focusRequester(focusRequester),
                             enabled = !selecting && searchExpanded,
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (input.isNotEmpty() && !targetAvailable) tokens.colors.textMuted else tokens.colors.textPrimary),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (input.isNotEmpty() && !targetAvailable) lerp(tokens.colors.textPrimary, tokens.colors.surfaceSheet, 0.57f) else tokens.colors.textPrimary,
+                            ),
                             cursorBrush = SolidColor(tokens.colors.accent),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { target?.let(selectEpisode) }),

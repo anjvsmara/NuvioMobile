@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.features.anilist.episodeReleaseForDisplay
 import com.nuvio.app.core.format.formatCompactReleaseDate
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
@@ -252,6 +253,7 @@ fun DetailSeriesContent(
                                     fallbackVideoId = episode.id,
                                 )
                                 EpisodeListCard(
+                                    parentMetaId = meta.id,
                                     video = episode,
                                     fallbackImage = meta.background ?: meta.poster,
                                     progressEntry = progressByVideoId[episodeVideoId],
@@ -339,6 +341,7 @@ internal fun DetailSeriesListEpisode(
             fallbackVideoId = episode.id,
         )
         EpisodeListCard(
+            parentMetaId = meta.id,
             video = episode,
             fallbackImage = meta.background ?: meta.poster,
             progressEntry = progressByVideoId[episodeVideoId],
@@ -763,6 +766,7 @@ private fun EpisodeHorizontalRow(
                 fallbackVideoId = episode.id,
             )
             EpisodeHorizontalCard(
+                parentMetaId = parentMetaId,
                 video = episode,
                 fallbackImage = fallbackImage,
                 progressEntry = progressByVideoId[episodeVideoId],
@@ -788,6 +792,7 @@ private fun EpisodeHorizontalRow(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EpisodeHorizontalCard(
+    parentMetaId: String,
     video: MetaVideo,
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
@@ -805,7 +810,8 @@ private fun EpisodeHorizontalCard(
         imdbRating?.takeIf { it > 0.0 && episodeRatingsVisibility.showRating(isWatched) }
             ?.let(::formatEpisodeRating)
     }
-    val formattedDate = remember(video.released) { video.released?.let { formatCompactReleaseDate(it) } }
+    val displayRelease = episodeReleaseForDisplay(parentMetaId, video)
+    val formattedDate = displayRelease?.let { formatCompactReleaseDate(it) }
     val runtimeLabel = remember(video.runtime) { video.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime) }
     val imageUrl = video.thumbnail ?: fallbackImage
     val visibleProgressEntry = progressEntry?.takeIf { it.durationMs > 0L && !it.isCompleted }
@@ -1191,6 +1197,7 @@ private fun ImdbEpisodeRatingBadge(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EpisodeListCard(
+    parentMetaId: String,
     video: MetaVideo,
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
@@ -1210,7 +1217,8 @@ private fun EpisodeListCard(
         imdbRating?.takeIf { it > 0.0 && episodeRatingsVisibility.showRating(isWatched) }
             ?.let(::formatEpisodeRating)
     }
-    val formattedDate = remember(video.released) { video.released?.let { formatReleaseDateForDisplay(it) } }
+    val displayRelease = episodeReleaseForDisplay(parentMetaId, video)
+    val formattedDate = displayRelease?.let { formatReleaseDateForDisplay(it) }
     Box(
         modifier = modifier
             .fillMaxWidth()

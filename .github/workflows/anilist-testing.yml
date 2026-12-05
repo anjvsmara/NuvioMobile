@@ -97,11 +97,11 @@ jobs:
           # Retry only the specific transient plugin-resolution failure seen in build #3.
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' --tests '*AppUpdaterRepositoryTest' --tests '*InAppLoggerTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
+          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*AniListSafetyTest' --tests '*WatchedRepositoryTest' --tests '*AniListScheduleDisplayTest' --tests '*EpisodeReleaseDateParserTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' --tests '*AppUpdaterRepositoryTest' --tests '*InAppLoggerTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
             exit 0
           fi
           if grep -Fq "could not resolve plugin artifact 'org.jetbrains.compose:org.jetbrains.compose.gradle.plugin:" "$log"; then
-            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' --tests '*AppUpdaterRepositoryTest' --tests '*InAppLoggerTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
+            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*AniListSafetyTest' --tests '*WatchedRepositoryTest' --tests '*AniListScheduleDisplayTest' --tests '*EpisodeReleaseDateParserTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' --tests '*AppUpdaterRepositoryTest' --tests '*InAppLoggerTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
           else
             exit 1
           fi
@@ -220,7 +220,7 @@ jobs:
             echo "::error::Release already exists"
             exit 1
           fi
-          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Nuvio Extra #24" --notes "Universal in-app diagnostics; verified ARM64 APK. versionCode=$code. Manual upstream sync."
+          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Nuvio Extra #25" --notes "Updater display polish; episode search contrast; AniList tracking protection and retry; AniList schedule display synchronization. versionCode=$code. Manual upstream sync."
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e --arg tag "$tag" '.tag_name == $tag and (.draft | not) and (.prerelease | not) and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .size > 0)'
 

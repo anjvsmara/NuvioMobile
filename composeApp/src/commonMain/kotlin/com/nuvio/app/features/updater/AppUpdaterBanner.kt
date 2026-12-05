@@ -193,10 +193,7 @@ private fun AppUpdateBanner(
         state.downloadedApkPath != null -> stringResource(Res.string.updates_message_ready)
         else -> stringResource(Res.string.updates_title_available)
     }
-    val updateLabel = listOfNotNull(
-        update.tag,
-        update.assetSizeBytes?.let(::formatFileSize),
-    ).joinToString(separator = " • ")
+    val updateLabel = update.title.ifBlank { update.tag }
 
     Box(
         modifier = Modifier

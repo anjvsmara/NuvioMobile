@@ -52,6 +52,7 @@ object AniListTracker : TrackingAuthProvider {
     )
 
     init {
+        sync.afterRefresh = writes::retryPending
         coroutineScope.launch {
             store.state.collectLatest { state ->
                 authenticated.value = state.scope.profileId == activeProfile.value && state.isAuthenticated

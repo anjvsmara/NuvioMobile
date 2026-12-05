@@ -67,7 +67,7 @@ internal object AppUpdaterRepository {
             .firstNotNullOfOrNull { (_, release) ->
                 val asset = chooseBestApkAsset(release.assets.filter { it.name == "Nuvio-Extra-arm64.apk" && it.browserDownloadUrl.startsWith("https://github.com/anjvsmara/NuvioMobile/releases/download/${release.tagName}/") }, supportedAbis)
                     ?.takeIf { supportedAbis.any { abi -> abi == "arm64-v8a" } } ?: return@firstNotNullOfOrNull null
-                AppUpdate(release.tagName.orEmpty(), release.name ?: release.tagName.orEmpty(), release.body.orEmpty(), release.htmlUrl, asset.name, asset.browserDownloadUrl, asset.size)
+                AppUpdate(release.tagName.orEmpty(), release.name?.takeIf { it.isNotBlank() } ?: release.tagName.orEmpty(), release.body.orEmpty(), release.htmlUrl, asset.name, asset.browserDownloadUrl, asset.size)
             }
     }
 

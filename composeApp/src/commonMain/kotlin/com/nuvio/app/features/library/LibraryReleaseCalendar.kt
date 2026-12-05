@@ -83,6 +83,14 @@ import com.nuvio.app.core.i18n.localizedMonthName
 import com.nuvio.app.core.i18n.localizedShortMonthName
 import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.anilist.coordinates
+import com.nuvio.app.features.anilist.AniListProjection
+import com.nuvio.app.features.anilist.currentAiringStamp
+import com.nuvio.app.features.anilist.displayAiringDate
+import com.nuvio.app.features.anilist.exactDisplayEpisode
+import com.nuvio.app.features.anilist.aniListVideoId
+import com.nuvio.app.features.tracking.TrackingSettingsRepository
+import com.nuvio.app.features.tracking.WatchProgressSource
+import com.nuvio.app.core.time.parseEpisodeReleaseLocalDate
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
@@ -156,7 +164,15 @@ internal fun LibraryReleaseCalendar(
     }
     var refresh by remember(accountId, profileId, sourceKey) { mutableIntStateOf(0) }
     var handledRefresh by remember(accountId, profileId, sourceKey) { mutableIntStateOf(0) }
-    var events by remember(accountId, profileId, sourceKey, items) { mutableStateOf(buildLibraryReleaseCalendarFallbackEvents(items)) }
+    var rawEvents by remember(accountId, profileId, sourceKey, items) { mutableStateOf<List<LibraryCalendarEvent>>(emptyList()) }
+    val trackingSettings by TrackingSettingsRepository.uiState.collectAsState()
+    val aniListState by AniListTracker.sync.projectionState.collectAsState()
+    val aniListAuth by AniListTracker.authState.collectAsState()
+    val projection = aniListState.projection.takeIf {
+        trackingSettings.watchProgressSource == WatchProgressSource.ANILIST && aniListAuth.isAuthenticated &&
+            aniListState.scope == aniListAuth.scope && aniListState.scope?.profileId == profileId
+    }
+    val events = remember(items, rawEvents, projection) { mergeCalendarEvents(items.distinctBy { it.calendarKey() }, rawEvents, projection) }
     var loading by remember(accountId, profileId, sourceKey, items) { mutableStateOf(true) }
     var failures by remember(accountId, profileId, sourceKey, items) { mutableIntStateOf(0) }
     LaunchedEffect(accountId, profileId, sourceKey, items, refresh) {
@@ -178,7 +194,7 @@ internal fun LibraryReleaseCalendar(
             val episodes = series.flatMap { item ->
                 entries[item.calendarKey()]?.episodes.orEmpty().mapNotNull { it.event(item) }
             }
-            events = mergeCalendarEvents(unique, episodes)
+            rawEvents = episodes
         }
         publish()
         val now = LibraryClock.nowEpochMs()
@@ -291,30 +307,38 @@ internal fun LibraryReleaseCalendar(
     )
 }
 
-private fun mergeCalendarEvents(unique: List<LibraryItem>, cachedEpisodes: List<LibraryCalendarEvent>): List<LibraryCalendarEvent> {
-    val episodes = cachedEpisodes.toMutableList()
-    // AniList's real upcoming timestamp fills gaps when an addon has not published the episode yet.
-    val projection = AniListTracker.sync.currentProjection()
-    for (item in unique.filter { it.trackingProviderId == "anilist" && it.isLibrarySeries() }) {
+private fun mergeCalendarEvents(unique: List<LibraryItem>, cachedEpisodes: List<LibraryCalendarEvent>, projection: AniListProjection?): List<LibraryCalendarEvent> {
+    val episodes = cachedEpisodes.map { event ->
+        if (projection == null) event else {
+            val raw = displayAiringDate(projection, event.item.id, event.videoId, event.seasonNumber, event.episodeNumber, event.rawReleaseInfo)
+            val date = parseLibraryCalendarDate(parseEpisodeReleaseLocalDate(raw))
+            if (raw == null || raw == event.rawReleaseInfo || date == null) event else event.copy(date = date, rawReleaseInfo = raw)
+        }
+    }.toMutableList()
+    // Only an authenticated AniList progress profile receives an overlay.
+    if (projection != null) for (item in unique.filter { it.trackingProviderId == "anilist" && it.isLibrarySeries() }) {
         val representative = item.trackingProviderItemId?.removePrefix("anilist:")?.toLongOrNull()
         val mediaIds = (projection.franchiseMediaIds(item.id) + listOfNotNull(representative)).distinct()
         for (id in mediaIds) {
             val entry = projection.entryByMediaId[id] ?: continue
             if (entry.status.equals("PAUSED", true) || entry.status.equals("DROPPED", true)) continue
-            val next = entry.media?.nextAiringEpisode ?: continue
-            val localEpisode = next.episode?.takeIf { it > 0 } ?: continue
-            val timestamp = next.airingAt?.takeIf { it > 0 } ?: continue
+            val next = entry.currentAiringStamp() ?: continue
+            val localEpisode = next.episode
+            val timestamp = next.airingAt
             val mapping = projection.mapping(id) ?: continue
             val (season, episode) = mapping.coordinates(item.id, localEpisode)
             if (season <= 0 || episode <= 0) continue
-            if (episodes.any { it.item.id == item.id && it.seasonNumber == season && it.episodeNumber == episode }) continue
+            val videoId = aniListVideoId(item.id, season, episode)
+            val identity = exactDisplayEpisode(projection, item.id, videoId, season, episode) ?: continue
+            if (identity.mediaId != id || identity.animeEpisode != localEpisode) continue
+            if (episodes.any { it.item.calendarKey() == item.calendarKey() && (it.videoId == videoId || it.seasonNumber == season && it.episodeNumber == episode) }) continue
             val raw = Instant.fromEpochSeconds(timestamp).toString()
-            val date = parseLibraryCalendarDate(raw) ?: continue
+            val date = parseLibraryCalendarDate(parseEpisodeReleaseLocalDate(raw)) ?: continue
             episodes += LibraryCalendarEvent(
                 key = "anilist:${item.id}:$season:$episode:${date.iso}",
                 date = date, rawReleaseInfo = raw, item = item, title = item.name,
                 subtitle = "S${season}E${episode}", imageUrl = item.banner ?: item.poster,
-                seasonNumber = season, episodeNumber = episode,
+                seasonNumber = season, episodeNumber = episode, videoId = videoId,
             )
         }
     }

@@ -40,19 +40,34 @@ internal class AniListApiClient(
     }
 
     suspend fun collection(scope: AniListAuthScope, userId: Long): List<AniListEntry> {
-        val data = execute(COLLECTION_QUERY, buildJsonObject { put("userId", userId) }, scope)
-        val lists = (data["MediaListCollection"] as? JsonObject)?.get("lists") as? JsonArray ?: return emptyList()
         val entries = linkedMapOf<Long, AniListEntry>()
-        lists.forEach { element ->
-            val list = element as? JsonObject ?: return@forEach
-            val isCustom = list["isCustomList"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() == true
-            if (isCustom) return@forEach
-            (list["entries"] as? JsonArray)?.forEach { item ->
-                val entry = runCatching { aniListJson.decodeFromJsonElement(AniListEntry.serializer(), item) }.getOrNull()
-                if (entry != null && entry.media != null) entries[entry.mediaId] = entry
+        for (chunk in 1..MAX_COLLECTION_CHUNKS) {
+            val data = execute(COLLECTION_QUERY, buildJsonObject {
+                put("userId", userId)
+                put("chunk", chunk)
+            }, scope)
+            val collection = data["MediaListCollection"] as? JsonObject
+                ?: throw AniListApiException(200, message = "Missing AniList collection")
+            val lists = collection["lists"] as? JsonArray
+                ?: throw AniListApiException(200, message = "Missing AniList lists")
+            val hasNext = (collection["hasNextChunk"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+                ?: throw AniListApiException(200, message = "Missing collection pagination")
+            lists.forEach { element ->
+                val list = element as? JsonObject
+                    ?: throw AniListApiException(200, message = "Invalid AniList list")
+                run {
+                    val rows = list["entries"] as? JsonArray
+                        ?: throw AniListApiException(200, message = "Missing AniList entries")
+                    rows.forEach { item ->
+                        val entry = decodeCompleteEntry(item, requireMedia = true)
+                        val previous = entries[entry.mediaId]
+                        if (previous == null || entry.updatedAt >= previous.updatedAt) entries[entry.mediaId] = entry
+                    }
+                }
             }
+            if (!hasNext) return entries.values.toList()
         }
-        return entries.values.toList()
+        throw AniListApiException(200, message = "AniList collection pagination exceeded safety limit")
     }
 
     suspend fun mediaById(scope: AniListAuthScope?, mediaId: Long): Pair<AniListMedia, AniListEntry?>? =
@@ -91,7 +106,9 @@ internal class AniListApiClient(
         val data = execute(SAVE_ENTRY_MUTATION, variables, scope)
         val saved = data["SaveMediaListEntry"]?.takeUnless { it is JsonNull }
             ?: throw AniListApiException(200, message = "AniList did not save the entry")
-        return aniListJson.decodeFromJsonElement(AniListEntry.serializer(), saved)
+        return decodeCompleteEntry(saved, requireMedia = false).also {
+            if (it.mediaId != mediaId) throw AniListApiException(200, message = "Unexpected saved media ID")
+        }
     }
 
     suspend fun deleteEntry(scope: AniListAuthScope, entryId: Long): Boolean {
@@ -100,12 +117,30 @@ internal class AniListApiClient(
             ?.toBooleanStrictOrNull() ?: false
     }
 
+    private fun decodeCompleteEntry(raw: kotlinx.serialization.json.JsonElement, requireMedia: Boolean): AniListEntry {
+        val objectValue = raw as? JsonObject ?: throw AniListApiException(200, message = "Invalid AniList entry")
+        val progress = (objectValue["progress"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+        val status = (objectValue["status"] as? JsonPrimitive)?.contentOrNull
+        val updatedAt = (objectValue["updatedAt"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
+        if (progress == null || progress < 0 || status.isNullOrBlank() || updatedAt == null) {
+            throw AniListApiException(200, message = "Incomplete AniList progress")
+        }
+        val entry = aniListJson.decodeFromJsonElement(AniListEntry.serializer(), raw)
+        if (entry.id <= 0 || entry.mediaId <= 0 || (requireMedia && entry.media?.id != entry.mediaId)) {
+            throw AniListApiException(200, message = "Invalid AniList entry identity")
+        }
+        return entry
+    }
+
     private fun decodeMediaWithEntry(data: JsonObject): Pair<AniListMedia, AniListEntry?>? {
-        val element = data["Media"]?.takeUnless { it is JsonNull } as? JsonObject ?: return null
-        val media = runCatching { aniListJson.decodeFromJsonElement(AniListMedia.serializer(), element) }.getOrNull()
-            ?: return null
+        if (data.isEmpty() || data["Media"] == JsonNull) return null
+        val element = data["Media"] as? JsonObject ?: throw AniListApiException(200, message = "Missing media")
+        val media = aniListJson.decodeFromJsonElement(AniListMedia.serializer(), element)
+        if (!element.containsKey("mediaListEntry")) throw AniListApiException(200, message = "Missing media history")
         val entry = element["mediaListEntry"]?.takeUnless { it is JsonNull }?.let { raw ->
-            runCatching { aniListJson.decodeFromJsonElement(AniListEntry.serializer(), raw) }.getOrNull()
+            decodeCompleteEntry(raw, requireMedia = false).also {
+                if (it.mediaId != media.id) throw AniListApiException(200, message = "Mismatched media history")
+            }
         }?.copy(media = media)
         return media to entry
     }
@@ -146,9 +181,9 @@ internal class AniListApiClient(
             val root = runCatching { aniListJson.parseToJsonElement(response.body) as? JsonObject }.getOrNull()
             val errorMessage = root?.errorMessage()
             if (response.status == 429) {
-                val waitSeconds = (response.retryAfterSeconds ?: 60L).coerceIn(1L, 120L)
+                val waitSeconds = (response.retryAfterSeconds ?: 60L).coerceIn(1L, 86_400L)
                 blockedUntilEpochMs = now() + waitSeconds * 1_000L
-                if (attempt < MAX_ATTEMPTS) {
+                if (!query.startsWith("mutation") && attempt < MAX_ATTEMPTS && waitSeconds <= 120L) {
                     delay(waitSeconds * 1_000L)
                     continue
                 }
@@ -165,12 +200,15 @@ internal class AniListApiClient(
                 if (allowNotFound) return data ?: JsonObject(emptyMap())
                 throw AniListNotFoundException(errorMessage)
             }
-            if (response.status >= 500 && attempt < MAX_ATTEMPTS) {
+            if (response.status >= 500 && attempt < MAX_ATTEMPTS && !query.startsWith("mutation")) {
                 delay(1_500L * attempt)
                 continue
             }
             if (response.status !in 200..299 || data == null) {
                 throw AniListApiException(response.status, message = errorMessage)
+            }
+            if ((root?.get("errors") as? JsonArray)?.isNotEmpty() == true) {
+                throw AniListApiException(response.status, message = errorMessage ?: "Partial AniList response")
             }
             return data
         }
@@ -180,6 +218,7 @@ internal class AniListApiClient(
         throttle.withLock {
             val current = now()
             val waitUntil = maxOf(lastRequestAtEpochMs + MIN_REQUEST_SPACING_MS, blockedUntilEpochMs)
+            if (blockedUntilEpochMs - current > 120_000L) throw AniListApiException(429, retryAtEpochMs = blockedUntilEpochMs)
             if (waitUntil > current) delay(waitUntil - current)
             lastRequestAtEpochMs = now()
         }
@@ -203,7 +242,8 @@ internal class AniListApiClient(
 
     companion object {
         private const val MAX_ATTEMPTS = 3
-        private const val MIN_REQUEST_SPACING_MS = 700L
+        private const val MIN_REQUEST_SPACING_MS = 2_100L
+        private const val MAX_COLLECTION_CHUNKS = 100
 
         private val MEDIA_FIELDS = "id idMal siteUrl status(version: 2) format episodes duration seasonYear " +
             "bannerImage genres averageScore isAdult title { userPreferred romaji english native } " +
@@ -214,8 +254,8 @@ internal class AniListApiClient(
 
         private val VIEWER_QUERY = "query { Viewer { id name siteUrl avatar { large medium } } }"
 
-        private val COLLECTION_QUERY = "query (\$userId: Int) { MediaListCollection(userId: \$userId, type: ANIME, " +
-            "forceSingleCompletedList: true) { lists { status isCustomList entries { $ENTRY_FIELDS " +
+        private val COLLECTION_QUERY = "query (\$userId: Int, \$chunk: Int) { MediaListCollection(userId: \$userId, type: ANIME, chunk: \$chunk, perChunk: 500, " +
+            "forceSingleCompletedList: true) { hasNextChunk lists { status isCustomList entries { $ENTRY_FIELDS " +
             "media { $MEDIA_FIELDS } } } } }"
 
         private val MEDIA_BY_ID_QUERY = "query (\$id: Int) { Media(id: \$id, type: ANIME) { $MEDIA_FIELDS " +

@@ -134,6 +134,9 @@ data class AniListSyncSnapshot(
     val localPlayback: List<WatchProgressEntry> = emptyList(),
     val dismissed: Map<Long, Long> = emptyMap(),
     val checkedAtEpochMs: Long? = null,
+    val pendingCompletions: List<AniListPendingCompletion> = emptyList(),
+    val manualWriteBarriers: Map<Long, Long> = emptyMap(),
+    val airingHistory: List<AniListAiringStamp> = emptyList(),
 )
 
 data class AniListSyncState(

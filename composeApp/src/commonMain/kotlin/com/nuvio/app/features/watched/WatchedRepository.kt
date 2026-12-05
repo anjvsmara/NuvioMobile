@@ -804,6 +804,7 @@ object WatchedRepository {
         items: Collection<WatchedItem>,
         trackerHistorySync: WatchedTrackerHistorySync,
         syncRemote: Boolean = true,
+        mirrorAniList: Boolean = true,
     ) {
         ensureLoaded()
         if (items.isEmpty()) return
@@ -832,6 +833,7 @@ object WatchedRepository {
                 items = timestampedItems,
                 trackerHistorySync = trackerHistorySync,
                 source = source,
+                mirrorAniList = mirrorAniList,
             )
         }
     }
@@ -892,7 +894,7 @@ object WatchedRepository {
         }
     }
 
-    private fun unmarkWatched(items: Collection<WatchedItem>, syncRemote: Boolean) {
+    private fun unmarkWatched(items: Collection<WatchedItem>, syncRemote: Boolean, mirrorAniList: Boolean = true) {
         ensureLoaded()
         if (items.isEmpty()) return
         val source = activeSource
@@ -934,13 +936,13 @@ object WatchedRepository {
         if (removedItems.isNotEmpty()) {
             publish()
             persist()
-            if (syncRemote) pushDeleteToServer(items = removedItems, source = source)
+            if (syncRemote) pushDeleteToServer(items = removedItems, source = source, mirrorAniList = mirrorAniList)
         } else if (source.providerId != null) {
             if (removedExtraKeys) {
                 publish()
                 persist()
             }
-            if (syncRemote) pushDeleteToServer(items = items.toList(), source = source)
+            if (syncRemote) pushDeleteToServer(items = items.toList(), source = source, mirrorAniList = mirrorAniList)
         }
     }
 
@@ -981,6 +983,7 @@ object WatchedRepository {
             todayIsoDate = todayIsoDate,
             isEpisodeCompleted = isEpisodeCompleted,
         )
+        if (activeSource.providerId == TrackingProviderId.ANILIST) return
         val seriesWatchedItem = meta.toSeriesWatchedItem()
         val hasSeriesWatchedMarker = isWatched(id = meta.id, type = meta.type)
         log.i {
@@ -991,10 +994,10 @@ object WatchedRepository {
         }
         if (shouldMarkSeriesWatched) {
             if (!hasSeriesWatchedMarker) {
-                markWatched(items = listOf(seriesWatchedItem), trackerHistorySync = WatchedTrackerHistorySync.Mirror)
+                markWatched(items = listOf(seriesWatchedItem), trackerHistorySync = WatchedTrackerHistorySync.Mirror, mirrorAniList = false)
             }
         } else if (hasSeriesWatchedMarker) {
-            unmarkWatched(items = listOf(seriesWatchedItem), syncRemote = true)
+            unmarkWatched(items = listOf(seriesWatchedItem), syncRemote = true, mirrorAniList = false)
         }
     }
 
@@ -1099,6 +1102,7 @@ object WatchedRepository {
         items: Collection<WatchedItem>,
         trackerHistorySync: WatchedTrackerHistorySync,
         source: WatchProgressSource,
+        mirrorAniList: Boolean = true,
     ) {
         val profileId = currentProfileId
         val operationGeneration = profileGeneration
@@ -1111,6 +1115,7 @@ object WatchedRepository {
                     items = items,
                     trackerHistorySync = trackerHistorySync,
                     source = source,
+                    mirrorAniList = mirrorAniList,
                 )
                 if (shouldAcknowledgeNuvioWatchedPush(source = source, outcome = outcome)) {
                     recordSuccessfulPush(
@@ -1128,6 +1133,7 @@ object WatchedRepository {
     private fun pushDeleteToServer(
         items: Collection<WatchedItem>,
         source: WatchProgressSource,
+        mirrorAniList: Boolean = true,
     ) {
         val profileId = currentProfileId
         ServerWatched.mirror(items, played = false)
@@ -1138,6 +1144,7 @@ object WatchedRepository {
                     profileId = profileId,
                     items = items,
                     source = source,
+                    mirrorAniList = mirrorAniList,
                 )
             }.onFailure { e ->
                 log.e(e) { "Failed to push watched item delete" }
@@ -1330,6 +1337,7 @@ object WatchedRepository {
         items: Collection<WatchedItem>,
         trackerHistorySync: WatchedTrackerHistorySync,
         source: WatchProgressSource,
+        mirrorAniList: Boolean = true,
     ): WatchedPushOutcome {
         val (serverItems, items) = items.partition(ServerWatched::isServerItem)
         if (trackerHistorySync == WatchedTrackerHistorySync.Mirror) ServerWatched.apply(serverItems, played = true)
@@ -1349,6 +1357,7 @@ object WatchedRepository {
 
         if (trackerHistorySync == WatchedTrackerHistorySync.Mirror) {
             TrackingProviderRegistry.connectedWatchedProviders().forEach { provider ->
+                if (!mirrorAniList && provider.providerId == TrackingProviderId.ANILIST) return@forEach
                 try {
                     provider.push(profileId = profileId, items = items)
                     succeededTrackerProviderIds += provider.providerId
@@ -1369,6 +1378,7 @@ object WatchedRepository {
         profileId: Int,
         items: Collection<WatchedItem>,
         source: WatchProgressSource,
+        mirrorAniList: Boolean = true,
     ) {
         val (serverItems, items) = items.partition(ServerWatched::isServerItem)
         ServerWatched.apply(serverItems, played = false)
@@ -1384,6 +1394,7 @@ object WatchedRepository {
         }
 
         TrackingProviderRegistry.connectedWatchedProviders().forEach { provider ->
+            if (!mirrorAniList && provider.providerId == TrackingProviderId.ANILIST) return@forEach
             try {
                 provider.delete(profileId = profileId, items = items)
             } catch (error: CancellationException) {

@@ -145,8 +145,8 @@ internal class AniListIdResolver(
             nowMs - existing.resolvedAtEpochMs > MAPPING_TTL_MS
         if (stale) {
             val result = getJson("${AniListConfig.ARM_BASE_URL}/ids?source=anilist&id=${media.id}&include=myanimelist,kitsu,anidb,imdb")
-            if (result != null) {
-                val value = result as? JsonObject
+            if (result is JsonObject) {
+                val value = result
                 mapping = mapping.copy(
                     mal = value?.longValue("myanimelist") ?: media.idMal ?: mapping.mal,
                     kitsu = value?.longValue("kitsu") ?: mapping.kitsu,
@@ -264,7 +264,7 @@ internal class AniListIdResolver(
             } ?: armIds(prefix, id)
             else -> armIds(prefix, id)
         }
-        cacheLock.withLock { animeIdCache[key] = resolved }
+        if (resolved != null) cacheLock.withLock { animeIdCache[key] = resolved }
         return resolved
     }
 
@@ -359,7 +359,7 @@ internal class AniListIdResolver(
             is JsonObject -> listOfNotNull(element.longValue("anilist"))
             else -> emptyList()
         }.distinct()
-        cacheLock.withLock { imdbCache[key] = values }
+        if (values.isNotEmpty()) cacheLock.withLock { imdbCache[key] = values }
         return values
     }
 

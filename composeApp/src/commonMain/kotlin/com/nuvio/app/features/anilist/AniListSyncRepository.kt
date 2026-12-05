@@ -44,6 +44,7 @@ class AniListSyncRepository internal constructor(
     private val mutex = Mutex()
     private val mappingMutex = Mutex()
     private val gate = TrackingRefreshGate()
+    internal var afterRefresh: (suspend (AniListAuthScope) -> Unit)? = null
     private val mutableState = MutableStateFlow(AniListSyncState())
     private val mutableProjection = MutableStateFlow(AniListProjectionState())
     private val mutableLocalPlayback = MutableStateFlow<List<WatchProgressEntry>>(emptyList())
@@ -131,6 +132,7 @@ class AniListSyncRepository internal constructor(
                         entries = entries,
                         dismissed = previous.dismissed.filterKeys(liveIds::contains),
                         checkedAtEpochMs = attemptedAt,
+                        airingHistory = retainAiringHistory(previous, entries, attemptedAt),
                     )
                     commit(scope, next)
                     mutableState.value = mutableState.value.copy(isLoading = false, attemptedAtEpochMs = attemptedAt)
@@ -150,7 +152,10 @@ class AniListSyncRepository internal constructor(
                 }
             }
         }
-        if (matchesCurrent(scope)) resolveMappingsAsync(scope)
+        if (matchesCurrent(scope)) {
+            resolveMappingsAsync(scope)
+            if (auth.state.value.isAuthenticated && mutableState.value.error == null) afterRefresh?.invoke(scope)
+        }
         Unit
     }
 
@@ -167,6 +172,11 @@ class AniListSyncRepository internal constructor(
         }
     }
 
+    internal suspend fun pendingOwner(scope: AniListAuthScope): Long {
+        checkScope(scope)
+        return ensureViewer(scope).also { checkScope(scope) }
+    }
+
     internal suspend fun applyEntry(scope: AniListAuthScope, entry: AniListEntry, media: AniListMedia?) {
         mutate(scope) { snapshot ->
             val existing = snapshot.entries.firstOrNull { it.mediaId == entry.mediaId }
@@ -176,7 +186,7 @@ class AniListSyncRepository internal constructor(
             } else {
                 snapshot.entries.map { if (it.mediaId == entry.mediaId) merged else it }
             }
-            snapshot.copy(entries = entries) to Unit
+            snapshot.copy(entries = entries, airingHistory = retainAiringHistory(snapshot, entries, now())) to Unit
         }
         resolveMappingsAsync(scope)
     }
@@ -288,7 +298,8 @@ class AniListSyncRepository internal constructor(
         val previous = mutableProjection.value
         val projection = if (previous.scope == scope && previous.projection.snapshot.entries === snapshot.entries &&
             previous.projection.snapshot.mappings === snapshot.mappings &&
-            previous.projection.snapshot.dismissed === snapshot.dismissed && previous.projection.preference == preference()
+            previous.projection.snapshot.dismissed === snapshot.dismissed &&
+            previous.projection.snapshot.airingHistory === snapshot.airingHistory && previous.projection.preference == preference()
         ) {
             previous.projection
         } else {
