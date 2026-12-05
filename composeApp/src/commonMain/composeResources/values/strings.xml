@@ -2703,4 +2703,17 @@
     <string name="settings_advanced_debugging_showing_logs">Showing latest %1$d of %2$d filtered logs · %3$d/%4$d retained</string>
     <string name="settings_advanced_debugging_status_on">Logging enabled · In-memory only</string>
     <string name="settings_advanced_debugging_status_off">Logging disabled · Existing logs retained</string>
+    <string name="settings_continue_watching_blur_calendar_title">Blur Unwatched in Calendar</string>
+    <string name="settings_continue_watching_calendar_only_description">Poster cards do not show episode thumbnails, so this applies only to the episode calendar.</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Prefer Episode Thumbnails in Calendar</string>
+    <string name="cw_premiere">Premiere</string>
+    <string name="cw_premiere_date">Premieres %1$s</string>
+    <string name="cw_premiere_today">Premieres Today</string>
+    <string name="cw_premiere_tomorrow">Premieres Tomorrow</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">Premieres in %1$d Day</item>
+        <item quantity="other">Premieres in %1$d Days</item>
+    </plurals>
+    <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer with higher quality processing.</string>
+    <string name="player_android_libmpv_output_gpu_desc">Compatibility renderer for devices that have issues with GPU next.</string>
 </resources>
