@@ -71,6 +71,23 @@ class AppUpdaterRepositoryTest {
         )
     }
 
+    @Test
+    fun extraSelectsNewestVerifiedReleaseContract() {
+        val response = """[
+            {"tag_name":"extra-100025","assets":[{"name":"Nuvio-Extra-arm64.apk","browser_download_url":"https://github.com/anjvsmara/NuvioMobile/releases/download/extra-100025/Nuvio-Extra-arm64.apk"}]},
+            {"tag_name":"extra-100026","assets":[{"name":"Nuvio-Extra-arm64.apk","browser_download_url":"https://github.com/anjvsmara/NuvioMobile/releases/download/extra-100026/Nuvio-Extra-arm64.apk"}]},
+            {"tag_name":"extra-100027","draft":true,"assets":[{"name":"Nuvio-Extra-arm64.apk","browser_download_url":"https://github.com/anjvsmara/NuvioMobile/releases/download/extra-100027/Nuvio-Extra-arm64.apk"}]},
+            {"tag_name":"extra-100028","assets":[{"name":"Nuvio-Extra-arm64.apk","browser_download_url":"https://example.com/wrong.apk"}]},
+            {"tag_name":"v99.0.0","assets":[{"name":"Nuvio-Extra-arm64.apk","browser_download_url":"https://example.com/upstream.apk"}]}
+        ]"""
+        val selected = AppUpdaterRepository.selectExtraUpdate(response, listOf("arm64-v8a"))
+        assertEquals("extra-100026", selected?.tag)
+        assertEquals(100026, AppUpdaterRepository.extraVersionCode(selected!!.tag))
+        assertNull(AppUpdaterRepository.selectExtraUpdate(response, listOf("x86_64")))
+        assertNull(AppUpdaterRepository.selectExtraUpdate("[]", listOf("arm64-v8a")))
+        assertNull(AppUpdaterRepository.extraVersionCode("v1.0.0"))
+    }
+
     private fun select(response: String, channel: UpdateChannel): AppUpdate? =
         AppUpdaterRepository.selectUpdate(response, channel, listOf("arm64-v8a"))
 }

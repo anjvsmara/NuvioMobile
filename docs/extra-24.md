@@ -1,0 +1,4 @@
+# Extra #24
+Correct the scope of Extra #23 diagnostics: add App lifecycle, Addon, Metadata, Streams, Network and Player instrumentation, and forward existing relevant Kermit messages. Plugin diagnostics are retained. Log entries are in memory; no extra network calls for diagnostics. The full donor runtime is not copied; existing upstream code remains in place. Some raw or potentially sensitive messages are deliberately omitted.
+The release test publishes only after existing regression tests, new updater/logger tests, APK build, signing and ABI verification succeed. The commit marker [extra-release] authorizes this specific build; subsequent pushes without it do not publish.
+The installed Extra #23 can check for this release using Settings > About > Check for Updates. Actual download and Android install require device testing. No provider repo changes.

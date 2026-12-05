@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 
@@ -766,6 +768,7 @@ private fun ExoPlayerSurface(
 
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                InAppLogger.emit(InAppLogLevel.Error, "Player/ExoPlayer") { "code=${error.errorCodeName} positionMs=${exoPlayer.currentPosition} cause=${error.cause?.javaClass?.simpleName ?: "none"}" }
                 syncPlayerViewKeepScreenOn()
                 Log.e(
                     PLAYER_DIAGNOSTIC_TAG,
@@ -835,6 +838,7 @@ private fun ExoPlayerSurface(
                     Player.STATE_ENDED -> "ENDED"
                     else -> "UNKNOWN($playbackState)"
                 }
+                InAppLogger.emit(InAppLogLevel.Debug, "Player/ExoPlayer") { "state=$stateName" }
                 Log.d(TAG, "onPlaybackStateChanged: $stateName")
                 if (playbackState == Player.STATE_READY) UsenetPlayback.markStartup(sourceUrl, "player_ready")
                 Log.i(
@@ -898,6 +902,7 @@ private fun ExoPlayerSurface(
             }
 
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                InAppLogger.emit(InAppLogLevel.Info, "Player/ExoPlayer") { "tracksChanged groups=${tracks.groups.size}" }
                 Log.d(TAG, "onTracksChanged: ${tracks.groups.size} groups total")
                 if (!tracks.isEmpty) UsenetPlayback.markStartup(sourceUrl, "tracks_known")
                 exoPlayer.logCurrentTracks("onTracksChanged")
@@ -1636,6 +1641,7 @@ private fun LibmpvPlayerSurface(
         }
         val logObserver = object : MPV.LogObserver {
             override fun logMessage(prefix: String, level: Int, text: String) {
+                InAppLogger.emit(InAppLogLevel.Debug, "Player/MPV") { "level=$level prefix=$prefix ${diagnosticPlayerMessage(text)}" }
                 Log.w(
                     PLAYER_DIAGNOSTIC_TAG,
                     "mpv_log level=$level prefix=${diagnosticPlayerMessage(prefix)} " +

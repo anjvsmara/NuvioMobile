@@ -1,5 +1,7 @@
 package com.nuvio.app
 
+import com.nuvio.app.core.logging.AppLogWriter
+import com.nuvio.app.core.logging.InAppLogger
 import android.content.Intent
 import android.content.res.Configuration
 import com.nuvio.app.features.audiosync.AudioSyncFallback
@@ -90,6 +92,8 @@ open class MainActivity : AppCompatActivity() {
         ThemeSettingsStorage.initialize(applicationContext)
         AppIconPlatform.initialize(applicationContext)
         SentrySettingsStorage.initialize(applicationContext)
+        AppLogWriter.install()
+        InAppLogger.info("App/Startup", "Application started")
         SentryInitializer.start(application)
         super.onCreate(savedInstanceState)
         AutoSyncPreferencesAndroid.initialize(applicationContext) // AutoSync hook
@@ -167,6 +171,16 @@ open class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncomingAppIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        InAppLogger.info("App/Foreground", "Activity resumed")
+    }
+
+    override fun onPause() {
+        InAppLogger.info("App/Foreground", "Activity paused")
+        super.onPause()
     }
 
     override fun onUserLeaveHint() {

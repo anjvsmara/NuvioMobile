@@ -57,7 +57,7 @@ internal object AppUpdaterRepository {
     }
 
     internal fun extraVersionCode(tag: String): Int? =
-        tag.removePrefix("extra-").takeIf { tag.startsWith("extra-") }?.toIntOrNull()
+        tag.removePrefix("extra-").takeIf { tag.startsWith("extra-") }?.toIntOrNull()?.takeIf { it > 0 }
 
     internal fun selectExtraUpdate(responseBody: String, supportedAbis: List<String>): AppUpdate? {
         return json.decodeFromString<List<GitHubReleaseDto>>(responseBody)
@@ -65,7 +65,7 @@ internal object AppUpdaterRepository {
             .mapNotNull { release -> extraVersionCode(release.tagName.orEmpty())?.let { it to release } }
             .sortedByDescending { it.first }
             .firstNotNullOfOrNull { (_, release) ->
-                val asset = chooseBestApkAsset(release.assets.filter { it.name == "Nuvio-Extra-arm64.apk" }, supportedAbis)
+                val asset = chooseBestApkAsset(release.assets.filter { it.name == "Nuvio-Extra-arm64.apk" && it.browserDownloadUrl.startsWith("https://github.com/anjvsmara/NuvioMobile/releases/download/${release.tagName}/") }, supportedAbis)
                     ?.takeIf { supportedAbis.any { abi -> abi == "arm64-v8a" } } ?: return@firstNotNullOfOrNull null
                 AppUpdate(release.tagName.orEmpty(), release.name ?: release.tagName.orEmpty(), release.body.orEmpty(), release.htmlUrl, asset.name, asset.browserDownloadUrl, asset.size)
             }

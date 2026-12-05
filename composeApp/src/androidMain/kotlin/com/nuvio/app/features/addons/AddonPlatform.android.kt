@@ -1,5 +1,6 @@
 package com.nuvio.app.features.addons
 
+import com.nuvio.app.core.network.InAppNetworkInterceptor
 import android.content.Context
 import android.content.SharedPreferences
 import com.nuvio.app.core.build.AppVersionConfig
@@ -126,6 +127,7 @@ private fun buildAddonHttpClient(cache: Cache? = null): OkHttpClient =
                 chain.proceed(request)
             }
         }
+        .addInterceptor(InAppNetworkInterceptor())
         .addInterceptor(NetworkErrorInterceptor())
         .addInterceptor(SentryNetworkBreadcrumbInterceptor())
         .proxy(Proxy.NO_PROXY)

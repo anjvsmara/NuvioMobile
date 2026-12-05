@@ -1,5 +1,7 @@
 package com.nuvio.app.features.tmdb
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
 import kotlinx.coroutines.sync.Mutex
@@ -27,7 +29,10 @@ object TmdbService {
             .trim()
 
         if (normalized.isBlank()) return null
-        if (normalized.all(Char::isDigit)) return normalized
+        if (normalized.all(Char::isDigit)) {
+            InAppLogger.emit(InAppLogLevel.Debug, "Metadata/TMDB") { "ensureTmdbId alreadyTmdb id=$normalized type=$mediaType" }
+            return normalized
+        }
         if (normalized.startsWith("tt", ignoreCase = true)) {
             return imdbToTmdb(imdbId = normalized, mediaType = mediaType, apiKey = apiKey)
         }
@@ -49,7 +54,10 @@ object TmdbService {
 
         val cacheKey = "$tmdbId:${normalizeMediaType(mediaType)}"
         cacheMutex.withLock {
-            tmdbToImdbCache[cacheKey]?.let { return it }
+            tmdbToImdbCache[cacheKey]?.let {
+                InAppLogger.emit(InAppLogLevel.Debug, "Metadata/TMDB") { "cache hit tmdbToImdb key=$cacheKey" }
+                return it
+            }
         }
 
         val endpoint = when (normalizeMediaType(mediaType)) {
@@ -70,7 +78,10 @@ object TmdbService {
         val normalizedType = normalizeMediaType(mediaType)
         val cacheKey = "$imdbId:$normalizedType"
         cacheMutex.withLock {
-            imdbToTmdbCache[cacheKey]?.let { return it }
+            imdbToTmdbCache[cacheKey]?.let {
+                InAppLogger.emit(InAppLogLevel.Debug, "Metadata/TMDB") { "cache hit imdbToTmdb key=$cacheKey" }
+                return it
+            }
         }
 
         val body = fetch<TmdbFindResponse>(
@@ -103,8 +114,11 @@ object TmdbService {
         query: Map<String, String> = emptyMap(),
     ): T? {
         val url = buildTmdbUrl(endpoint = endpoint, apiKey = apiKey, query = query)
+        InAppLogger.emit(InAppLogLevel.Info, "Metadata/TMDB") { "GET endpoint=$endpoint" }
         return runCatching {
-            json.decodeFromString<T>(httpGetText(url))
+            val payload = httpGetText(url)
+            InAppLogger.emit(InAppLogLevel.Info, "Metadata/TMDB") { "GET endpoint=$endpoint ok chars=${payload.length}" }
+            json.decodeFromString<T>(payload)
         }.onFailure { error ->
             log.w { "TMDB request failed for $endpoint: ${error.message}" }
         }.getOrNull()

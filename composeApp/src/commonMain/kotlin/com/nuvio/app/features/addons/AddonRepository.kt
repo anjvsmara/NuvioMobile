@@ -1,5 +1,7 @@
 package com.nuvio.app.features.addons
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
@@ -309,6 +311,7 @@ object AddonRepository {
     }
 
     fun refreshAll() {
+        InAppLogger.emit(InAppLogLevel.Info, "Addons/Repository") { "refreshAll enabledCount=${_uiState.value.addons.count { it.enabled }}" }
         _uiState.value.addons.filter { it.enabled }.distinctBy { it.manifestUrl }.forEach { addon ->
             refreshAddon(
                 manifestUrl = addon.manifestUrl,
@@ -324,6 +327,7 @@ object AddonRepository {
         val existingJob = activeRefreshJobs[manifestUrl]
         if (existingJob?.isActive == true) return
 
+        InAppLogger.emit(InAppLogLevel.Info, "Addons/Manifest") { "refresh origin=${InAppLogger.redactUrl(manifestUrl)} force=$forceRefresh" }
         markRefreshing(manifestUrl)
         var refreshJob: Job? = null
         refreshJob = scope.launch {
@@ -339,6 +343,7 @@ object AddonRepository {
                     )
                 }
 
+                InAppLogger.emit(if (result.isSuccess) InAppLogLevel.Info else InAppLogLevel.Warn, "Addons/Manifest") { "refresh success=${result.isSuccess} origin=${InAppLogger.redactUrl(manifestUrl)} errorType=${result.exceptionOrNull()?.let { it::class.simpleName } ?: "none"}" }
                 _uiState.update { current ->
                     current.copy(
                         addons = current.addons.map { addon ->

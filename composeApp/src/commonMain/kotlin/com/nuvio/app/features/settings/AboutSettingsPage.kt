@@ -121,7 +121,7 @@ internal fun LazyListScope.settingsFooterContent(isTablet: Boolean) {
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "Version Sync Upstream Latest • Extra #23",
+                text = "Version Sync Upstream Latest • Extra #24",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

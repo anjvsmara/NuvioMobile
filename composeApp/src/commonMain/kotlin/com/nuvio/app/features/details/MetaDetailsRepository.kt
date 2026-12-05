@@ -1,5 +1,7 @@
 package com.nuvio.app.features.details
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.AddonManifest
 import com.nuvio.app.features.addons.AddonRepository
@@ -289,9 +291,11 @@ object MetaDetailsRepository {
 
         return try {
             TmdbSettingsRepository.ensureLoaded()
+            InAppLogger.emit(InAppLogLevel.Info, "Metadata/AddonFetch") { "Fetching type=$type id=$id origin=${InAppLogger.redactUrl(url)}" }
             log.d { "Fetching meta from: $url" }
             val payload = fetchAddonResponseText(url)
-            log.d { "Raw payload length=${payload.length}, first 500 chars: ${payload.take(500)}" }
+            InAppLogger.emit(InAppLogLevel.Debug, "Metadata/AddonFetch") { "Meta payload length=${payload.length}" }
+            log.d { "Raw payload length=${payload.length}" }
             val result = MetaDetailsParser.parse(payload)
             val tmdbEnriched = withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
                 TmdbMetadataService.enrichMeta(
@@ -312,6 +316,7 @@ object MetaDetailsRepository {
             } else {
                 tmdbEnriched
             }
+            InAppLogger.emit(InAppLogLevel.Info, "Metadata/AddonFetch") { "Parsed type=${enriched.type} name=${enriched.name} videos=${enriched.videos.size}" }
             log.d { "Parsed meta: type=${enriched.type}, name=${enriched.name}, videos=${enriched.videos.size}" }
             if (enriched.videos.isNotEmpty()) {
                 val first = enriched.videos.first()

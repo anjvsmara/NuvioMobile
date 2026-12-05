@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: anilist-testing-${{ github.ref }}
@@ -40,6 +40,8 @@ jobs:
           test -s "$RUNNER_TEMP/nuvio-extra.p12"
       - name: Checkout testing
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -97,11 +99,11 @@ jobs:
           # Retry only the specific transient plugin-resolution failure seen in build #3.
           log="$(mktemp)"
           trap 'rm -f "$log"' EXIT
-          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
+          if ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' --tests '*AppUpdaterRepositoryTest' --tests '*InAppLoggerTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache 2>&1 | tee "$log"; then
             exit 0
           fi
           if grep -Fq "could not resolve plugin artifact 'org.jetbrains.compose:org.jetbrains.compose.gradle.plugin:" "$log"; then
-            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
+            ./gradlew :composeApp:testAndroidHostTest --tests '*AniListUpcomingTest' --tests '*LibraryReleaseCalendarTest' --tests '*TrackingSourcesTest' --tests '*TraktSettingsRepositoryTest' --tests '*TrackingSettingsPresentationTest' --tests '*EpisodeNavigationTest' --tests '*ExtraCalendarCacheTest' --tests '*TmdbEpisodeRatingsTest' --tests '*SimklPkceTest' --tests '*SimklApiClientTest' --tests '*SimklOAuthV2Test' --tests '*AppUpdaterRepositoryTest' --tests '*InAppLoggerTest' -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --refresh-dependencies --stacktrace --console=plain --build-cache
           else
             exit 1
           fi
@@ -200,3 +202,27 @@ jobs:
         if: always()
         shell: bash
         run: rm -f "$RUNNER_TEMP/nuvio-extra.p12"
+      - name: Publish verified Extra update for this approved build
+        if: success() && github.event_name == 'push' && contains(github.event.head_commit.message, '[extra-release]')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="androidApp/build/outputs/apk/full/debug/Nuvio-Extra-arm64.apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$aapt"
+          test -s "$apk"
+          code="$("$aapt" dump badging "$apk" | sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)"
+          expected="$((100000 + GITHUB_RUN_NUMBER))"
+          [[ "$code" == "$expected" ]] || { echo "::error::Unexpected APK versionCode"; exit 1; }
+          tag="extra-$code"
+          # Do not overwrite an existing release or tag.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release already exists"
+            exit 1
+          fi
+          gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Nuvio Extra #24" --notes "Universal in-app diagnostics; verified ARM64 APK. versionCode=$code. Manual upstream sync."
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e --arg tag "$tag" '.tag_name == $tag and (.draft | not) and (.prerelease | not) and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .size > 0)'
+

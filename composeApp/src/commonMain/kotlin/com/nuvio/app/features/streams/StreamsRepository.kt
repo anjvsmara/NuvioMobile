@@ -1,5 +1,7 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.addons.AddonRepository
@@ -86,6 +88,7 @@ object StreamsRepository {
     }
 
     private fun load(type: String, videoId: String, parentMetaId: String?, season: Int?, episode: Int?, manualSelection: Boolean, forceRefresh: Boolean) {
+        InAppLogger.emit(InAppLogLevel.Info, "Streams/Repository") { "Search type=$type id=$videoId season=$season episode=$episode forceRefresh=$forceRefresh" }
         val pluginUiState = if (AppFeaturePolicy.pluginsEnabled) {
             PluginRepository.initialize()
             PluginRepository.uiState.value
@@ -515,6 +518,7 @@ object StreamsRepository {
 
             // A search dropped before it finished leaves its remaining sources without a result.
             _uiState.update { it.withoutPendingGroups() }
+            InAppLogger.emit(InAppLogLevel.Info, "Streams/Repository") { "Search settled groups=${_uiState.value.groups.size} streams=${_uiState.value.groups.sumOf { it.streams.size }}" }
 
             launch {
                 DirectDebridStreamPreparer.prepare(
