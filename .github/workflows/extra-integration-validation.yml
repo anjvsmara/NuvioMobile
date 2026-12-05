@@ -1,0 +1,64 @@
+name: Extra Integration Validation
+
+on:
+  push:
+    branches: [integration]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extra-integration-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/integration' && contains(github.event.head_commit.message, '[extra-validate]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout reviewed integration candidate
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Prepare non-production configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch local.properties
+          cpus="$(nproc)"
+          ram_mib="$(awk '/^MemTotal:/ { print int($2/1024) }' /proc/meminfo)"
+          if (( ram_mib >= 14000 )); then
+            gradle_heap=8192
+            kotlin_heap=3072
+            workers=$(( cpus < 4 ? cpus : 4 ))
+          else
+            gradle_heap=4096
+            kotlin_heap=1536
+            workers=$(( cpus < 2 ? cpus : 2 ))
+          fi
+          sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
+      - name: Run all Android host tests
+        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Validate Android packaging (local debug key only)
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Upload test reports only
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extra-integration-host-test-reports
+          path: |
+            composeApp/build/reports/tests/
+            composeApp/build/test-results/
+          if-no-files-found: warn
+          retention-days: 7
