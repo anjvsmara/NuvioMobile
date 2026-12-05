@@ -75,8 +75,6 @@ internal fun LazyListScope.aboutSettingsContent(
                 )
                 if (onCheckForUpdatesClick != null) {
                     SettingsGroupDivider(isTablet = isTablet)
-                    UpdateChannelSettingsRow(isTablet = isTablet)
-                    SettingsGroupDivider(isTablet = isTablet)
                     SettingsNavigationRow(
                         title = stringResource(Res.string.compose_settings_root_check_updates_title),
                         description = stringResource(Res.string.compose_settings_root_check_updates_description),
@@ -123,11 +121,7 @@ internal fun LazyListScope.settingsFooterContent(isTablet: Boolean) {
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = stringResource(
-                    Res.string.compose_about_version_format,
-                    AppVersionConfig.VERSION_NAME,
-                    AppVersionConfig.VERSION_CODE,
-                ),
+                text = "Version Sync Upstream Latest • Extra #23",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -2685,4 +2685,20 @@
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
+    <string name="settings_advanced_section_debugging">Debugging</string>
+    <string name="settings_advanced_debugging_enable">Enable Debug Logging</string>
+    <string name="settings_advanced_debugging_enable_description">Capture detailed in-app logs for troubleshooting</string>
+    <string name="settings_advanced_debugging_title">Debug Logs</string>
+    <string name="settings_advanced_debugging_description">View, copy, or clear in-app debug logs</string>
+    <string name="settings_advanced_debugging_clear_logs">Clear Logs</string>
+    <string name="settings_advanced_debugging_clear_logs_description">Clear the in-memory debug log buffer</string>
+    <string name="settings_advanced_debugging_copy_logs">Copy Logs to Clipboard</string>
+    <string name="settings_advanced_debugging_copy_logs_description">Copy %1$d in-app log lines</string>
+    <string name="settings_advanced_debugging_empty">No debug logs yet</string>
+    <string name="settings_advanced_debugging_filter_all">All</string>
+    <string name="settings_advanced_debugging_filter_category">Category</string>
+    <string name="settings_advanced_debugging_filter_level">Level</string>
+    <string name="settings_advanced_debugging_log_viewer_description">Timestamps use HH:mm:ss.SSS and logs are kept in memory only. Review logs before sharing.</string>
+    <string name="settings_advanced_debugging_no_filter_matches">No matching logs</string>
+    <string name="settings_advanced_debugging_showing_logs">Showing latest %1$d of %2$d filtered logs · %3$d/%4$d retained</string>
 </resources>

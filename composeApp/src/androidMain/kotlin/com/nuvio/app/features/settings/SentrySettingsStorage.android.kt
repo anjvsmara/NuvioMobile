@@ -17,6 +17,10 @@ internal actual object SentrySettingsStorage {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
     }
 
+    actual fun loadDebugEnabled(): Boolean = preferences?.getBoolean("debug_logging_enabled", false) ?: false
+    actual fun saveDebugEnabled(enabled: Boolean) {
+        preferences?.edit()?.putBoolean("debug_logging_enabled", enabled)?.apply()
+    }
     actual fun loadEnabled(): Boolean? =
         preferences?.let { prefs ->
             if (prefs.contains(enabledKey)) prefs.getBoolean(enabledKey, true) else null

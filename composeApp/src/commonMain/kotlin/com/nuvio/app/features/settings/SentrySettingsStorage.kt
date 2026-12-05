@@ -5,6 +5,8 @@ internal expect object SentrySettingsPlatform {
 }
 
 internal expect object SentrySettingsStorage {
+    fun loadDebugEnabled(): Boolean
+    fun saveDebugEnabled(enabled: Boolean)
     fun loadEnabled(): Boolean?
     fun saveEnabled(enabled: Boolean)
 }

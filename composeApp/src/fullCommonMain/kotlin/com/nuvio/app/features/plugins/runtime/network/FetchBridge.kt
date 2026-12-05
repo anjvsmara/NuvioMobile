@@ -1,5 +1,9 @@
 package com.nuvio.app.features.plugins.runtime.network
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
+import com.nuvio.app.features.plugins.runtime.PluginDebugTrace
+import kotlin.time.TimeSource
 import co.touchlab.kermit.Logger
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
@@ -17,7 +21,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 private const val MAX_FETCH_HEADER_VALUE_CHARS = 8 * 1024
 private const val FETCH_TRUNCATION_SUFFIX = "\n...[truncated]"
 
-internal class FetchBridge : HostModule {
+internal class FetchBridge(private val trace: PluginDebugTrace? = null) : HostModule {
     private val log = Logger.withTag("PluginRuntime")
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -29,12 +33,19 @@ internal class FetchBridge : HostModule {
             val bodyKind = args.getOrNull(3)?.toString() ?: "none"
             val body = args.getOrNull(4)?.toString() ?: ""
             val followRedirects = args.getOrNull(5) as? Boolean ?: true
+            val requestId = trace?.beginRequest()
+            val start = if (trace != null) TimeSource.Monotonic.markNow() else null
+            trace?.write(InAppLogLevel.Info, "Fetch") { "request=$requestId $method ${InAppLogger.redactUrl(url)} bodyKind=$bodyKind bodyChars=${body.length} followRedirects=$followRedirects" }
             try {
-                performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects)
+                performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects, requestId, start)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                trace?.finishRequest(false)
+                trace?.write(InAppLogLevel.Warn, "Fetch") { "request=$requestId cancelled elapsed=${start?.elapsedNow()?.inWholeMilliseconds}ms" }
                 throw cancelled
             } catch (t: Throwable) {
-                log.e(t) { "Fetch bridge error for $method $url" }
+                trace?.finishRequest(false)
+                trace?.write(InAppLogLevel.Error, "Fetch") { "request=$requestId $method ${InAppLogger.redactUrl(url)} elapsed=${start?.elapsedNow()?.inWholeMilliseconds}ms error=${InAppLogger.throwableSummary(t)}" }
+                log.e(t) { "Fetch bridge error for $method ${InAppLogger.redactUrl(url)}" }
                 JsonObject(
                     mapOf(
                         "ok" to JsonPrimitive(false),
@@ -57,6 +68,8 @@ internal class FetchBridge : HostModule {
         bodyKind: String,
         body: String,
         followRedirects: Boolean,
+        requestId: Int?,
+        start: kotlin.time.TimeMark?,
     ): String {
         val headers = parseHeaders(headersJson).toMutableMap()
         if (!headers.containsKey("User-Agent")) {
@@ -73,6 +86,10 @@ internal class FetchBridge : HostModule {
             bodyBytes = decodeBinaryBody(bodyKind, body),
         )
 
+        trace?.finishRequest(response.status in 200..299)
+        trace?.write(if (response.status in 200..299) InAppLogLevel.Info else InAppLogLevel.Warn, "Fetch") {
+            "request=$requestId $method ${InAppLogger.redactUrl(url)} -> ${response.status} elapsed=${start?.elapsedNow()?.inWholeMilliseconds}ms responseUrl=${InAppLogger.redactUrl(response.url)} bodyChars=${response.body.length} headers=${InAppLogger.headerKeys(headers)} responseHeaders=${response.headers.keys.sorted().joinToString(",")}"
+        }
         val responseHeaders = response.headers.mapKeys { (key, _) -> key.lowercase() }
             .mapValues { (_, value) -> truncateString(value, MAX_FETCH_HEADER_VALUE_CHARS) }
         val result = JsonObject(

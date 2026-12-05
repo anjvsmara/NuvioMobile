@@ -40,7 +40,7 @@ internal object AppUpdaterRepository {
     suspend fun getLatestChannelUpdate(channel: UpdateChannel): Result<AppUpdate> = runCatching {
         val response = httpRequestRaw(
             method = "GET",
-            url = "https://api.github.com/repos/NuvioMedia/NuvioMobile/${releasePath(channel)}",
+            url = "https://api.github.com/repos/anjvsmara/NuvioMobile/releases?per_page=100",
             headers = mapOf(
                 "Accept" to "application/vnd.github+json",
                 "User-Agent" to "NuvioMobile",
@@ -52,8 +52,23 @@ internal object AppUpdaterRepository {
         if (response.status !in 200..299) {
             error(getString(Res.string.updates_github_api_error, response.status))
         }
-        selectUpdate(response.body, channel, AppUpdaterPlatform.getSupportedAbis())
+        selectExtraUpdate(response.body, AppUpdaterPlatform.getSupportedAbis())
             ?: throw NoChannelReleaseException()
+    }
+
+    internal fun extraVersionCode(tag: String): Int? =
+        tag.removePrefix("extra-").takeIf { tag.startsWith("extra-") }?.toIntOrNull()
+
+    internal fun selectExtraUpdate(responseBody: String, supportedAbis: List<String>): AppUpdate? {
+        return json.decodeFromString<List<GitHubReleaseDto>>(responseBody)
+            .filterNot { it.draft || it.prerelease }
+            .mapNotNull { release -> extraVersionCode(release.tagName.orEmpty())?.let { it to release } }
+            .sortedByDescending { it.first }
+            .firstNotNullOfOrNull { (_, release) ->
+                val asset = chooseBestApkAsset(release.assets.filter { it.name == "Nuvio-Extra-arm64.apk" }, supportedAbis)
+                    ?.takeIf { supportedAbis.any { abi -> abi == "arm64-v8a" } } ?: return@firstNotNullOfOrNull null
+                AppUpdate(release.tagName.orEmpty(), release.name ?: release.tagName.orEmpty(), release.body.orEmpty(), release.htmlUrl, asset.name, asset.browserDownloadUrl, asset.size)
+            }
     }
 
     internal fun releasePath(channel: UpdateChannel): String = when (channel) {

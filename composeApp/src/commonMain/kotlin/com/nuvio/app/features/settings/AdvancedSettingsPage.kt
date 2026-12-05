@@ -1,5 +1,11 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.logging.InAppLogger
+import nuvio.composeapp.generated.resources.settings_advanced_section_debugging
+import nuvio.composeapp.generated.resources.settings_advanced_debugging_enable
+import nuvio.composeapp.generated.resources.settings_advanced_debugging_enable_description
+import nuvio.composeapp.generated.resources.settings_advanced_debugging_title
+import nuvio.composeapp.generated.resources.settings_advanced_debugging_description
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyListScope
@@ -55,6 +61,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun LazyListScope.advancedSettingsContent(
     isTablet: Boolean,
     rememberLastProfileEnabled: Boolean,
+    onDebugLogsClick: () -> Unit,
 ) {
     item {
         SettingsSection(
@@ -136,6 +143,25 @@ internal fun LazyListScope.advancedSettingsContent(
                             }
                         }
                     },
+                )
+            }
+        }
+    }
+    item {
+        val enabled by InAppLogger.enabled.collectAsStateWithLifecycle()
+        SettingsSection(title = stringResource(Res.string.settings_advanced_section_debugging), isTablet = isTablet) {
+            SettingsGroup(isTablet = isTablet) {
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_advanced_debugging_enable),
+                    description = stringResource(Res.string.settings_advanced_debugging_enable_description),
+                    checked = enabled, isTablet = isTablet,
+                    onCheckedChange = InAppLogger::setEnabled,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsNavigationRow(
+                    title = stringResource(Res.string.settings_advanced_debugging_title),
+                    description = stringResource(Res.string.settings_advanced_debugging_description),
+                    isTablet = isTablet, onClick = onDebugLogsClick,
                 )
             }
         }

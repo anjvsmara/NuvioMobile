@@ -9,6 +9,10 @@ internal actual object SentrySettingsPlatform {
 internal actual object SentrySettingsStorage {
     private const val enabledKey = "sentry_enabled"
 
+    actual fun loadDebugEnabled(): Boolean = NSUserDefaults.standardUserDefaults.boolForKey("debug_logging_enabled")
+    actual fun saveDebugEnabled(enabled: Boolean) {
+        NSUserDefaults.standardUserDefaults.setBool(enabled, forKey = "debug_logging_enabled")
+    }
     actual fun loadEnabled(): Boolean? {
         val defaults = NSUserDefaults.standardUserDefaults
         return if (defaults.objectForKey(enabledKey) != null) {

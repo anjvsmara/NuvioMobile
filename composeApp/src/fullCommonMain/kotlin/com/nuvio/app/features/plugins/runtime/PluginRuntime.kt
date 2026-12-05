@@ -1,5 +1,7 @@
 package com.nuvio.app.features.plugins.runtime
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
 import com.nuvio.app.features.plugins.PluginRuntimeResult
 import com.nuvio.app.features.plugins.PluginStorage
 import com.nuvio.app.features.plugins.runtime.crypto.CryptoBridge
@@ -60,6 +62,9 @@ internal object PluginRuntime {
         respectSearchPause: Boolean = true,
     ): List<PluginRuntimeResult> {
         suspend fun run(): List<PluginRuntimeResult> {
+            val trace = if (InAppLogger.isEnabled) PluginDebugTrace(scraperId) else null
+            trace?.write(InAppLogLevel.Info, "Runtime") { "Execute mediaType=$mediaType id=$tmdbId season=$season episode=$episode" }
+            try {
             val scraperSettingsJson = PluginStorage.loadScraperSettings(scraperId) ?: "{}"
             val scraperSettingsMap = runCatching {
                 json.decodeFromString<Map<String, JsonElement>>(scraperSettingsJson)
@@ -76,9 +81,14 @@ internal object PluginRuntime {
                             episode = episode,
                             scraperId = scraperId,
                             scraperSettings = scraperSettingsMap,
-                        )
+                            trace = trace,
+                        ).also { results -> trace?.let { it.write(InAppLogLevel.Info, "Runtime") { "Completed results=${results.size} ${it.summary()}" } } }
                     }
                 }
+            }
+            } catch (e: Throwable) {
+                trace?.let { it.write(if (e is kotlinx.coroutines.CancellationException) InAppLogLevel.Warn else InAppLogLevel.Error, "Runtime") { "Failed ${InAppLogger.throwableSummary(e)} ${it.summary()}" } }
+                throw e
             }
         }
 
@@ -130,6 +140,7 @@ internal object PluginRuntime {
         episode: Int?,
         scraperId: String,
         scraperSettings: Map<String, JsonElement>,
+        trace: PluginDebugTrace?,
     ): List<PluginRuntimeResult> {
         val jsRuntime = JsRuntime()
         val deferred = CompletableDeferred<String>()
@@ -151,9 +162,10 @@ internal object PluginRuntime {
                     scraperSettingsJson = settingsJson,
                     callArgsJson = callArgsJson,
                     onResult = { deferred.complete(it) },
+                    trace = trace,
                 ),
             )
-            addModule(FetchBridge())
+            addModule(FetchBridge(trace))
             addModule(UrlBridge())
             addModule(CryptoBridge())
             addModule(WasmBridge())

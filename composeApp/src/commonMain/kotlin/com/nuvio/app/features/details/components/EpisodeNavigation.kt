@@ -1,5 +1,7 @@
 package com.nuvio.app.features.details.components
 
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -362,8 +364,8 @@ internal fun EpisodeNavigationJumpSheet(
                                                 model = artwork,
                                                 contentDescription = null,
                                                 contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                                    .then(if (unaired) Modifier.blur(8.dp) else Modifier),
+                                                colorFilter = if (unaired) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
+                                                modifier = Modifier.fillMaxSize(),
                                             )
                                             if (unaired) {
                                                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))

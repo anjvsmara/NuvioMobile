@@ -1,5 +1,8 @@
 package com.nuvio.app.features.plugins.runtime.host
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.InAppLogLevel
+import com.nuvio.app.features.plugins.runtime.PluginDebugTrace
 import co.touchlab.kermit.Logger
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
@@ -15,6 +18,7 @@ internal class HostFunctions(
     private val scraperSettingsJson: String,
     private val callArgsJson: String = "{}",
     private val onResult: (String) -> Unit,
+    private val trace: PluginDebugTrace? = null,
 ) : HostModule {
     private val log = Logger.withTag("PluginRuntime")
 
@@ -30,27 +34,33 @@ internal class HostFunctions(
 
         runtime.define("console") {
             function("log") { args ->
+                trace?.write(InAppLogLevel.Debug, "Console") { args.joinToString(" ") { it?.toString() ?: "null" } }
                 log.d { "Plugin:$scraperId ${args.joinToString(" ") { it?.toString() ?: "null" }}" }
                 null
             }
             function("error") { args ->
+                trace?.write(InAppLogLevel.Error, "Console") { args.joinToString(" ") { it?.toString() ?: "null" } }
                 log.e { "Plugin:$scraperId ${args.joinToString(" ") { it?.toString() ?: "null" }}" }
                 null
             }
             function("warn") { args ->
+                trace?.write(InAppLogLevel.Warn, "Console") { args.joinToString(" ") { it?.toString() ?: "null" } }
                 log.w { "Plugin:$scraperId ${args.joinToString(" ") { it?.toString() ?: "null" }}" }
                 null
             }
             function("info") { args ->
+                trace?.write(InAppLogLevel.Info, "Console") { args.joinToString(" ") { it?.toString() ?: "null" } }
                 log.i { "Plugin:$scraperId ${args.joinToString(" ") { it?.toString() ?: "null" }}" }
                 null
             }
             function("debug") { args ->
+                trace?.write(InAppLogLevel.Debug, "Console") { args.joinToString(" ") { it?.toString() ?: "null" } }
                 log.d { "Plugin:$scraperId ${args.joinToString(" ") { it?.toString() ?: "null" }}" }
                 null
             }
         }
 
+        runtime.function("__in_app_debug_enabled") { InAppLogger.isEnabled }
         runtime.function("__get_scraper_id") { scraperId }
         runtime.function("__get_scraper_settings") { scraperSettingsJson }
         runtime.function("__get_tmdb_api_key") { TmdbSettingsRepository.effectiveApiKey() }

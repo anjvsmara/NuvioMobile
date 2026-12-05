@@ -2,6 +2,22 @@ package com.nuvio.app.features.plugins.runtime.js
 
 internal object JsBindings {
     val staticPolyfillCode: String = """
+            if (__in_app_debug_enabled()) {
+                var __nativeConsole = console;
+                var __debugConsole = {};
+                ['log','debug','info','warn','error'].forEach(function(level) {
+                    __debugConsole[level] = function() {
+                        var args = Array.prototype.map.call(arguments, function(value) {
+                            if (value && typeof value === 'object') {
+                                try { return JSON.stringify(value); } catch (_) { return '[unserializable object]'; }
+                            }
+                            return value;
+                        });
+                        return __nativeConsole[level].apply(__nativeConsole, args);
+                    };
+                });
+                try { globalThis.console = __debugConsole; } catch (_) {}
+            }
             globalThis.SCRAPER_ID = __get_scraper_id();
             globalThis.SCRAPER_SETTINGS = JSON.parse(__get_scraper_settings());
             if (typeof TMDB_API_KEY === 'undefined') {
