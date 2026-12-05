@@ -12,6 +12,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  merge-audit:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/integration' && contains(github.event.head_commit.message, '[extra-merge-audit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout full history for read-only merge simulation
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Audit pinned Beta 5 merge without changing branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          beta=4b8a33433630b175edabd3825e264a61dfb03d5a
+          expected_base=228e1fab929194ae7f3df5273165d080ca9115ee
+          test "$(git rev-parse refs/remotes/origin/upstream-beta)" = "$beta"
+          test "$(git merge-base HEAD "$beta")" = "$expected_base"
+          echo "Extra head: $(git rev-parse HEAD)"
+          echo "Upstream head: $beta"
+          echo "Merge base: $expected_base"
+          result=0
+          git merge-tree --write-tree --name-only HEAD "$beta" || result=$?
+          echo "merge-tree exit code: $result"
+          case "$result" in
+            0) echo "Clean simulation; no branch was changed." ;;
+            1) echo "Conflicts found; resolve and review before merging." ;;
+            *) exit "$result" ;;
+          esac
   validate:
     if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/integration' && contains(github.event.head_commit.message, '[extra-validate]')
     runs-on: ubuntu-latest
