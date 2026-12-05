@@ -35,6 +35,7 @@ import com.nuvio.app.core.ui.NuvioScreenHeader
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioConsumePointerEvents
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
+import com.nuvio.app.features.library.LibraryStorage
 import kotlinx.coroutines.flow.collectLatest
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_empty_subtitle
@@ -52,7 +53,9 @@ fun CalendarScreen(
     onBack: () -> Unit,
     onOpenSeries: (CalendarEntry) -> Unit,
 ) {
-    var viewMode by rememberSaveable { mutableStateOf(CalendarViewMode.MONTH) }
+    var viewMode by remember {
+        mutableStateOf(CalendarViewMode.entries.firstOrNull { it.name == LibraryStorage.loadCalendarViewMode() } ?: CalendarViewMode.MONTH)
+    }
     var monthIndex by rememberSaveable { mutableIntStateOf(CalendarMonth.of(state.today).index) }
     var selectedDay by rememberSaveable { mutableLongStateOf(state.today) }
     val firstDayOfWeek = remember { firstDayOfWeek() }
@@ -116,6 +119,7 @@ fun CalendarScreen(
                         actions = {
                             ViewModeButton(viewMode) { mode ->
                                 viewMode = mode
+                                LibraryStorage.saveCalendarViewMode(mode.name)
                             }
                         },
                     )

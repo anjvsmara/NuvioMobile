@@ -3,6 +3,9 @@ package com.nuvio.app.features.details.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -29,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,6 +44,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalFocusManager
@@ -189,6 +197,7 @@ internal fun EpisodeNavigationJumpSheet(
     NuvioModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        showOuterBorder = false,
     ) {
         val tokens = MaterialTheme.nuvio
         val upNextLabel = stringResource(Res.string.settings_playback_page_up_next)
@@ -199,99 +208,111 @@ internal fun EpisodeNavigationJumpSheet(
                 .padding(vertical = NuvioTokens.Space.s16),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(Res.string.settings_meta_episodes),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val hasSeasons = seasons.size > 1
+                // Keep the title and the trailing icon anchored, even on compact devices.
+                val normalWidth = (maxWidth - 156.dp).coerceIn(48.dp, 108.dp)
+                val compactWidth = ((maxWidth - 164.dp) / 2).coerceIn(44.dp, 64.dp)
+                val seasonWidth by animateDpAsState(
+                    targetValue = if (searchExpanded) compactWidth else normalWidth,
+                    animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
+                    label = "episode-season-width",
                 )
-                IconButton(
-                    enabled = !selecting,
-                    onClick = {
-                        searchExpanded = !searchExpanded
-                        if (!searchExpanded) {
-                            input = ""
-                            focusManager.clearFocus(force = true)
-                            keyboardController?.hide()
-                        }
-                    },
+                val fieldWidth = if (hasSeasons) compactWidth else normalWidth
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = NuvioTokens.Space.s48),
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
-                        contentDescription = stringResource(if (searchExpanded) Res.string.action_close else Res.string.compose_nav_search),
-                        tint = if (searchExpanded) tokens.colors.accent else tokens.colors.textMuted,
+                    Text(
+                        stringResource(Res.string.settings_meta_episodes),
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                }
-            }
-            // Match the native Search field (NuvioInputField), with numeric IME actions.
-            val inputShape = RoundedCornerShape(NuvioTokens.Radius.xl)
-            if (seasons.size > 1) {
-                EpisodeSeasonDropdown(
-                    seasons = seasons,
-                    selectedSeason = season,
-                    enabled = !selecting,
-                    onSelect = { selected ->
-                        if (season != selected) {
-                            focusManager.clearFocus(force = true)
-                            keyboardController?.hide()
-                            input = ""
-                            pageDirection = 1
-                            season = selected
-                        }
-                    },
-                )
-            }
-            AnimatedVisibility(
-                visible = searchExpanded,
-                enter = fadeIn(tween(NuvioTokens.Motion.fastMillis)),
-                exit = fadeOut(tween(NuvioTokens.Motion.fastMillis)),
-            ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s8),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it.filter(Char::isDigit).take(9) },
-                    modifier = Modifier.weight(1f).heightIn(min = NuvioTokens.Space.s56),
-                    enabled = !selecting,
-                    singleLine = true,
-                    shape = inputShape,
-                    placeholder = {
-                        Text(
-                            stringResource(Res.string.extra_episode_number),
-                            color = tokens.colors.textMuted,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
+                    if (hasSeasons) {
+                        EpisodeSeasonDropdown(
+                            seasons = seasons,
+                            selectedSeason = season,
+                            enabled = !selecting,
+                            compact = searchExpanded,
+                            modifier = Modifier.width(seasonWidth),
+                            onSelect = { selected ->
+                                if (season != selected) {
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
+                                    input = ""
+                                    pageDirection = 1
+                                    season = selected
+                                }
+                            },
                         )
-                    },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = tokens.colors.textPrimary),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { target?.let(selectEpisode) }),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = tokens.colors.borderFocus,
-                        unfocusedBorderColor = tokens.colors.borderDefault,
-                        focusedContainerColor = tokens.colors.surfaceCard,
-                        unfocusedContainerColor = tokens.colors.surfaceCard,
-                        cursorColor = tokens.colors.accent,
-                    ),
-                )
-                Button(
-                    onClick = { target?.let(selectEpisode) },
-                    enabled = target != null && !selecting,
-                    modifier = Modifier.height(NuvioTokens.Space.s56),
-                    shape = inputShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = tokens.colors.accent,
-                        contentColor = tokens.colors.onAccent,
-                        disabledContainerColor = tokens.colors.overlayHover,
-                        disabledContentColor = tokens.colors.textDisabled,
-                    ),
-                ) {
-                    Text(stringResource(Res.string.extra_episode_go))
+                    }
+                    AnimatedVisibility(
+                        visible = searchExpanded,
+                        enter = expandHorizontally(
+                            animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
+                            expandFrom = Alignment.End,
+                        ) + fadeIn(tween(NuvioTokens.Motion.fastMillis)),
+                        exit = shrinkHorizontally(
+                            animationSpec = tween(NuvioTokens.Motion.fastMillis, easing = NuvioTokens.Motion.standard),
+                            shrinkTowards = Alignment.End,
+                        ) + fadeOut(tween(NuvioTokens.Motion.fastMillis)),
+                    ) {
+                        val focusRequester = remember { FocusRequester() }
+                        val shape = RoundedCornerShape(NuvioTokens.Radius.md)
+                        BasicTextField(
+                            value = input,
+                            onValueChange = { input = it.filter(Char::isDigit).take(9) },
+                            modifier = Modifier.width(fieldWidth).height(NuvioTokens.Space.s36)
+                                .focusRequester(focusRequester),
+                            enabled = !selecting && searchExpanded,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = tokens.colors.textPrimary),
+                            cursorBrush = SolidColor(tokens.colors.accent),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { target?.let(selectEpisode) }),
+                            decorationBox = { innerTextField ->
+                                Box(
+                                    Modifier.fillMaxSize().clip(shape)
+                                        .background(lerp(tokens.colors.surfaceSheet, tokens.colors.textPrimary, 0.07f))
+                                        .padding(horizontal = NuvioTokens.Space.s8),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (input.isEmpty()) {
+                                        Text("EP", style = MaterialTheme.typography.bodyMedium, color = tokens.colors.textMuted, maxLines = 1)
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
+                        LaunchedEffect(Unit) {
+                            if (searchExpanded) {
+                                focusRequester.requestFocus()
+                                keyboardController?.show()
+                            }
+                        }
+                    }
+                    IconButton(
+                        modifier = Modifier.size(NuvioTokens.Space.s48),
+                        enabled = !selecting,
+                        onClick = {
+                            searchExpanded = !searchExpanded
+                            if (!searchExpanded) {
+                                input = ""
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                            }
+                        },
+                    ) {
+                        Icon(
+                            if (searchExpanded) Icons.Rounded.Close else Icons.Rounded.Search,
+                            contentDescription = stringResource(if (searchExpanded) Res.string.action_close else Res.string.compose_nav_search),
+                            tint = tokens.colors.textMuted,
+                        )
+                    }
                 }
-            }
             }
             AnimatedContent(
                 targetState = season to page,
@@ -412,7 +433,11 @@ internal fun EpisodeNavigationJumpSheet(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    TextButton(onClick = { pageDirection = -1; page-- }, enabled = page > 0 && !selecting, contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s4)) { Text(stringResource(Res.string.extra_episode_prev)) }
+                    EpisodePageButton(
+                        label = stringResource(Res.string.extra_episode_prev),
+                        enabled = page > 0 && !selecting,
+                        onClick = { pageDirection = -1; page-- },
+                    )
                 }
                 val range = if (visible.isEmpty()) "—" else "${visible.first().episode}–${visible.last().episode}"
                 val pageLabel = stringResource(Res.string.extra_episode_page, page + 1, pageCount)
@@ -426,7 +451,11 @@ internal fun EpisodeNavigationJumpSheet(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    TextButton(onClick = { pageDirection = 1; page++ }, enabled = page + 1 < pageCount && !selecting, contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s4)) { Text(stringResource(Res.string.extra_episode_next)) }
+                    EpisodePageButton(
+                        label = stringResource(Res.string.extra_episode_next),
+                        enabled = page + 1 < pageCount && !selecting,
+                        onClick = { pageDirection = 1; page++ },
+                    )
                 }
             }
         }
@@ -435,48 +464,70 @@ internal fun EpisodeNavigationJumpSheet(
 
 
 @Composable
+private fun EpisodePageButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val tokens = MaterialTheme.nuvio
+    val background = lerp(tokens.colors.surfaceSheet, tokens.colors.textPrimary, 0.07f)
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.width(68.dp).height(NuvioTokens.Space.s36),
+        shape = RoundedCornerShape(NuvioTokens.Radius.md),
+        contentPadding = PaddingValues(horizontal = NuvioTokens.Space.s4),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = background,
+            contentColor = tokens.colors.accent,
+            disabledContainerColor = background,
+            disabledContentColor = tokens.colors.textDisabled,
+        ),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
 private fun EpisodeSeasonDropdown(
     seasons: List<Int>,
     selectedSeason: Int,
     enabled: Boolean,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
     onSelect: (Int) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(NuvioTokens.Radius.xl)
+    val shape = RoundedCornerShape(NuvioTokens.Radius.md)
     var expanded by remember { mutableStateOf(false) }
     var widthPx by remember { mutableIntStateOf(0) }
     val labels = seasons.associateWith { season ->
         if (season == 0) stringResource(Res.string.episodes_specials)
         else stringResource(Res.string.episodes_season, season)
     }
-    Box(Modifier.fillMaxWidth()) {
+    Box(modifier) {
         Row(
             modifier = Modifier.fillMaxWidth()
                 .onSizeChanged { widthPx = it.width }
-                .heightIn(min = 44.dp)
+                .height(NuvioTokens.Space.s36)
                 .clip(shape)
-                .background(tokens.colors.surfaceCard)
-                .border(1.dp, if (expanded) tokens.colors.borderFocus else tokens.colors.borderDefault, shape)
+                .background(lerp(tokens.colors.surfaceSheet, tokens.colors.textPrimary, 0.07f))
                 .clickable(enabled = enabled) { expanded = true }
-                .padding(horizontal = NuvioTokens.Space.s16, vertical = NuvioTokens.Space.s8),
+                .padding(horizontal = if (compact) NuvioTokens.Space.s4 else NuvioTokens.Space.s8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                labels[selectedSeason].orEmpty(),
+                if (compact) "S$selectedSeason" else labels[selectedSeason].orEmpty(),
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = tokens.colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = tokens.colors.textMuted)
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = tokens.colors.textMuted, modifier = Modifier.size(16.dp))
         }
         DropdownMenu(
             expanded = expanded && enabled,
             onDismissRequest = { expanded = false },
             modifier = Modifier
-                .width(with(density) { widthPx.toDp() })
+                .width(maxOf(168.dp, with(density) { widthPx.toDp() }))
                 .heightIn(max = 280.dp),
             shape = shape,
             containerColor = tokens.colors.surfaceCard,
