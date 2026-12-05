@@ -179,6 +179,7 @@ internal fun EpisodeNavigationJumpSheet(
     var input by remember { mutableStateOf("") }
     var searchExpanded by remember { mutableStateOf(false) }
     val target = input.toIntOrNull()?.let { n -> ordered.firstOrNull { it.episode == n } }
+    val targetAvailable = target?.let { isReleasedBy(todayIsoDate = todayIsoDate, releasedDate = it.released, available = it.available) } == true
     val visible = ordered.drop(page * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -271,7 +272,7 @@ internal fun EpisodeNavigationJumpSheet(
                                 .focusRequester(focusRequester),
                             enabled = !selecting && searchExpanded,
                             singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = tokens.colors.textPrimary),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = if (input.isNotEmpty() && !targetAvailable) tokens.colors.textMuted else tokens.colors.textPrimary),
                             cursorBrush = SolidColor(tokens.colors.accent),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(onDone = { target?.let(selectEpisode) }),

@@ -35,7 +35,7 @@ internal class FetchBridge(private val trace: PluginDebugTrace? = null) : HostMo
             val followRedirects = args.getOrNull(5) as? Boolean ?: true
             val requestId = trace?.beginRequest()
             val start = if (trace != null) TimeSource.Monotonic.markNow() else null
-            trace?.write(InAppLogLevel.Info, "Fetch") { "request=$requestId $method ${InAppLogger.redactUrl(url)} bodyKind=$bodyKind bodyChars=${body.length} followRedirects=$followRedirects" }
+            trace?.write(InAppLogLevel.Info, "Fetch") { "request=$requestId $method ${InAppLogger.redactUrl(url)} headers=${InAppLogger.headerKeys(parseHeaders(headersJson))} bodyKind=$bodyKind bodyChars=${body.length} followRedirects=$followRedirects" }
             try {
                 performNativeFetch(url, method, headersJson, bodyKind, body, followRedirects, requestId, start)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {

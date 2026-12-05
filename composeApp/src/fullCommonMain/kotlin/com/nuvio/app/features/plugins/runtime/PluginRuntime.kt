@@ -82,12 +82,12 @@ internal object PluginRuntime {
                             scraperId = scraperId,
                             scraperSettings = scraperSettingsMap,
                             trace = trace,
-                        ).also { results -> trace?.let { it.write(InAppLogLevel.Info, "Runtime") { "Completed results=${results.size} ${it.summary()}" } } }
+                        ).also { results -> trace?.let { it.write(if (it.failed) InAppLogLevel.Error else InAppLogLevel.Info, "Runtime") { "${if (it.failed) "Failed" else if (results.isEmpty()) "Completed empty" else "Completed"} results=${results.size} ${it.summary()}" } } }
                     }
                 }
             }
             } catch (e: Throwable) {
-                trace?.let { it.write(if (e is kotlinx.coroutines.CancellationException) InAppLogLevel.Warn else InAppLogLevel.Error, "Runtime") { "Failed ${InAppLogger.throwableSummary(e)} ${it.summary()}" } }
+                trace?.let { it.write(if (e is kotlinx.coroutines.CancellationException) InAppLogLevel.Warn else InAppLogLevel.Error, "Runtime") { "${when (e) { is kotlinx.coroutines.TimeoutCancellationException -> "Timeout"; is kotlinx.coroutines.CancellationException -> "Cancelled"; else -> "Failed" }} ${InAppLogger.throwableSummary(e)} ${it.summary()}" } }
                 throw e
             }
         }
@@ -180,7 +180,10 @@ internal object PluginRuntime {
                 evaluateCached({ JsRuntime.callBytecode(this) }, JsBindings.staticCallCode)
                 deferred.await()
             }
-            return parseJsonResults(deferred.await())
+            val raw = deferred.await()
+            val results = parseJsonResults(raw, trace)
+            trace?.write(InAppLogLevel.Debug, "Runtime") { "Parsed rawLength=${raw.length} results=${results.size} quality=${results.mapNotNull { it.quality }.distinct().joinToString(",")} type=${results.mapNotNull { it.type }.distinct().joinToString(",")} hosts=${results.map { InAppLogger.redactUrl(it.url).substringBefore("://") + "://" + InAppLogger.redactUrl(it.url).substringAfter("://").substringBefore("/") }.distinct().joinToString(",")}" }
+            return results
         } finally {
             domBridge.clear()
         }
@@ -206,9 +209,13 @@ internal object PluginRuntime {
         }
     }
 
-    private fun parseJsonResults(rawJson: String): List<PluginRuntimeResult> {
+    private fun parseJsonResults(rawJson: String, trace: PluginDebugTrace? = null): List<PluginRuntimeResult> {
         return runCatching {
-            val array = json.parseToJsonElement(rawJson) as? JsonArray ?: return emptyList()
+            val array = json.parseToJsonElement(rawJson) as? JsonArray ?: run {
+                trace?.markFailed()
+                trace?.write(InAppLogLevel.Error, "Runtime") { "Expected stream result array" }
+                return emptyList()
+            }
             array.mapNotNull { element ->
                 val item = element as? JsonObject ?: return@mapNotNull null
                 val url = when (val urlValue = item["url"]) {
@@ -260,7 +267,11 @@ internal object PluginRuntime {
                     clearKeys = (item["behaviorHints"] as? JsonObject)?.get("clearKeys").toStreamClearKeys(),
                 )
             }.filter { it.url.isNotBlank() }
-        }.getOrElse { emptyList() }
+        }.getOrElse { error ->
+            trace?.markFailed()
+            trace?.write(InAppLogLevel.Error, "Runtime") { "Result parsing failed: ${InAppLogger.throwableSummary(error)}" }
+            emptyList()
+        }
     }
 
     private fun JsonObject.stringOrNull(key: String): String? =

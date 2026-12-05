@@ -165,13 +165,7 @@ class AppUpdaterController internal constructor(
         }
     }
 
-    private suspend fun noUpdateMessage(channel: UpdateChannel): String = getString(
-        if (channel == UpdateChannel.STABLE && VersionUtils.isPrerelease(AppVersionConfig.VERSION_NAME)) {
-            Res.string.updates_waiting_for_stable
-        } else {
-            Res.string.updates_latest_version
-        },
-    )
+    private suspend fun noUpdateMessage(channel: UpdateChannel): String = getString(Res.string.updates_latest_version)
 
     fun dismissDialog() {
         _uiState.update { state ->

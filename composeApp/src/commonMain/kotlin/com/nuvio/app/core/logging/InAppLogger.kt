@@ -43,15 +43,24 @@ object InAppLogger {
     fun setEnabled(value: Boolean) {
         SentrySettingsStorage.saveDebugEnabled(value)
         enabledState.value = value
+        if (value) info("App/Logging", "Debug logging enabled")
     }
     private val sequence = MutableStateFlow(0L)
     fun nextExecutionId(): Long = sequence.updateAndGet { it + 1L }
     private val urlPattern = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
-    private val secretPattern = Regex("""(?i)(["']?(?:[\w-]*(?:token|secret|password|api[_-]?key|authorization|cookie|credential)[\w-]*)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}&]+)""")
-    private val bearerPattern = Regex("""(?i)\b(?:Bearer|Basic)\s+[^\s,;]+""")
-    fun sanitize(message: String): String = bearerPattern.replace(secretPattern.replace(urlPattern.replace(message) { match ->
-        redactUrl(match.value)
-    }) { match -> match.groupValues[1] + "[redacted]" }, "[redacted]")
+    private val secretPattern = Regex("""(?i)(["']?(?:[\w-]*(?:token|secret|password|api[_-]?key|authorization|cookie|credential|signature|session|clear[_-]?keys|email)[\w-]*)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}&]+)""")
+    private val bearerPattern = Regex("""(?i)\b(?:Bearer|Basic)\s+[^\s,;"']+""")
+    private val emailPattern = Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b""")
+    private val opaqueSegment = Regex("""(?i)(?:[0-9a-f]{16,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9_~-]{24,}|[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+)""")
+    private val credentialSegment = Regex("""(?i)(?:token|secret|password|apikey|api_key|auth|authorization|cookie|credential|session|signature|access_token|key|users)""")
+    private val sensitiveSegment = Regex("""(?i)(?:token|secret|password|apikey|api_key|authorization|credential|session|signature)""")
+    private val safeQueryNames = setOf("s", "q", "query", "search", "page", "language", "lang", "season", "episode", "type", "external_source", "limit", "offset", "sort", "year")
+    fun sanitize(message: String): String {
+        val noUrls = urlPattern.replace(message) { redactUrl(it.value) }
+        val noAuth = bearerPattern.replace(noUrls, "[redacted]")
+        val noSecrets = secretPattern.replace(noAuth) { it.groupValues[1] + "[redacted]" }
+        return emailPattern.replace(noSecrets, "[redacted-email]")
+    }
     fun emit(level: InAppLogLevel, tag: String, message: () -> String) {
         if (isEnabled) log(level, tag, message())
     }
@@ -128,27 +137,40 @@ object InAppLogger {
         log(normalizedLevel, tag, message)
     }
 
-    fun redactUrl(url: String?, maxLength: Int = 180): String {
+    fun redactUrl(url: String?, maxLength: Int = 600): String {
         val raw = url?.trim().orEmpty()
         if (raw.isEmpty()) return "<empty>"
-
-        val withoutQuery = raw.substringBefore('?').substringBefore('#')
+        val fragmentFree = raw.substringBefore('#')
+        val withoutQuery = fragmentFree.substringBefore('?')
         val schemeSeparator = withoutQuery.indexOf("://")
-        val withoutCredentials = if (schemeSeparator >= 0) {
-            val prefix = withoutQuery.take(schemeSeparator + 3)
-            val rest = withoutQuery.drop(schemeSeparator + 3)
-            val slashIndex = rest.indexOf('/')
-            val authority = if (slashIndex >= 0) rest.take(slashIndex) else rest
-            val path = if (slashIndex >= 0) rest.drop(slashIndex) else ""
-            prefix + authority.substringAfter('@') + if (path.isNotEmpty()) "/[path-redacted]" else ""
-        } else {
-            "[url-redacted]"
+        if (schemeSeparator < 0) return "[url-redacted]"
+        val prefix = withoutQuery.take(schemeSeparator + 3)
+        if (!prefix.equals("https://", true) && !prefix.equals("http://", true)) return "[url-redacted]"
+        val rest = withoutQuery.drop(schemeSeparator + 3)
+        val authority = rest.substringBefore('/').substringAfterLast('@')
+        val path = rest.substringAfter('/', "")
+        // Keep readable diagnostic slugs and resource paths; redact opaque IDs,
+        // encoded segments and credentials instead of guessing their meaning.
+        var hideNext = false
+        val safePath = path.split('/').joinToString("/") { segment ->
+            val marker = credentialSegment.matches(segment)
+            val hide = hideNext || (opaqueSegment.matches(segment) && !segment.matches(Regex("[a-z0-9]+(?:-[a-z0-9]+){2,}"))) ||
+                sensitiveSegment.containsMatchIn(segment) || segment.contains('%') ||
+                segment.contains('@') || segment.contains('=') || segment.length > 100
+            hideNext = marker
+            if (hide) "[redacted]" else segment
         }
-        return if (withoutCredentials.length <= maxLength) {
-            withoutCredentials
-        } else {
-            withoutCredentials.take(maxLength) + "…"
+        val query = fragmentFree.substringAfter('?', "")
+        val safeQuery = if (query.isEmpty()) "" else query.split('&').joinToString("&", prefix = "?") { entry ->
+            val key = entry.substringBefore('=')
+            val value = entry.substringAfter('=', "")
+            val safeKey = key.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,60}")) } ?: "[redacted-key]"
+            val safeValue = key.lowercase() in safeQueryNames && value.length <= 150 &&
+                !value.contains('@') && !opaqueSegment.matches(value) && !sensitiveSegment.containsMatchIn(value)
+            safeKey + "=" + if (safeValue) value else "[redacted]"
         }
+        val result = prefix + authority + if (rest.contains('/')) "/$safePath$safeQuery" else safeQuery
+        return if (result.length <= maxLength) result else result.take(maxLength) + "…"
     }
 
     fun headerKeys(headers: Map<String, String>?): String {

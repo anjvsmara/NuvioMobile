@@ -32,6 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.graphics.Color
+import nuvio.composeapp.generated.resources.settings_advanced_debugging_status_on
+import nuvio.composeapp.generated.resources.settings_advanced_debugging_status_off
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -68,6 +74,8 @@ internal fun LazyListScope.debugLogsSettingsContent(
 private fun DebugLogsSection(isTablet: Boolean) {
     val clipboardManager = LocalClipboardManager.current
     val logEntries by InAppLogger.entries.collectAsState()
+    val loggingEnabled by InAppLogger.enabled.collectAsState()
+    val scheme = MaterialTheme.colorScheme
     var selectedCategory by rememberSaveable { mutableStateOf(ALL_FILTER_VALUE) }
     var selectedLevel by rememberSaveable { mutableStateOf(ALL_FILTER_VALUE) }
 
@@ -92,14 +100,25 @@ private fun DebugLogsSection(isTablet: Boolean) {
     }
     val displayedEntries = remember(filteredEntries) { filteredEntries.takeLast(MAX_DISPLAYED_LOG_LINES) }
     val logText = remember(filteredEntries) { filteredEntries.joinToString(separator = "\n") { it.line } }
-    val displayedText = remember(displayedEntries) {
-        displayedEntries.joinToString(separator = "\n") { entry ->
-            if (entry.line.length <= MAX_DISPLAYED_LINE_CHARS) entry.line else entry.line.take(MAX_DISPLAYED_LINE_CHARS) + "…"
+    val displayedText = remember(displayedEntries, scheme) {
+        buildAnnotatedString {
+            displayedEntries.forEachIndexed { index, entry ->
+                if (index > 0) append("\n")
+                val color = when (entry.level) {
+                    InAppLogLevel.Debug -> scheme.onSurfaceVariant
+                    InAppLogLevel.Info -> scheme.onSurface
+                    InAppLogLevel.Warn -> Color(0xFFE0A74B)
+                    InAppLogLevel.Error -> scheme.error
+                }
+                withStyle(SpanStyle(color = color)) {
+                    append(if (entry.line.length <= MAX_DISPLAYED_LINE_CHARS) entry.line else entry.line.take(MAX_DISPLAYED_LINE_CHARS) + "…")
+                }
+            }
         }
     }
     val viewerText = when {
-        logEntries.isEmpty() -> stringResource(Res.string.settings_advanced_debugging_empty)
-        filteredEntries.isEmpty() -> stringResource(Res.string.settings_advanced_debugging_no_filter_matches)
+        logEntries.isEmpty() -> AnnotatedString(stringResource(Res.string.settings_advanced_debugging_empty))
+        filteredEntries.isEmpty() -> AnnotatedString(stringResource(Res.string.settings_advanced_debugging_no_filter_matches))
         else -> displayedText
     }
 
@@ -108,6 +127,13 @@ private fun DebugLogsSection(isTablet: Boolean) {
         isTablet = isTablet,
     ) {
         SettingsGroup(isTablet = isTablet) {
+            Text(
+                text = stringResource(if (loggingEnabled) Res.string.settings_advanced_debugging_status_on else Res.string.settings_advanced_debugging_status_off),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+            SettingsGroupDivider(isTablet = isTablet)
             DebugLogFilterPanel(
                 categoryOptions = categoryOptions,
                 selectedCategory = selectedCategory,
@@ -244,7 +270,7 @@ private fun DebugLogFilterChip(
 
 @Composable
 private fun DebugLogTextPanel(
-    text: String,
+    text: AnnotatedString,
     isEmpty: Boolean,
     displayedCount: Int,
     filteredCount: Int,

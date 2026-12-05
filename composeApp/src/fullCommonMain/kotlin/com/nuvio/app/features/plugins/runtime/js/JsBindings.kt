@@ -46,6 +46,7 @@ internal object JsBindings {
                 try {
                     var getStreams = module.exports.getStreams || globalThis.getStreams;
                     if (!getStreams) {
+                        __in_app_debug_failed("getStreams function not found on module.exports or globalThis");
                         console.error("getStreams function not found on module.exports or globalThis");
                         __capture_result(JSON.stringify([]));
                         return;
@@ -56,6 +57,7 @@ internal object JsBindings {
                     var result = await getStreams(args.tmdbId, args.mediaType, season, episode);
                     __capture_result(JSON.stringify(result || []));
                 } catch (e) {
+                    __in_app_debug_failed("getStreams error:", e && e.message ? e.message : String(e), e && e.stack ? e.stack : "");
                     console.error("getStreams error:", e && e.message ? e.message : e, e && e.stack ? e.stack : "");
                     __capture_result(JSON.stringify([]));
                 }

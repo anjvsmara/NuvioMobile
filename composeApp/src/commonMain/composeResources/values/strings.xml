@@ -2701,4 +2701,6 @@
     <string name="settings_advanced_debugging_log_viewer_description">Timestamps use HH:mm:ss.SSS and logs are kept in memory only. Review logs before sharing.</string>
     <string name="settings_advanced_debugging_no_filter_matches">No matching logs</string>
     <string name="settings_advanced_debugging_showing_logs">Showing latest %1$d of %2$d filtered logs · %3$d/%4$d retained</string>
+    <string name="settings_advanced_debugging_status_on">Logging enabled · In-memory only</string>
+    <string name="settings_advanced_debugging_status_off">Logging disabled · Existing logs retained</string>
 </resources>

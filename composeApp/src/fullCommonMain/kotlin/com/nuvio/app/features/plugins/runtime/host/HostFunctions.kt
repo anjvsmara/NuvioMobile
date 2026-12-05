@@ -60,6 +60,11 @@ internal class HostFunctions(
             }
         }
 
+        runtime.function("__in_app_debug_failed") { args ->
+            trace?.markFailed()
+            trace?.write(InAppLogLevel.Error, "Runtime") { args.joinToString(" ") { it?.toString() ?: "null" } }
+            null
+        }
         runtime.function("__in_app_debug_enabled") { InAppLogger.isEnabled }
         runtime.function("__get_scraper_id") { scraperId }
         runtime.function("__get_scraper_settings") { scraperSettingsJson }
