@@ -7,7 +7,6 @@ import com.nuvio.app.core.time.isoEpochDay
 import com.nuvio.app.core.time.parseEpisodeReleaseEpochMs
 import com.nuvio.app.core.time.parseEpisodeReleaseLocalDate
 
-internal const val CALENDAR_DAY_MS = 86_400_000L
 internal const val CALENDAR_PAST_DAYS = 7L
 internal const val CALENDAR_FUTURE_DAYS = 120L
 internal const val CALENDAR_GRID_CELLS = 42
