@@ -55,6 +55,25 @@ class CalendarAgendaUiTest {
     }
 
     @Test
+    fun cachedTodayReplacedByProgressivePastRowsReturnsToToday() {
+        val past = (today - 7 until today).toList()
+        val state = mutableStateOf(state(listOf(today, today + 1, today + 2), false))
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(state.value, onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA)
+            }
+        }
+        compose.onNodeWithTag(agendaKey(today)).assertIsDisplayed()
+        compose.runOnIdle { state.value = state(past, false) }
+        compose.waitForIdle()
+        compose.runOnIdle { state.value = state(past + listOf(today, today + 1, today + 2), true) }
+        compose.waitForIdle()
+        val target = compose.onNodeWithTag(agendaKey(today)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val header = compose.onNodeWithTag(CALENDAR_HEADER_KEY).fetchSemanticsNode().boundsInRoot
+        assertTrue(target.top >= header.bottom - 2f)
+    }
+
+    @Test
     fun unavailableProfileNeverShowsStaleCalendarRows() {
         compose.setContent {
             NuvioTheme {

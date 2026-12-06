@@ -20,6 +20,18 @@ class EpisodeToolbarColorTest {
     }
 
     @Test
+    fun inlineToolbarShowsPageBackdropExceptInNormalMode() {
+        val background = Color(0xFF111111)
+        fun color(mode: MetaScreenBackgroundMode) = episodeToolbarContainerColor(
+            mode, background, Color.DarkGray, Color(0xFF3A2944),
+            Color.White, Color(0xFFD1D1D1), pinned = false,
+        )
+        assertEquals(background, color(MetaScreenBackgroundMode.Normal))
+        assertEquals(Color.Transparent, color(MetaScreenBackgroundMode.Cinematic))
+        assertEquals(Color.Transparent, color(MetaScreenBackgroundMode.DominantColor))
+    }
+
+    @Test
     fun rejectsAPaletteThatMakesEitherToolbarLabelHardToRead() {
         assertEquals(Color.Black, episodeToolbarContainerColor(
             MetaScreenBackgroundMode.DominantColor, Color.Black, Color.DarkGray, Color(0xFF808080),

@@ -7,6 +7,17 @@ import kotlin.test.assertTrue
 
 class InAppLoggerTest {
     @Test
+    fun addonConfigurationUuidIsRedactedWithoutRemovingReadableSlugs() {
+        val uuid = "12345678-1234-4abc-8def-123456789abc"
+        val url = "https://example.com/stremio/$uuid/meta/series/episode-title-with-slugs"
+        val safe = InAppLogger.redactUrl(url)
+        assertFalse(safe.contains(uuid))
+        assertTrue(safe.contains("/stremio/[redacted]/meta/series/episode-title-with-slugs"))
+        assertFalse(InAppLogger.sanitize("Fetching $url config=$uuid").contains(uuid))
+        assertFalse(InAppLogger.redactUrl("https://example.com/search?q=prefix-$uuid").contains(uuid))
+    }
+
+    @Test
     fun optInCategoriesAndRedaction() {
         InAppLogger.clear()
         InAppLogger.setEnabled(false)

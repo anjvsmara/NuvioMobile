@@ -137,7 +137,10 @@ internal fun episodeToolbarContainerColor(
     dominant: Color,
     primaryText: Color,
     secondaryText: Color,
+    pinned: Boolean = true,
 ): Color {
+    // Inline controls reveal the page backdrop; pinned controls cover the rows.
+    if (!pinned && mode != MetaScreenBackgroundMode.Normal) return Color.Transparent
     val candidate = when (mode) {
         MetaScreenBackgroundMode.Normal -> background
         MetaScreenBackgroundMode.Cinematic -> surface

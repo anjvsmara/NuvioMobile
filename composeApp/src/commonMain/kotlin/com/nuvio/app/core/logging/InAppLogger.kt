@@ -51,6 +51,7 @@ object InAppLogger {
     private val secretPattern = Regex("""(?i)(["']?(?:[\w-]*(?:token|secret|password|api[_-]?key|authorization|cookie|credential|signature|session|clear[_-]?keys|email)[\w-]*)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}&]+)""")
     private val bearerPattern = Regex("""(?i)\b(?:Bearer|Basic)\s+[^\s,;"']+""")
     private val emailPattern = Regex("""(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b""")
+    private val uuidPattern = Regex("""(?i)\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b""")
     private val opaqueSegment = Regex("""(?i)(?:[0-9a-f]{16,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z0-9_~-]{24,}|[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+)""")
     private val credentialSegment = Regex("""(?i)(?:token|secret|password|apikey|api_key|auth|authorization|cookie|credential|session|signature|access_token|key|users)""")
     private val sensitiveSegment = Regex("""(?i)(?:token|secret|password|apikey|api_key|authorization|credential|session|signature)""")
@@ -59,7 +60,7 @@ object InAppLogger {
         val noUrls = urlPattern.replace(message) { redactUrl(it.value) }
         val noAuth = bearerPattern.replace(noUrls, "[redacted]")
         val noSecrets = secretPattern.replace(noAuth) { it.groupValues[1] + "[redacted]" }
-        return emailPattern.replace(noSecrets, "[redacted-email]")
+        return emailPattern.replace(uuidPattern.replace(noSecrets, "[redacted]"), "[redacted-email]")
     }
     fun emit(level: InAppLogLevel, tag: String, message: () -> String) {
         if (isEnabled) log(level, tag, message())
@@ -154,7 +155,7 @@ object InAppLogger {
         var hideNext = false
         val safePath = path.split('/').joinToString("/") { segment ->
             val marker = credentialSegment.matches(segment)
-            val hide = hideNext || (opaqueSegment.matches(segment) && !segment.matches(Regex("[a-z0-9]+(?:-[a-z0-9]+){2,}"))) ||
+            val hide = hideNext || uuidPattern.containsMatchIn(segment) || (opaqueSegment.matches(segment) && !segment.matches(Regex("[a-z0-9]+(?:-[a-z0-9]+){2,}"))) ||
                 sensitiveSegment.containsMatchIn(segment) || segment.contains('%') ||
                 segment.contains('@') || segment.contains('=') || segment.length > 100
             hideNext = marker
@@ -166,7 +167,7 @@ object InAppLogger {
             val value = entry.substringAfter('=', "")
             val safeKey = key.takeIf { it.matches(Regex("[A-Za-z0-9_.-]{1,60}")) } ?: "[redacted-key]"
             val safeValue = key.lowercase() in safeQueryNames && value.length <= 150 &&
-                !value.contains('@') && !opaqueSegment.matches(value) && !sensitiveSegment.containsMatchIn(value)
+                !value.contains('@') && !uuidPattern.containsMatchIn(value) && !opaqueSegment.matches(value) && !sensitiveSegment.containsMatchIn(value)
             safeKey + "=" + if (safeValue) value else "[redacted]"
         }
         val result = prefix + authority + if (rest.contains('/')) "/$safePath$safeQuery" else safeQuery

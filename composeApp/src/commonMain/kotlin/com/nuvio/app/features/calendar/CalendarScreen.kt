@@ -72,9 +72,7 @@ fun CalendarScreen(
     var headerHeight by remember { mutableIntStateOf(0) }
     val showMonth = !profileUnavailable && viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
 
-    // A fresh Agenda opening gets one automatic position. A user's gesture
-    // cancels it, even while the schedule is still loading progressively.
-    var agendaPositioned by remember(viewMode) { mutableStateOf(false) }
+    // Follow the initial date as progressive data replaces rows, until a user gesture.
     var agendaUserScrolled by remember(viewMode) { mutableStateOf(false) }
     val agendaGesture = remember(viewMode) {
         object : NestedScrollConnection {
@@ -99,8 +97,8 @@ fun CalendarScreen(
         }
     }
 
-    LaunchedEffect(viewMode, agendaTarget, state.days, headerHeight, agendaUserScrolled, agendaPositioned, profileUnavailable) {
-        if (profileUnavailable || viewMode != CalendarViewMode.AGENDA || agendaPositioned || agendaUserScrolled ||
+    LaunchedEffect(viewMode, agendaTarget, state.days, state.isLoading, state.isRefreshing, state.hasRefreshed, headerHeight, agendaUserScrolled, profileUnavailable) {
+        if (profileUnavailable || viewMode != CalendarViewMode.AGENDA || state.isLoading || agendaUserScrolled ||
             agendaTarget == null || headerHeight <= 0
         ) return@LaunchedEffect
 
@@ -112,12 +110,17 @@ fun CalendarScreen(
         // actual day. Allow the newly composed rows to be measured first.
         withFrameNanos { }
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == expectedCount }
-        if (agendaUserScrolled || agendaPositioned) return@LaunchedEffect
-        // One scroll with a negative offset leaves the target under the sticky header.
-        listState.scrollToItem(agendaTarget + 1, -headerHeight)
-        // Check the anchor by stable key before marking the opening positioned.
-        if (listState.layoutInfo.visibleItemsInfo.any { it.key == targetKey }) {
-            agendaPositioned = true
+        // Cached Today can disappear temporarily as raw data arrives. Do not latch
+        // an early success. Reconcile the stable date key after each dataset change.
+        repeat(2) {
+            if (agendaUserScrolled) return@LaunchedEffect
+            val layout = listState.layoutInfo
+            val headerBottom = layout.visibleItemsInfo.firstOrNull { it.key == CALENDAR_HEADER_KEY }
+                ?.let { it.offset + it.size } ?: headerHeight
+            val target = layout.visibleItemsInfo.firstOrNull { it.key == targetKey }
+            if (target != null && kotlin.math.abs(target.offset - headerBottom) <= 2) return@LaunchedEffect
+            listState.scrollToItem(agendaTarget + 1, -headerHeight)
+            withFrameNanos { }
         }
     }
 

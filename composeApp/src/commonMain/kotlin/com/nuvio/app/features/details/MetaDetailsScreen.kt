@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -1207,7 +1209,16 @@ fun MetaDetailsScreen(
                         primaryText = colorScheme.onSurface,
                         secondaryText = colorScheme.onSurfaceVariant,
                     )
-                    val renderEpisodeToolbar: @Composable (Modifier) -> Unit = { modifier ->
+                    val inlineEpisodeToolbarColor = episodeToolbarContainerColor(
+                        mode = backgroundMode,
+                        background = colorScheme.background,
+                        surface = colorScheme.surfaceContainerHigh,
+                        dominant = dominantBackdropColor,
+                        primaryText = colorScheme.onSurface,
+                        secondaryText = colorScheme.onSurfaceVariant,
+                        pinned = false,
+                    )
+                    val renderEpisodeToolbar: @Composable (Modifier, Color) -> Unit = { modifier, toolbarColor ->
                         val season = currentEpisodeListSeason ?: 1
                         EpisodeNavigationToolbar(
                             seasonLabel = if (meta.type != "series" && season <= 0) {
@@ -1216,7 +1227,7 @@ fun MetaDetailsScreen(
                             total = navigationEpisodes.size,
                             onJump = { navigationSheet = "jump" },
                             modifier = modifier,
-                            containerColor = episodeToolbarColor,
+                            containerColor = toolbarColor,
                         )
                     }
                     val horizontalNavigation = if (horizontalEpisodes && navigationEpisodes.isNotEmpty()) {
@@ -1240,7 +1251,7 @@ fun MetaDetailsScreen(
                                         coordinates.positionInRoot().y <= episodeToolbarTopPx &&
                                         section.positionInRoot().y + section.size.height >
                                         episodeToolbarTopPx + coordinates.size.height
-                                })
+                                }, inlineEpisodeToolbarColor)
                             },
                         )
                     } else null
@@ -1414,7 +1425,7 @@ fun MetaDetailsScreen(
                                         episodeListSeasons = episodeListSeasons,
                                         episodeListCurrentSeason = currentEpisodeListSeason,
                                         visibleNavigationEpisodes = sortedNavigationEpisodes,
-                                        episodeNavigationToolbar = { renderEpisodeToolbar(Modifier) },
+                                        episodeNavigationToolbar = { renderEpisodeToolbar(Modifier, inlineEpisodeToolbarColor) },
                                         horizontalNavigation = horizontalNavigation,
                                         allowSimklWatchedFallback = allowSimklWatchedFallback,
                                         onEpisodeListSeasonSelect = { selectedEpisodeListSeason = it },
@@ -1525,12 +1536,24 @@ fun MetaDetailsScreen(
                         val pinEpisodeToolbar = if (horizontalEpisodes) horizontalToolbarPinned else listToolbarPinned
                         if (pinEpisodeToolbar && currentEpisodeListSeason != null && navigationEpisodes.isNotEmpty()) {
                             Box(Modifier.fillMaxWidth().padding(top = episodeToolbarTop).zIndex(1.5f).background(episodeToolbarColor)) {
+                                if (cinematicBackground && cinematicBackdrop != null) {
+                                    // Clip the existing page artwork to the pinned toolbar.
+                                    Box(Modifier.matchParentSize().clipToBounds()) {
+                                        Box(Modifier.offset(y = -episodeToolbarTop)) {
+                                            CinematicHeaderBackdrop(
+                                                image = cinematicBackdrop,
+                                                screenHeight = screenHeight,
+                                                alignment = if (useTabletLayout) TabletArtworkBackdropAlignment else Alignment.Center,
+                                            )
+                                        }
+                                    }
+                                }
                                 DetailSectionContainer(
                                     horizontalPadding = contentHorizontalPadding,
                                     contentMaxWidth = if (isTablet && !useTabletLayout) contentMaxWidth else Dp.Unspecified,
                                     bottomPadding = 0.dp,
                                 ) {
-                                    renderEpisodeToolbar(Modifier)
+                                    renderEpisodeToolbar(Modifier, Color.Transparent)
                                 }
                             }
                         }
