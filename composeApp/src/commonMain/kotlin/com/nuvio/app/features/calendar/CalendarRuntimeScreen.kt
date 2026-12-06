@@ -40,6 +40,7 @@ internal fun CalendarRuntimeScreen(
     val projectionState by AniListTracker.sync.projectionState.collectAsState()
     val aniListAuth by AniListTracker.authState.collectAsState()
     val simklAuth by SimklAuthRepository.uiState.collectAsState()
+    val simklConnected by SimklAuthRepository.isAuthenticated.collectAsState()
     val watchedState by remember {
         WatchedRepository.ensureLoaded()
         WatchedRepository.uiState
@@ -125,8 +126,9 @@ internal fun CalendarRuntimeScreen(
         if (ready) calendarSeriesForAniListDisplay(raw, library.items.filter { it.id in targetIds }, projection)
         else emptyList()
     }
-    val watched = remember(watchedState.watchedKeys, progress.entries) {
-        CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progress.entries))
+    val allowSimklFallback = progressSource == WatchProgressSource.SIMKL && simklConnected
+    val watched = remember(watchedState.watchedKeys, progress.entries, allowSimklFallback) {
+        CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progress.entries), allowSimklFallback)
     }
     val today = calendarToday()
     val ui = remember(display, today, completed, ready, artwork.useEpisodeThumbnails, details.blurUnwatchedEpisodes, watched) {

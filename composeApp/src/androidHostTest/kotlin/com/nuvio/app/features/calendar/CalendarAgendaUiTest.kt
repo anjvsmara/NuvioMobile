@@ -55,6 +55,32 @@ class CalendarAgendaUiTest {
     }
 
     @Test
+    fun warmAgendaWithoutTodayShowsNextScheduledDay() {
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(
+                    state((today - 7 until today).toList() + listOf(today + 2, today + 4), true),
+                    onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA,
+                )
+            }
+        }
+        compose.onNodeWithTag(agendaKey(today + 2)).assertIsDisplayed()
+    }
+
+    @Test
+    fun pastOnlyShortAgendaShowsLastDay() {
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(
+                    state(listOf(today - 1), true),
+                    onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA,
+                )
+            }
+        }
+        compose.onNodeWithTag(agendaKey(today - 1)).assertIsDisplayed()
+    }
+
+    @Test
     fun manualScrollBeforeTodayArrivesIsNotOverriddenByAutomaticFocus() {
         val past = (today - 7 until today).toList()
         val state = mutableStateOf(state(past, false))

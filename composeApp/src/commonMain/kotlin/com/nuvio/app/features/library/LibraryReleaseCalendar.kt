@@ -89,6 +89,7 @@ import com.nuvio.app.features.anilist.displayAiringDate
 import com.nuvio.app.features.anilist.exactDisplayEpisode
 import com.nuvio.app.features.anilist.aniListVideoId
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
+import com.nuvio.app.features.simkl.SimklAuthRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.core.time.parseEpisodeReleaseLocalDate
 import com.nuvio.app.features.details.MetaDetailsRepository
@@ -257,8 +258,10 @@ internal fun LibraryReleaseCalendar(
         WatchProgressRepository.ensureLoaded()
         WatchProgressRepository.uiState
     }.collectAsState()
-    val calendarWatched = remember(watchedState.watchedKeys, progressState.entries) {
-        CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progressState.entries))
+    val simklConnected by SimklAuthRepository.isAuthenticated.collectAsState()
+    val allowSimklFallback = effectiveProgressSource == WatchProgressSource.SIMKL && simklConnected
+    val calendarWatched = remember(watchedState.watchedKeys, progressState.entries, allowSimklFallback) {
+        CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progressState.entries), allowSimklFallback)
     }
     val today = calendarToday()
     val series = remember(events) {
