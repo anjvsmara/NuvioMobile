@@ -70,7 +70,7 @@ internal fun LazyListScope.calendarAgendaContent(
     }
 }
 
-private fun agendaKey(epochDay: Long): String = "calendar_agenda_$epochDay"
+internal fun agendaKey(epochDay: Long): String = "calendar_agenda_$epochDay"
 
 private fun LazyListLayoutInfo.contentTop(): Int =
     visibleItemsInfo.firstOrNull { it.key == CALENDAR_HEADER_KEY }?.let { it.offset + it.size } ?: viewportStartOffset

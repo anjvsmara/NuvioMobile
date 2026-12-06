@@ -55,9 +55,13 @@ class CalendarRefreshEngineTest {
         val guest = account.copy(isAnonymous = true)
         val f = Fixture(guest)
         val lease = assertNotNull(f.cache.bind(guest))
+        var pullCalls = 0
+        var pushCalls = 0
         val engine = CalendarRefreshEngine(f.cache, { timestamp }, { schedule() },
-            { _, _, _ -> error("guest must not pull") }, { _, _, _ -> error("guest must not push") })
+            { _, _, _ -> pullCalls++; emptyList() }, { _, _, _ -> pushCalls++ })
         engine.refresh(lease, listOf(target)) { true }
+        assertEquals(0, pullCalls)
+        assertEquals(0, pushCalls)
         val series = assertNotNull(f.disk[guest]).series.single()
         assertEquals("2026-12-06T00:00:00Z", series.episodes.single().released)
     }
@@ -66,16 +70,18 @@ class CalendarRefreshEngineTest {
     fun profileSwitchDuringFetchDiscardsResultBeforePersistence() = runTest {
         val f = Fixture(account)
         val lease = assertNotNull(f.cache.bind(account))
+        var pushCalls = 0
         val engine = CalendarRefreshEngine(f.cache, { timestamp }, {
             f.active = account.copy(profileId = 2)
             f.cache.invalidate()
             schedule()
-        }, { _, _, _ -> emptyList() }, { _, _, _ -> error("stale refresh must not push") })
+        }, { _, _, _ -> emptyList() }, { _, _, _ -> pushCalls++ })
         val failed = try {
             engine.refresh(lease, listOf(target)) { true }
             false
         } catch (_: CancellationException) { true }
         assertTrue(failed)
+        assertEquals(0, pushCalls)
         assertTrue(f.disk.isEmpty())
         assertNull(f.cache.state.value)
     }

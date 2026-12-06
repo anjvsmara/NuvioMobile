@@ -1,7 +1,6 @@
 package com.nuvio.app.features.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
@@ -37,6 +39,7 @@ import com.nuvio.app.core.ui.nuvioConsumePointerEvents
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
 import com.nuvio.app.features.library.LibraryStorage
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_empty_subtitle
 import nuvio.composeapp.generated.resources.calendar_empty_title
@@ -64,16 +67,49 @@ fun CalendarScreen(
     var headerHeight by remember { mutableIntStateOf(0) }
     val showMonth = viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
 
+    // A fresh Agenda opening gets one automatic position. A user's gesture
+    // cancels it, even while the schedule is still loading progressively.
+    var agendaPositioned by remember(viewMode) { mutableStateOf(false) }
+    var agendaUserScrolled by remember(viewMode) { mutableStateOf(false) }
+    val agendaGesture = remember(viewMode) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y != 0f) {
+                    agendaUserScrolled = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    val agendaTarget = calendarAgendaInitialIndex(
+        days = state.days,
+        today = state.today,
+        refreshComplete = state.hasRefreshed && !state.isRefreshing,
+    )
+
     LaunchedEffect(viewMode, state.days.isNotEmpty()) {
-        when {
-            viewMode == CalendarViewMode.MONTH -> {
-                collapse.reset()
-                listState.scrollToItem(0)
-            }
-            state.days.isNotEmpty() -> {
-                listState.scrollToItem(1 + state.focusDayIndex)
-                listState.scrollBy(-headerHeight.toFloat())
-            }
+        if (viewMode == CalendarViewMode.MONTH) {
+            collapse.reset()
+            listState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(viewMode, agendaTarget, state.days, headerHeight, agendaUserScrolled, agendaPositioned) {
+        if (viewMode != CalendarViewMode.AGENDA || agendaPositioned || agendaUserScrolled ||
+            agendaTarget == null || headerHeight <= 0
+        ) return@LaunchedEffect
+
+        // Header is item zero. Wait until the new Agenda rows have actually
+        // reached LazyColumn, not merely until the repository emitted data.
+        val expectedCount = state.days.size + 1
+        val targetKey = agendaKey(state.days[agendaTarget].epochDay)
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == expectedCount }
+        if (agendaUserScrolled || agendaPositioned) return@LaunchedEffect
+        // One scroll with a negative offset leaves the target under the sticky header.
+        listState.scrollToItem(agendaTarget + 1, -headerHeight)
+        // Check the anchor by stable key before marking the opening positioned.
+        if (listState.layoutInfo.visibleItemsInfo.any { it.key == targetKey }) {
+            agendaPositioned = true
         }
     }
 
@@ -101,7 +137,11 @@ fun CalendarScreen(
 
     NuvioScreen(
         listState = listState,
-        modifier = if (showMonth) Modifier.nestedScroll(collapse.connection) else Modifier,
+        modifier = when {
+            showMonth -> Modifier.nestedScroll(collapse.connection)
+            viewMode == CalendarViewMode.AGENDA -> Modifier.nestedScroll(agendaGesture)
+            else -> Modifier
+        },
     ) {
         stickyHeader(key = CALENDAR_HEADER_KEY) {
             Box(modifier = Modifier.fillMaxWidth()) {
