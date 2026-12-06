@@ -24,6 +24,7 @@ object AniListTracker : TrackingAuthProvider {
     private val activeProfile = MutableStateFlow(ProfileRepository.activeProfileId)
     internal val store = AniListAuthStore(PlatformAniListAuthPersistence, activeProfile.value)
     internal val api = AniListApiClient(store)
+    internal val airingSchedules = AniListAiringSchedules(api::airingSchedule)
     private val resolver = AniListIdResolver(api)
     val sync = AniListSyncRepository(PlatformAniListSyncStorage, store, api, resolver, activeProfile, coroutineScope)
     val writes = AniListTrackingWrites(sync, api, resolver)

@@ -1,13 +1,18 @@
 package com.nuvio.app.features.anilist
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.details.MetaVideo
-import com.nuvio.app.features.profiles.ProfileRepository
-import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 @Serializable
@@ -89,21 +94,82 @@ internal fun displayAiringDate(
     season: Int?,
     episode: Int?,
     original: String?,
+    completeSchedules: Map<Long, Map<Int, AniListAiringStamp>> = emptyMap(),
 ): String? {
     val identity = exactDisplayEpisode(projection, contentId, videoId, season, episode) ?: return original
+    completeSchedules[identity.mediaId]?.let { return it[identity.animeEpisode]?.iso() ?: original }
     val current = projection.entryByMediaId[identity.mediaId]?.currentAiringStamp()
     val stamp = current?.takeIf { it.episode == identity.animeEpisode }
         ?: projection.snapshot.airingHistory.singleOrNull { it.mediaId == identity.mediaId && it.episode == identity.animeEpisode }
     return stamp?.iso() ?: original
 }
 
+internal data class AniListAiringDisplay(
+    val projection: AniListProjection,
+    val completeSchedules: Map<Long, Map<Int, AniListAiringStamp>>,
+)
+
+internal val LocalAniListAiringDisplay = compositionLocalOf<AniListAiringDisplay?> { null }
+
+@Composable
+internal fun rememberAniListAiringDisplay(
+    contentIds: Set<String>,
+    enabled: Boolean = true,
+): AniListAiringDisplay? {
+    val effectiveSource by WatchProgressRepository.activeSourceState.collectAsState()
+    val selection by CalendarRuntimeRepository.selection.collectAsState()
+    val projection by AniListTracker.sync.projectionState.collectAsState()
+    val authorization by AniListTracker.authState.collectAsState()
+    val cache by AniListTracker.airingSchedules.state.collectAsState()
+    val selected = selection
+    val viewer = authorization.viewer
+    val scope = if (enabled && effectiveSource == WatchProgressSource.ANILIST &&
+        authorization.isAuthenticated && selected != null && viewer != null &&
+        authorization.scope.profileId == selected.profileId &&
+        projection.scope == authorization.scope && CalendarRuntimeRepository.isReady(selected)
+    ) AniListAiringScope(selected, authorization.scope, viewer.id) else null
+
+    val mediaIds = remember(scope, projection, contentIds) {
+        if (scope == null) emptyList() else contentIds.flatMap(projection.projection::franchiseMediaIds)
+            .distinct()
+            .filter { it in 1..Int.MAX_VALUE.toLong() }
+            .mapNotNull(projection.projection.entryByMediaId::get)
+            .filter { entry ->
+                entry.media?.isMovie == false &&
+                    entry.status != AniListListStatus.PAUSED && entry.status != AniListListStatus.DROPPED
+            }
+            .sortedByDescending { it.media?.status == AniListMediaStatus.RELEASING }
+            .map { it.mediaId }
+    }
+    LaunchedEffect(scope, mediaIds) {
+        if (scope == null || mediaIds.isEmpty()) return@LaunchedEffect
+        fun isCurrent(): Boolean {
+            val auth = AniListTracker.authState.value
+            return WatchProgressRepository.activeSourceState.value == WatchProgressSource.ANILIST &&
+                auth.isAuthenticated && auth.scope == scope.authorization && auth.viewer?.id == scope.viewerId &&
+                AniListTracker.sync.projectionState.value.scope == scope.authorization &&
+                CalendarRuntimeRepository.isReady(scope.selection)
+        }
+        while (isCurrent()) {
+            val retryAt = AniListTracker.airingSchedules.refresh(scope, mediaIds, ::isCurrent)
+            delay((retryAt - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(1_000L))
+        }
+    }
+    if (scope == null) return null
+    val complete = remember(scope, cache, mediaIds) {
+        val now = Clock.System.now().toEpochMilliseconds()
+        cache.takeIf { it.scope == scope }?.schedules.orEmpty()
+            .filterValues { it.expiresAt > now }
+            .mapValues { it.value.episodes }
+    }
+    return remember(projection.projection, complete) { AniListAiringDisplay(projection.projection, complete) }
+}
+
 /** A presentation-only value, deliberately never returned as a modified MetaVideo. */
 @Composable
 internal fun episodeReleaseForDisplay(contentId: String, video: MetaVideo): String? {
-    val settings by TrackingSettingsRepository.uiState.collectAsState()
-    val projection by AniListTracker.sync.projectionState.collectAsState()
-    val auth by AniListTracker.authState.collectAsState()
-    if (settings.watchProgressSource != WatchProgressSource.ANILIST || !auth.isAuthenticated ||
-        projection.scope != auth.scope || projection.scope?.profileId != ProfileRepository.activeProfileId) return video.released
-    return displayAiringDate(projection.projection, contentId, video.id, video.season, video.episode, video.released)
+    val display = LocalAniListAiringDisplay.current ?: return video.released
+    return displayAiringDate(
+        display.projection, contentId, video.id, video.season, video.episode, video.released, display.completeSchedules,
+    )
 }

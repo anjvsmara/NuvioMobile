@@ -30,6 +30,7 @@ object WatchingState {
         metaType: String,
         metaId: String,
         episode: MetaVideo,
+        allowSimklFallback: Boolean = true,
     ): Boolean {
         val keys = watchedItemKeys(
             type = metaType,
@@ -44,7 +45,7 @@ object WatchingState {
         // Only for anime-style video IDs (mal:, kitsu:, etc.) — not IMDB/TVDB content.
         val videoId = episode.id
         val episodeNumber = episode.episode
-        if (episodeNumber != null) {
+        if (allowSimklFallback && episodeNumber != null) {
             return com.nuvio.app.features.simkl.SimklAnimeWatchedFallback.isWatched(videoId, episodeNumber)
         }
         return false

@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,7 @@ import coil3.compose.AsyncImage
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.anilist.episodeReleaseForDisplay
+import kotlinx.coroutines.flow.first
 import com.nuvio.app.core.format.formatCompactReleaseDate
 import com.nuvio.app.core.format.formatReleaseDateForDisplay
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
@@ -98,7 +100,7 @@ import com.nuvio.app.core.i18n.localizedEpisodeTitle
 private val log = Logger.withTag("SeriesContent")
 
 @Composable
-fun DetailSeriesContent(
+internal fun DetailSeriesContent(
     meta: MetaDetails,
     modifier: Modifier = Modifier,
     showHeader: Boolean = true,
@@ -115,6 +117,8 @@ fun DetailSeriesContent(
     onEpisodeClick: ((MetaVideo) -> Unit)? = null,
     onEpisodeLongPress: ((MetaVideo) -> Unit)? = null,
     onSeasonLongPress: ((Int) -> Unit)? = null,
+    horizontalNavigation: HorizontalEpisodeNavigation? = null,
+    allowSimklWatchedFallback: Boolean = false,
 ) {
     val hasVideos = meta.videos.isNotEmpty()
     if (meta.type != "series" && !hasVideos) return
@@ -171,7 +175,7 @@ fun DetailSeriesContent(
         ?.takeIf { it in groupedEpisodes }
         ?: seasons.first()
     var selectedSeasonOverride by rememberSaveable(meta.id) { mutableStateOf<Int?>(null) }
-    val currentSeason = selectedSeasonOverride
+    val currentSeason = (horizontalNavigation?.selectedSeason ?: selectedSeasonOverride)
         ?.takeIf { it in groupedEpisodes }
         ?: defaultSeason
 
@@ -189,9 +193,10 @@ fun DetailSeriesContent(
                 currentSeason = currentSeason,
                 sizing = sizing,
                 horizontalScrollPadding = horizontalScrollPadding,
-                onSelect = { selectedSeasonOverride = it },
+                onSelect = horizontalNavigation?.onSeasonSelect ?: { selectedSeasonOverride = it },
                 onLongPress = onSeasonLongPress,
             )
+            horizontalNavigation?.toolbar?.invoke()
 
             AnimatedContent(
                 targetState = currentSeason,
@@ -209,7 +214,7 @@ fun DetailSeriesContent(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (seasons.size == 1) {
+                    if (seasons.size == 1 && horizontalNavigation == null) {
                         DetailSectionTitle(
                             title = if (meta.type != "series" && seasonForContent <= 0) {
                                 stringResource(Res.string.details_videos)
@@ -240,6 +245,9 @@ fun DetailSeriesContent(
                             ),
                             onEpisodeClick = onEpisodeClick,
                             onEpisodeLongPress = onEpisodeLongPress,
+                            jump = horizontalNavigation?.jump?.takeIf { it.season == seasonForContent },
+                            onJumpHandled = horizontalNavigation?.onJumpHandled,
+                            allowSimklWatchedFallback = allowSimklWatchedFallback,
                         )
                     } else {
                         Column(
@@ -265,6 +273,7 @@ fun DetailSeriesContent(
                                             metaType = meta.type,
                                             metaId = meta.id,
                                             episode = episode,
+                                            allowSimklFallback = allowSimklWatchedFallback,
                                         ),
                                     episodeRatingsVisibility = episodeRatingsVisibility,
                                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
@@ -331,6 +340,7 @@ internal fun DetailSeriesListEpisode(
     onEpisodeClick: ((MetaVideo) -> Unit)?,
     onEpisodeLongPress: ((MetaVideo) -> Unit)?,
     modifier: Modifier = Modifier,
+    allowSimklWatchedFallback: Boolean = false,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val sizing = seriesContentSizing(maxWidth.value)
@@ -353,6 +363,7 @@ internal fun DetailSeriesListEpisode(
                     metaType = meta.type,
                     metaId = meta.id,
                     episode = episode,
+                    allowSimklFallback = allowSimklWatchedFallback,
                 ),
             episodeRatingsVisibility = episodeRatingsVisibility,
             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
@@ -723,12 +734,26 @@ private fun EpisodeHorizontalRow(
     preferredEpisodeNumber: Int? = null,
     onEpisodeClick: ((MetaVideo) -> Unit)?,
     onEpisodeLongPress: ((MetaVideo) -> Unit)?,
+    jump: HorizontalEpisodeJump?,
+    onJumpHandled: ((HorizontalEpisodeJump) -> Unit)?,
+    allowSimklWatchedFallback: Boolean,
 ) {
     val rowMetrics = rememberEpisodeHorizontalCardMetrics(maxWidthDp)
     val listState = rememberLazyListState()
     var hasPositioned by remember(episodes) { mutableStateOf(false) }
+    var hasJumped by remember { mutableStateOf(false) }
 
-    LaunchedEffect(episodes, preferredEpisodeNumber) {
+    LaunchedEffect(episodes, preferredEpisodeNumber, jump) {
+        if (jump != null) {
+            val index = jump.indexIn(episodes)
+            if (index < 0) return@LaunchedEffect
+            snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == episodes.size }
+            hasJumped = true
+            listState.animateScrollToItem(index)
+            onJumpHandled?.invoke(jump)
+            return@LaunchedEffect
+        }
+        if (hasJumped) return@LaunchedEffect
         val targetIndex = if (preferredEpisodeNumber != null) {
             episodes.indexOfFirst { it.episode == preferredEpisodeNumber }
         } else {
@@ -778,6 +803,7 @@ private fun EpisodeHorizontalRow(
                         metaType = metaType,
                         metaId = parentMetaId,
                         episode = episode,
+                        allowSimklFallback = allowSimklWatchedFallback,
                     ),
                 episodeRatingsVisibility = episodeRatingsVisibility,
                 blurUnwatchedEpisodes = blurUnwatchedEpisodes,

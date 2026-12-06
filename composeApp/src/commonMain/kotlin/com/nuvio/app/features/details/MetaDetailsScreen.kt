@@ -49,12 +49,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
@@ -117,6 +121,13 @@ import com.nuvio.app.features.details.components.DetailSeriesListEpisode
 import com.nuvio.app.features.details.components.DetailSeriesListHeader
 import com.nuvio.app.features.details.components.EpisodeNavigationToolbar
 import com.nuvio.app.features.details.components.EpisodeNavigationJumpSheet
+import com.nuvio.app.features.details.components.HorizontalEpisodeJump
+import com.nuvio.app.features.details.components.HorizontalEpisodeNavigation
+import com.nuvio.app.features.details.components.episodeToolbarContainerColor
+import com.nuvio.app.features.anilist.LocalAniListAiringDisplay
+import com.nuvio.app.features.anilist.rememberAniListAiringDisplay
+import com.nuvio.app.features.simkl.SimklAuthRepository
+import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.details.components.EPISODE_NAV_TOOLBAR_KEY
 import com.nuvio.app.features.details.components.EPISODE_NAV_ROW_PREFIX
 import com.nuvio.app.features.details.components.episodeNavigationRowKeys
@@ -696,16 +707,10 @@ fun MetaDetailsScreen(
                     seriesActionVideo?.id?.takeIf { it.isNotBlank() } ?: action.videoId
                 }
                 val hasEpisodes = meta.videos.any { it.season != null || it.episode != null }
-                val episodeListGroupedEpisodes = remember(
-                    meta.videos,
-                    meta.type,
-                    metaScreenSettingsUiState.episodeCardStyle,
-                ) {
-                    if (metaScreenSettingsUiState.episodeCardStyle == MetaEpisodeCardStyle.List) {
-                        meta.groupedEpisodesForDisplay()
-                    } else {
-                        emptyMap()
-                    }
+                val airingDisplay = rememberAniListAiringDisplay(remember(meta.id) { setOf(meta.id) }, hasEpisodes)
+                val horizontalEpisodes = metaScreenSettingsUiState.episodeCardStyle == MetaEpisodeCardStyle.Horizontal
+                val episodeListGroupedEpisodes = remember(meta.videos, meta.type) {
+                    meta.groupedEpisodesForDisplay()
                 }
                 val episodeListSeasons = remember(episodeListGroupedEpisodes) {
                     episodeListGroupedEpisodes.keys.sortedBy(::seasonSortKey)
@@ -1014,8 +1019,13 @@ fun MetaDetailsScreen(
                 }
                 val listState = rememberLazyListState()
                 val navigationEpisodes = episodeListGroupedEpisodes[currentEpisodeListSeason].orEmpty()
-                val navigationWatched = remember(meta, watchedUiState.watchedKeys, progressByVideoId) {
-                    { video: MetaVideo -> isEpisodeWatchedForActions(meta, video, watchedUiState.watchedKeys, progressByVideoId) }
+                val effectiveWatchSource by WatchProgressRepository.activeSourceState.collectAsStateWithLifecycle()
+                val simklAuthenticated by SimklAuthRepository.isAuthenticated.collectAsStateWithLifecycle()
+                val allowSimklWatchedFallback = effectiveWatchSource == WatchProgressSource.SIMKL && simklAuthenticated
+                val navigationWatched = remember(meta, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
+                    { video: MetaVideo ->
+                        isEpisodeWatchedForActions(meta, video, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback)
+                    }
                 }
                 val sortedNavigationEpisodes = remember(navigationEpisodes) {
                     navigationEpisodes.sortedBy { it.episode ?: Int.MAX_VALUE }
@@ -1024,6 +1034,9 @@ fun MetaDetailsScreen(
                 var navigationSheet by remember(meta.id) { mutableStateOf<String?>(null) }
                 var lastJumpBySeason by remember(meta.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
                 var pendingSeasonJump by remember(meta.id) { mutableStateOf<Triple<Int, MetaVideo, Int>?>(null) }
+                var horizontalJumpSequence by remember(meta.id) { mutableLongStateOf(0L) }
+                var pendingHorizontalJump by remember(meta.id, horizontalEpisodes) { mutableStateOf<HorizontalEpisodeJump?>(null) }
+                var horizontalToolbarPinned by remember(meta.id, horizontalEpisodes) { mutableStateOf(false) }
                 val heroStretchState = rememberHeroStretchState(listState)
                 val density = LocalDensity.current
                 val safeAreaTopPx = with(density) {
@@ -1072,7 +1085,7 @@ fun MetaDetailsScreen(
                     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                     val episodeToolbarTop = (statusTop - 6.dp).coerceAtLeast(statusTop * 0.8f) + 56.dp
                     val episodeToolbarTopPx = with(density) { episodeToolbarTop.roundToPx() }
-                    val pinEpisodeToolbar by remember(listState, episodeToolbarTopPx, currentEpisodeListSeason) {
+                    val listToolbarPinned by remember(listState, episodeToolbarTopPx, currentEpisodeListSeason) {
                         derivedStateOf {
                             val visible = listState.layoutInfo.visibleItemsInfo
                             val toolbar = visible.firstOrNull { it.key == EPISODE_NAV_TOOLBAR_KEY }
@@ -1082,30 +1095,33 @@ fun MetaDetailsScreen(
                         }
                     }
                     val jumpToEpisode: (Int, MetaVideo) -> Unit = { season, video ->
-                        val anchor = listState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item ->
-                            val key = item.key as? String ?: return@firstNotNullOfOrNull null
-                            when {
-                                key == EPISODE_NAV_TOOLBAR_KEY -> item.index + 1
-                                key.startsWith(EPISODE_NAV_ROW_PREFIX) -> navigationRowKeys.indexOf(key).takeIf { it >= 0 }?.let { item.index - it }
-                                else -> null
-                            }
-                        }
                         video.episode?.let { lastJumpBySeason = lastJumpBySeason + (season to it) }
-                        val target = sortedNavigationEpisodes.indexOf(video)
-                        // The episode section starts at the same index for every season.
-                        // Defer cross-season scrolling until the selected season's items are composed.
-                        if (anchor != null && season != currentEpisodeListSeason) {
-                            pendingSeasonJump = Triple(season, video, anchor)
+                        if (horizontalEpisodes) {
                             selectedEpisodeListSeason = season
-                        } else if (anchor != null && target >= 0) {
-                            detailsScope.launch {
-                                val destination = anchor + target
-                                val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
-                                val distance = destination - listState.firstVisibleItemIndex
-                                if (kotlin.math.abs(distance) > 8) {
-                                    listState.scrollToItem((destination - if (distance > 0) 2 else -2).coerceIn(0, listState.layoutInfo.totalItemsCount - 1))
+                            pendingHorizontalJump = HorizontalEpisodeJump(++horizontalJumpSequence, season, video)
+                        } else {
+                            val anchor = listState.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item ->
+                                val key = item.key as? String ?: return@firstNotNullOfOrNull null
+                                when {
+                                    key == EPISODE_NAV_TOOLBAR_KEY -> item.index + 1
+                                    key.startsWith(EPISODE_NAV_ROW_PREFIX) -> navigationRowKeys.indexOf(key).takeIf { it >= 0 }?.let { item.index - it }
+                                    else -> null
                                 }
-                                listState.animateScrollToItem(destination, offset)
+                            }
+                            val target = sortedNavigationEpisodes.indexOf(video)
+                            if (anchor != null && season != currentEpisodeListSeason) {
+                                pendingSeasonJump = Triple(season, video, anchor)
+                                selectedEpisodeListSeason = season
+                            } else if (anchor != null && target >= 0) {
+                                detailsScope.launch {
+                                    val destination = anchor + target
+                                    val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                                    val distance = destination - listState.firstVisibleItemIndex
+                                    if (kotlin.math.abs(distance) > 8) {
+                                        listState.scrollToItem((destination - if (distance > 0) 2 else -2).coerceIn(0, listState.layoutInfo.totalItemsCount - 1))
+                                    }
+                                    listState.animateScrollToItem(destination, offset)
+                                }
                             }
                         }
                     }
@@ -1179,6 +1195,51 @@ fun MetaDetailsScreen(
                         label = "detail_dominant_backdrop_color",
                     )
                     val heroGradientColor = dominantBackdropColor.takeIf { dominantColorEnabled }
+                    val episodeToolbarColor = episodeToolbarContainerColor(
+                        mode = backgroundMode,
+                        background = colorScheme.background,
+                        surface = colorScheme.surfaceContainerHigh,
+                        dominant = dominantBackdropColor,
+                        primaryText = colorScheme.onSurface,
+                        secondaryText = colorScheme.onSurfaceVariant,
+                    )
+                    val renderEpisodeToolbar: @Composable (Modifier) -> Unit = { modifier ->
+                        val season = currentEpisodeListSeason ?: 1
+                        EpisodeNavigationToolbar(
+                            seasonLabel = if (meta.type != "series" && season <= 0) {
+                                stringResource(Res.string.details_videos)
+                            } else selectedSeasonLabel(season),
+                            total = navigationEpisodes.size,
+                            onJump = { navigationSheet = "jump" },
+                            modifier = modifier,
+                            containerColor = episodeToolbarColor,
+                        )
+                    }
+                    val horizontalNavigation = if (horizontalEpisodes && navigationEpisodes.isNotEmpty()) {
+                        HorizontalEpisodeNavigation(
+                            selectedSeason = currentEpisodeListSeason,
+                            onSeasonSelect = { season ->
+                                pendingHorizontalJump = null
+                                selectedEpisodeListSeason = season
+                            },
+                            jump = pendingHorizontalJump,
+                            onJumpHandled = { handled ->
+                                if (pendingHorizontalJump == handled) pendingHorizontalJump = null
+                            },
+                            toolbar = {
+                                DisposableEffect(Unit) {
+                                    onDispose { horizontalToolbarPinned = false }
+                                }
+                                renderEpisodeToolbar(Modifier.onGloballyPositioned { coordinates ->
+                                    val section = coordinates.parentLayoutCoordinates
+                                    horizontalToolbarPinned = section != null &&
+                                        coordinates.positionInRoot().y <= episodeToolbarTopPx &&
+                                        section.positionInRoot().y + section.size.height >
+                                        episodeToolbarTopPx + coordinates.size.height
+                                })
+                            },
+                        )
+                    } else null
                     val heroTrailerPlayWhenReady = {
                         heroTrailerSourceUrl != null &&
                             selectedTrailer == null &&
@@ -1234,7 +1295,10 @@ fun MetaDetailsScreen(
                                     )
                                 }
                             }
-                            CompositionLocalProvider(LocalOnBackdrop provides backgroundMode.usesBackdropBackground) {
+                            CompositionLocalProvider(
+                                LocalOnBackdrop provides backgroundMode.usesBackdropBackground,
+                                LocalAniListAiringDisplay provides airingDisplay,
+                            ) {
                                 LazyColumn(
                                     state = listState,
                                     modifier = Modifier
@@ -1346,13 +1410,9 @@ fun MetaDetailsScreen(
                                         episodeListSeasons = episodeListSeasons,
                                         episodeListCurrentSeason = currentEpisodeListSeason,
                                         visibleNavigationEpisodes = sortedNavigationEpisodes,
-                                        episodeNavigationToolbar = {
-                                            EpisodeNavigationToolbar(
-                                                seasonLabel = if (meta.type != "series" && (currentEpisodeListSeason ?: 1) <= 0) stringResource(Res.string.details_videos) else selectedSeasonLabel(currentEpisodeListSeason ?: 1),
-                                                total = navigationEpisodes.size,
-                                                onJump = { navigationSheet = "jump" },
-                                            )
-                                        },
+                                        episodeNavigationToolbar = { renderEpisodeToolbar(Modifier) },
+                                        horizontalNavigation = horizontalNavigation,
+                                        allowSimklWatchedFallback = allowSimklWatchedFallback,
                                         onEpisodeListSeasonSelect = { selectedEpisodeListSeason = it },
                                         onRetryComments = {
                                             detailsScope.launch {
@@ -1458,18 +1518,15 @@ fun MetaDetailsScreen(
                             onToggleSaved = toggleSaved,
                         )
 
+                        val pinEpisodeToolbar = if (horizontalEpisodes) horizontalToolbarPinned else listToolbarPinned
                         if (pinEpisodeToolbar && currentEpisodeListSeason != null && navigationEpisodes.isNotEmpty()) {
-                            Box(Modifier.fillMaxWidth().padding(top = episodeToolbarTop).zIndex(1.5f).background(MaterialTheme.colorScheme.background)) {
+                            Box(Modifier.fillMaxWidth().padding(top = episodeToolbarTop).zIndex(1.5f).background(episodeToolbarColor)) {
                                 DetailSectionContainer(
                                     horizontalPadding = contentHorizontalPadding,
                                     contentMaxWidth = if (isTablet && !useTabletLayout) contentMaxWidth else Dp.Unspecified,
                                     bottomPadding = 0.dp,
                                 ) {
-                                    EpisodeNavigationToolbar(
-                                        seasonLabel = if (meta.type != "series" && currentEpisodeListSeason <= 0) stringResource(Res.string.details_videos) else selectedSeasonLabel(currentEpisodeListSeason),
-                                        total = navigationEpisodes.size,
-                                        onJump = { navigationSheet = "jump" },
-                                    )
+                                    renderEpisodeToolbar(Modifier)
                                 }
                             }
                         }
@@ -2023,6 +2080,7 @@ private fun isEpisodeWatchedForActions(
     episode: MetaVideo,
     watchedKeys: Set<String>,
     progressByVideoId: Map<String, WatchProgressEntry>,
+    allowSimklFallback: Boolean = true,
 ): Boolean {
     val episodeVideoId = buildPlaybackVideoId(
         parentMetaId = meta.id,
@@ -2036,6 +2094,7 @@ private fun isEpisodeWatchedForActions(
             metaType = meta.type,
             metaId = meta.id,
             episode = episode,
+            allowSimklFallback = allowSimklFallback,
         )
 }
 
@@ -2126,6 +2185,8 @@ private fun LazyListScope.configuredMetaSectionItems(
     episodeListCurrentSeason: Int?,
     visibleNavigationEpisodes: List<MetaVideo>,
     episodeNavigationToolbar: @Composable () -> Unit,
+    horizontalNavigation: HorizontalEpisodeNavigation?,
+    allowSimklWatchedFallback: Boolean,
     onEpisodeListSeasonSelect: (Int) -> Unit,
     onRetryComments: () -> Unit,
     onLoadMoreComments: () -> Unit,
@@ -2194,6 +2255,8 @@ private fun LazyListScope.configuredMetaSectionItems(
                     showManualPlayOption = showManualPlayOption,
                     preferredEpisodeSeasonNumber = preferredEpisodeSeasonNumber,
                     preferredEpisodeNumber = preferredEpisodeNumber,
+                    horizontalNavigation = horizontalNavigation,
+                    allowSimklWatchedFallback = allowSimklWatchedFallback,
                     hasProductionSection = hasProductionSection,
                     hasTrailersSection = hasTrailersSection,
                     hasEpisodes = hasEpisodes,
@@ -2286,6 +2349,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                     onEpisodeClick = onEpisodeClick,
                     onEpisodeLongPress = onEpisodeLongPress,
+                    allowSimklWatchedFallback = allowSimklWatchedFallback,
                 )
             }
         }
@@ -2434,6 +2498,8 @@ private fun ConfiguredMetaSections(
     showManualPlayOption: Boolean,
     preferredEpisodeSeasonNumber: Int?,
     preferredEpisodeNumber: Int?,
+    horizontalNavigation: HorizontalEpisodeNavigation?,
+    allowSimklWatchedFallback: Boolean,
     hasProductionSection: Boolean,
     hasTrailersSection: Boolean,
     hasEpisodes: Boolean,
@@ -2570,6 +2636,8 @@ private fun ConfiguredMetaSections(
                         onEpisodeClick = onEpisodeClick,
                         onEpisodeLongPress = onEpisodeLongPress,
                         onSeasonLongPress = onSeasonLongPress,
+                        horizontalNavigation = horizontalNavigation,
+                        allowSimklWatchedFallback = allowSimklWatchedFallback,
                     )
                 }
             }

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.calendar
 
+import com.nuvio.app.features.anilist.AniListAiringStamp
 import com.nuvio.app.features.anilist.AniListProjection
 import com.nuvio.app.features.anilist.aniListVideoId
 import com.nuvio.app.features.anilist.coordinates
@@ -17,13 +18,14 @@ internal fun calendarSeriesForAniListDisplay(
     raw: List<CalendarSeries>,
     library: List<LibraryItem>,
     projection: AniListProjection?,
+    completeSchedules: Map<Long, Map<Int, AniListAiringStamp>> = emptyMap(),
 ): List<CalendarSeries> {
     if (projection == null) return raw
     val result = raw.map { series ->
         val episodes = series.episodes.map { episode ->
             val date = displayAiringDate(
                 projection, series.contentId, episode.videoId, episode.season,
-                episode.episode, episode.released,
+                episode.episode, episode.released, completeSchedules,
             )
             if (date == null || date == episode.released) episode else episode.copy(released = date)
         }
@@ -41,7 +43,10 @@ internal fun calendarSeriesForAniListDisplay(
         for (mediaId in mediaIds) {
             val entry = projection.entryByMediaId[mediaId] ?: continue
             if (entry.status.equals("PAUSED", true) || entry.status.equals("DROPPED", true)) continue
-            val stamp = entry.currentAiringStamp() ?: continue
+            val next = entry.currentAiringStamp() ?: continue
+            val stamp = if (mediaId in completeSchedules) {
+                completeSchedules[mediaId]?.get(next.episode) ?: continue
+            } else next
             val mapping = projection.mapping(mediaId) ?: continue
             val (season, number) = mapping.coordinates(item.id, stamp.episode)
             if (season <= 0 || number <= 0) continue

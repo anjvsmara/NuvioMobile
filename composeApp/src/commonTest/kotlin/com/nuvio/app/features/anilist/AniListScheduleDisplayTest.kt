@@ -59,6 +59,31 @@ class AniListScheduleDisplayTest {
         assertTrue(retainAiringHistory(previous, listOf(entry(timestamp = airing + 3600)), (airing + 10) * 1000).isEmpty())
     }
 
+    @Test fun magicalExplorerUsesEachExactAiringDateWithoutChangingProviderAvailability() {
+        val mediaId = 169581L
+        val metadata = entry(id = mediaId).let { it.copy(media = it.media?.copy(episodes = 13)) }
+        val p = projection(snapshot(listOf(metadata), mapOf(mediaId to AniListMapping(mediaId, kitsu = 47985))))
+        val dates = mapOf(
+            1 to "2026-09-26T15:00:00Z",
+            10 to "2026-11-28T15:00:00Z",
+            11 to "2026-12-05T15:00:00Z",
+            12 to "2026-12-12T15:00:00Z",
+            13 to "2026-12-19T15:00:00Z",
+        )
+        val schedule = mapOf(mediaId to dates.mapValues { (number, date) ->
+            AniListAiringStamp(mediaId, number, Instant.parse(date).epochSeconds)
+        })
+        dates.forEach { (number, date) ->
+            val video = MetaVideo("kitsu:47985:$number", "Episode $number", released = original,
+                available = false, season = 1, episode = number)
+            assertEquals(date, displayAiringDate(p, "kitsu:47985", video.id, video.season, video.episode, video.released, schedule))
+            assertEquals(original, video.released)
+            assertEquals(false, video.available)
+        }
+        assertEquals(original, displayAiringDate(p, "kitsu:47985", "kitsu:47985:10", 1, 10, original,
+            mapOf(mediaId to emptyMap())))
+    }
+
     @Test fun thousandsOfUnmatchedEpisodeIdsFallBack() {
         val p = projection()
         for (id in 1..200) for (episode in 1..25) {

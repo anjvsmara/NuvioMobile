@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.anilist.AniListTracker
+import com.nuvio.app.features.anilist.rememberAniListAiringDisplay
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.simkl.SimklAuthRepository
@@ -37,7 +38,6 @@ internal fun CalendarRuntimeScreen(
     val tmdb by TmdbSettingsRepository.uiState.collectAsState()
     val tracking by TrackingSettingsRepository.uiState.collectAsState()
     val progressSource by WatchProgressRepository.activeSourceState.collectAsState()
-    val projectionState by AniListTracker.sync.projectionState.collectAsState()
     val aniListAuth by AniListTracker.authState.collectAsState()
     val simklAuth by SimklAuthRepository.uiState.collectAsState()
     val simklConnected by SimklAuthRepository.isAuthenticated.collectAsState()
@@ -118,12 +118,12 @@ internal fun CalendarRuntimeScreen(
         ready && it.lease == lease && CalendarRuntimeRepository.isCurrent(selected, it.lease) &&
             it.snapshot.metadataSourceFingerprint == fingerprint
     }?.snapshot?.series.orEmpty().filter { it.contentId in targetIds }
-    val projection = projectionState.projection.takeIf {
-        ready && progressSource == WatchProgressSource.ANILIST && aniListAuth.isAuthenticated &&
-            projectionState.scope == aniListAuth.scope && aniListAuth.scope.profileId == selected.profileId
-    }
-    val display = remember(raw, library.items, projection, ready, targetIds) {
-        if (ready) calendarSeriesForAniListDisplay(raw, library.items.filter { it.id in targetIds }, projection)
+    val airingDisplay = rememberAniListAiringDisplay(targetIds, enabled = ready)
+    val display = remember(raw, library.items, airingDisplay, ready, targetIds) {
+        if (ready) calendarSeriesForAniListDisplay(
+            raw, library.items.filter { it.id in targetIds }, airingDisplay?.projection,
+            airingDisplay?.completeSchedules.orEmpty(),
+        )
         else emptyList()
     }
     val allowSimklFallback = progressSource == WatchProgressSource.SIMKL && simklConnected

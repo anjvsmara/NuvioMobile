@@ -46,6 +46,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.focus.FocusRequester
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nuvio.app.features.details.MetaVideo
+import com.nuvio.app.features.details.MetaScreenBackgroundMode
 import com.nuvio.app.features.watching.domain.isReleasedBy
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import nuvio.composeapp.generated.resources.*
@@ -75,6 +78,20 @@ import org.jetbrains.compose.resources.stringResource
 internal const val EPISODE_NAV_PAGE_SIZE = 25
 internal const val EPISODE_NAV_TOOLBAR_KEY = "extra-episode-toolbar"
 internal const val EPISODE_NAV_ROW_PREFIX = "extra-episode-row-"
+
+internal data class HorizontalEpisodeJump(val requestId: Long, val season: Int, val video: MetaVideo) {
+    fun indexIn(episodes: List<MetaVideo>): Int = episodes.indexOfFirst {
+        it.id == video.id && it.season == video.season && it.episode == video.episode
+    }
+}
+
+internal class HorizontalEpisodeNavigation(
+    val selectedSeason: Int?,
+    val onSeasonSelect: (Int) -> Unit,
+    val jump: HorizontalEpisodeJump?,
+    val onJumpHandled: (HorizontalEpisodeJump) -> Unit,
+    val toolbar: @Composable () -> Unit,
+)
 
 internal fun episodeNavigationRowKeys(episodes: List<MetaVideo>): List<String> {
     val occurrences = mutableMapOf<String, Int>()
@@ -113,14 +130,37 @@ internal fun sortNavigationEpisodes(
 internal fun episodeNavigationPage(episodes: List<MetaVideo>, preferred: Int?): Int =
     episodes.indexOfFirst { it.episode == preferred && preferred != null }.coerceAtLeast(0) / EPISODE_NAV_PAGE_SIZE
 
+internal fun episodeToolbarContainerColor(
+    mode: MetaScreenBackgroundMode,
+    background: Color,
+    surface: Color,
+    dominant: Color,
+    primaryText: Color,
+    secondaryText: Color,
+): Color {
+    val candidate = when (mode) {
+        MetaScreenBackgroundMode.Normal -> background
+        MetaScreenBackgroundMode.Cinematic -> surface
+        MetaScreenBackgroundMode.DominantColor -> dominant
+    }.compositeOver(background)
+    fun contrast(text: Color): Float {
+        val textLightness = text.compositeOver(candidate).luminance()
+        val surfaceLightness = candidate.luminance()
+        return (maxOf(textLightness, surfaceLightness) + 0.05f) /
+            (minOf(textLightness, surfaceLightness) + 0.05f)
+    }
+    return if (contrast(primaryText) >= 4.5f && contrast(secondaryText) >= 4.5f) candidate else background
+}
+
 @Composable
 internal fun EpisodeNavigationToolbar(
     seasonLabel: String,
     total: Int,
     onJump: () -> Unit,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.background,
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
+    Surface(modifier = modifier.fillMaxWidth(), color = containerColor, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth().height(56.dp),
