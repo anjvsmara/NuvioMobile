@@ -27,7 +27,7 @@ internal object CalendarRuntimeRepository {
         ticket
     }
 
-    fun completeSelection(ticket: Long, accountId: String, profileId: Int) = synchronized(lock) {
+    fun completeSelection(ticket: Long, accountId: String, profileId: Int): Unit = synchronized(lock) {
         if (ProfileRepository.activeProfileId != profileId ||
             ProfileRepository.state.value.activeProfile?.profileIndex != profileId
         ) return@synchronized
@@ -55,7 +55,7 @@ internal object CalendarRuntimeRepository {
     fun bind(selected: CalendarSelection, fingerprint: Int, sourcesCurrent: () -> Boolean): CalendarRefreshLease? {
         val owner = readyOwner()?.takeIf { gate.accepts(selected, it) } ?: return null
         if (!sourcesCurrent()) return null
-        val lease = cache.bind(owner) ?: return null
+        val lease = cache.bind(owner, renewLease = true, sourcesCurrent = sourcesCurrent) ?: return null
         val snapshot = cache.snapshot(lease) ?: return null
         if (snapshot.metadataSourceFingerprint != fingerprint) {
             if (!cache.publish(lease, CalendarSnapshot(metadataSourceFingerprint = fingerprint), sourcesCurrent)) return null

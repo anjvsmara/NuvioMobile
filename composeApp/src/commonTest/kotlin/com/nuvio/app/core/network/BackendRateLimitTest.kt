@@ -64,4 +64,10 @@ class BackendRateLimitTest {
 
         assertEquals(listOf(5_000L), waits)
     }
+    @Test
+    fun calendarRpcDoesNotRetryOrSelectFallbackOrigin() {
+        assertFalse(isSafeBackendRetryRequest("POST", "/rest/v1/rpc/sync_pull_calendar_series"))
+        assertFalse(isSafeBackendRetryRequest("POST", "/rest/v1/rpc/sync_push_calendar_series"))
+        assertTrue(isSafeBackendRetryRequest("POST", "/rest/v1/rpc/sync_pull_profiles"))
+    }
 }

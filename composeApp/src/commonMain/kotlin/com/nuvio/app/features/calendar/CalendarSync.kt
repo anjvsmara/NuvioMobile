@@ -6,11 +6,13 @@ import com.nuvio.app.core.network.ServerConfigurationRepository
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.auth.auth
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
@@ -125,11 +127,7 @@ internal object CalendarSync {
         checkOwner(owner, isCurrent)
         val postgrest = client.postgrest
         val response = client.httpClient.request(postgrest.resolveUrl("rpc/$function")) {
-            method = HttpMethod.Post
-            contentType(ContentType.Application.Json)
-            headers["Content-Profile"] = postgrest.config.defaultSchema
-            bearerAuth(token)
-            setBody(params)
+            configureCalendarRpcRequest(token, postgrest.config.defaultSchema, params)
         }
         currentCoroutineContext().ensureActive()
         checkOwner(owner, isCurrent)
@@ -139,4 +137,19 @@ internal object CalendarSync {
         checkOwner(owner, isCurrent)
         return body
     }
+}
+
+/** Only the Calendar transport uses this builder; no token is kept in state or logged. */
+internal fun HttpRequestBuilder.configureCalendarRpcRequest(
+    accessToken: String,
+    schema: String,
+    params: JsonObject,
+) {
+    require(accessToken.isNotBlank())
+    method = HttpMethod.Post
+    contentType(ContentType.Application.Json)
+    headers["Content-Profile"] = schema
+    headers.remove(HttpHeaders.Authorization)
+    bearerAuth(accessToken)
+    setBody(params)
 }

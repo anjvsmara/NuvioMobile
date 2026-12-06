@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.time.isoDateFromEpochDay
@@ -38,7 +39,7 @@ internal fun LazyListScope.calendarAgendaContent(
     val todayIso = isoDateFromEpochDay(state.today)
     items(state.days, key = { agendaKey(it.epochDay) }) { day ->
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = DayPadding),
+            modifier = Modifier.testTag(agendaKey(day.epochDay)).fillMaxWidth().padding(vertical = DayPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DateBadge(

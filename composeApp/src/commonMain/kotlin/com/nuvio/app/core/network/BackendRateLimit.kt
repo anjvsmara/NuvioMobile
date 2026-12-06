@@ -78,6 +78,9 @@ internal fun isSafeBackendRetryRequest(method: String, encodedPath: String): Boo
     val rpcName = encodedPath.substringAfter("/rpc/", missingDelimiterValue = "")
         .substringBefore('/')
         .substringBefore('?')
+    // Calendar RPC pins the account/backend session for one request. A retry
+    // could pick a newly configured fallback origin, so never auto-retry it.
+    if (rpcName == "sync_pull_calendar_series" || rpcName == "sync_push_calendar_series") return false
     return rpcName.startsWith("sync_pull_") ||
         rpcName.startsWith("sync_get_") ||
         rpcName in safeReadRpcNames

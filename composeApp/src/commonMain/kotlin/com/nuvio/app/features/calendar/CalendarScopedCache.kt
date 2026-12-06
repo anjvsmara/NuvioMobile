@@ -28,16 +28,22 @@ internal class CalendarScopedCache(
     private val _state = MutableStateFlow<OwnedCalendarSnapshot?>(null)
     val state: StateFlow<OwnedCalendarSnapshot?> = _state.asStateFlow()
 
-    fun bind(owner: CalendarCacheOwner): CalendarRefreshLease? = synchronized(lock) {
-        if (activeOwner() != owner) return@synchronized null
-        val existing = _state.value
-        if (existing != null && scope.isCurrent(existing.lease, owner)) return@synchronized existing.lease
-        // Hide the old snapshot before any potentially expensive disk load.
+    fun bind(
+        owner: CalendarCacheOwner,
+        renewLease: Boolean = false,
+        sourcesCurrent: () -> Boolean = { true },
+    ): CalendarRefreshLease? = synchronized(lock) {
+        if (activeOwner() != owner || !sourcesCurrent()) return@synchronized null
+        val existing = _state.value?.takeIf { scope.isCurrent(it.lease, owner) }
+        if (existing != null && !renewLease) return@synchronized existing.lease
+        // Renew the lease on every runtime input change, even if the owner is
+        // unchanged. This rejects old source work after an A -> B -> A change.
         _state.value = null
+        scope.invalidate()
         scope.select(owner)
         val lease = checkNotNull(scope.lease())
-        val snapshot = load(owner)
-        if (!scope.isCurrent(lease, activeOwner())) {
+        val snapshot = existing?.snapshot ?: load(owner)
+        if (!scope.isCurrent(lease, activeOwner()) || !sourcesCurrent()) {
             scope.invalidate()
             return@synchronized null
         }

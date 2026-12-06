@@ -51,6 +51,19 @@ class CalendarRefreshEngineTest {
     }
 
     @Test
+    fun renewingLeaseForSameOwnerRejectsOldSourceResult() {
+        val f = Fixture(account)
+        val first = assertNotNull(f.cache.bind(account))
+        assertTrue(f.cache.publish(first, CalendarSnapshot(cursor = 5L)) { true })
+        assertNull(f.cache.bind(account, renewLease = true) { false })
+        assertTrue(f.cache.isCurrent(first))
+        val next = assertNotNull(f.cache.bind(account, renewLease = true))
+        assertFalse(f.cache.isCurrent(first))
+        assertFalse(f.cache.publish(first, CalendarSnapshot(cursor = 9L)) { true })
+        assertEquals(5L, f.cache.snapshot(next)?.cursor)
+    }
+
+    @Test
     fun guestRefreshUsesRawScheduleWithoutRemoteCalls() = runTest {
         val guest = account.copy(isAnonymous = true)
         val f = Fixture(guest)

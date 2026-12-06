@@ -29,6 +29,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.format.firstDayOfWeek
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
@@ -54,9 +56,10 @@ fun CalendarScreen(
     state: CalendarUiState,
     onBack: () -> Unit,
     onOpenSeries: (CalendarEntry) -> Unit,
+    initialViewMode: CalendarViewMode? = null,
 ) {
     var viewMode by remember {
-        mutableStateOf(resolveCalendarViewMode(CalendarStorage.loadViewMode(), null))
+        mutableStateOf(initialViewMode ?: resolveCalendarViewMode(CalendarStorage.loadViewMode(), null))
     }
     var monthIndex by rememberSaveable { mutableIntStateOf(CalendarMonth.of(state.today).index) }
     var selectedDay by rememberSaveable { mutableLongStateOf(state.today) }
@@ -102,6 +105,9 @@ fun CalendarScreen(
         // reached LazyColumn, not merely until the repository emitted data.
         val expectedCount = state.days.size + 1
         val targetKey = agendaKey(state.days[agendaTarget].epochDay)
+        // A loading placeholder can have the same item count as the first
+        // actual day. Allow the newly composed rows to be measured first.
+        withFrameNanos { }
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == expectedCount }
         if (agendaUserScrolled || agendaPositioned) return@LaunchedEffect
         // One scroll with a negative offset leaves the target under the sticky header.
@@ -136,11 +142,11 @@ fun CalendarScreen(
 
     NuvioScreen(
         listState = listState,
-        modifier = when {
+        modifier = Modifier.testTag("calendar_list").then(when {
             showMonth -> Modifier.nestedScroll(collapse.connection)
             viewMode == CalendarViewMode.AGENDA -> Modifier.nestedScroll(agendaGesture)
             else -> Modifier
-        },
+        }),
     ) {
         stickyHeader(key = CALENDAR_HEADER_KEY) {
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -153,7 +159,7 @@ fun CalendarScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     NuvioScreenHeader(
                         title = stringResource(Res.string.calendar_title),
-                        modifier = Modifier.onSizeChanged { headerHeight = it.height },
+                        modifier = Modifier.testTag(CALENDAR_HEADER_KEY).onSizeChanged { headerHeight = it.height },
                         onBack = onBack,
                         actions = {
                             ViewModeButton(viewMode) { mode ->

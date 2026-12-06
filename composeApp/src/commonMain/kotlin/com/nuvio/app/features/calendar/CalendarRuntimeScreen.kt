@@ -12,6 +12,7 @@ import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.simkl.SimklAuthRepository
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
@@ -38,6 +39,7 @@ internal fun CalendarRuntimeScreen(
     val progressSource by WatchProgressRepository.activeSourceState.collectAsState()
     val projectionState by AniListTracker.sync.projectionState.collectAsState()
     val aniListAuth by AniListTracker.authState.collectAsState()
+    val simklAuth by SimklAuthRepository.uiState.collectAsState()
     val watchedState by remember {
         WatchedRepository.ensureLoaded()
         WatchedRepository.uiState
@@ -57,16 +59,16 @@ internal fun CalendarRuntimeScreen(
 
     val enabledUrls = addons.addons.filter { it.enabled }.map { it.manifestUrl }
     // Match the old Extra invalidation strategy. Do not store addon URLs or TMDB credentials.
-    val fingerprint = 31 * enabledUrls.hashCode() + tmdb.hashCode()
+    val fingerprint = listOf(enabledUrls, tmdb, tracking, library.sourceMode, progressSource).hashCode()
     val targets = remember(library.items) {
         calendarTargets(library.items, emptyList(), EpisodeReleaseDatePlatform.nowEpochMs())
     }
     val targetIds = remember(targets) { targets.mapTo(HashSet()) { it.contentId } }
     val owned by CalendarRuntimeRepository.state.collectAsState()
-    var lease by remember(selected, library, enabledUrls, tmdb, tracking, progressSource, aniListAuth.scope) {
+    var lease by remember(selected, library, enabledUrls, tmdb, tracking, progressSource, aniListAuth.scope, simklAuth) {
         mutableStateOf<CalendarRefreshLease?>(null)
     }
-    var completed by remember(selected, library, enabledUrls, tmdb, tracking, progressSource, aniListAuth.scope) {
+    var completed by remember(selected, library, enabledUrls, tmdb, tracking, progressSource, aniListAuth.scope, simklAuth) {
         mutableStateOf(false)
     }
 
@@ -77,6 +79,7 @@ internal fun CalendarRuntimeScreen(
     val inputTracking = tracking
     val inputProgressSource = progressSource
     val inputAniListScope = aniListAuth.scope
+    val inputSimklAuth = simklAuth
     fun sourceValuesCurrent(): Boolean =
         CalendarRuntimeRepository.isReady(selected) &&
             LibraryRepository.uiState.value == inputLibrary &&
@@ -84,9 +87,10 @@ internal fun CalendarRuntimeScreen(
             TmdbSettingsRepository.uiState.value == inputTmdb &&
             TrackingSettingsRepository.uiState.value == inputTracking &&
             WatchProgressRepository.activeSourceState.value == inputProgressSource &&
-            AniListTracker.authState.value.scope == inputAniListScope
+            AniListTracker.authState.value.scope == inputAniListScope &&
+            SimklAuthRepository.uiState.value == inputSimklAuth
 
-    LaunchedEffect(selected, inputLibrary, inputUrls, inputTmdb, inputTracking, inputProgressSource, inputAniListScope) {
+    LaunchedEffect(selected, inputLibrary, inputUrls, inputTmdb, inputTracking, inputProgressSource, inputAniListScope, inputSimklAuth) {
         if (!LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary) || !sourceValuesCurrent()) {
             return@LaunchedEffect
         }

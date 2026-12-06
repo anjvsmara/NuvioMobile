@@ -166,10 +166,12 @@ internal fun LibraryReleaseCalendar(
     var handledRefresh by remember(accountId, profileId, sourceKey) { mutableIntStateOf(0) }
     var rawEvents by remember(accountId, profileId, sourceKey, items) { mutableStateOf<List<LibraryCalendarEvent>>(emptyList()) }
     val trackingSettings by TrackingSettingsRepository.uiState.collectAsState()
+    val effectiveProgressSource by WatchProgressRepository.activeSourceState.collectAsState()
     val aniListState by AniListTracker.sync.projectionState.collectAsState()
     val aniListAuth by AniListTracker.authState.collectAsState()
     val projection = aniListState.projection.takeIf {
-        trackingSettings.watchProgressSource == WatchProgressSource.ANILIST && aniListAuth.isAuthenticated &&
+        trackingSettings.watchProgressSource == WatchProgressSource.ANILIST &&
+            effectiveProgressSource == WatchProgressSource.ANILIST && aniListAuth.isAuthenticated &&
             aniListState.scope == aniListAuth.scope && aniListState.scope?.profileId == profileId
     }
     val events = remember(items, rawEvents, projection) { mergeCalendarEvents(items.distinctBy { it.calendarKey() }, rawEvents, projection) }
