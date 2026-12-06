@@ -1,0 +1,236 @@
+name: Extra 26 Signed Candidate (draft only)
+
+on:
+  push:
+    branches: [integration]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extra-26-signed-candidate
+  cancel-in-progress: false
+
+jobs:
+  signed-candidate:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/integration' && contains(github.event.head_commit.message, '[extra26-signed-candidate]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      # Public client configuration from NuvioMedia/self-host/.env.example.
+      # Never use a service-role key or a private server credential here.
+      NUVIO_SUPABASE_URL: "https://api.nuvio.tv"
+      NUVIO_SUPABASE_ANON_KEY: "sb_publishable_1Clq8rlTVACkdcZuqr6_AD__xUUC_EN"
+    steps:
+      - name: Checkout pinned candidate without initializing legacy gitlinks
+        shell: bash
+        env:
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          auth="$(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          unset auth READ_TOKEN
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Verify baseline release and unused candidate version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/extra-100028" | jq -e '.tag_name == "extra-100028" and .name == "Nuvio Extra #25" and (.draft | not) and (.prerelease | not) and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .digest == "sha256:b4da29d808facb6ce499f8187cecdca2b954238757034c0645b1b62500330d3f")' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e 'add | all(.[]; .tag_name != "extra-100029" and (if ((.tag_name // "") | test("^extra-[0-9]+$")) then ((.tag_name | sub("^extra-"; "") | tonumber) < 100029) else true end))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extra-100029" | jq -e 'all(.[]; .ref != "refs/tags/extra-100029")' >/dev/null
+          mkdir -p "$RUNNER_TEMP/baseline"
+          gh release download extra-100028 --repo "$GITHUB_REPOSITORY" --pattern Nuvio-Extra-arm64.apk --dir "$RUNNER_TEMP/baseline"
+          echo "b4da29d808facb6ce499f8187cecdca2b954238757034c0645b1b62500330d3f  $RUNNER_TEMP/baseline/Nuvio-Extra-arm64.apk" | sha256sum -c -
+      - name: Prepare runtime properties and size Gradle for runner
+        shell: bash
+        env:
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+        run: |
+          if [[ -z "${SIMKL_CLIENT_ID:-}" ]]; then
+            echo "::error::Missing SIMKL_CLIENT_ID Actions secret"
+            exit 1
+          fi
+          printf 'SIMKL_CLIENT_ID=%s\nSIMKL_REDIRECT_URI=nuvio://auth/simkl\nSIMKL_APP_NAME=Nuvio Extra\n' "$SIMKL_CLIENT_ID" > local.properties
+          free -m
+          df -h .
+          cpus="$(nproc)"
+          ram_mib="$(awk '/^MemTotal:/ { print int($2/1024) }' /proc/meminfo)"
+          # Leave headroom for native tools, the OS, and non-heap JVM memory.
+          if (( ram_mib >= 14000 )); then
+            gradle_heap=8192
+            kotlin_heap=3072
+            workers=$(( cpus < 4 ? cpus : 4 ))
+          else
+            gradle_heap=4096
+            kotlin_heap=1536
+            workers=$(( cpus < 2 ? cpus : 2 ))
+          fi
+          echo "Runner: ${ram_mib} MiB RAM, ${cpus} CPUs; Gradle heap ${gradle_heap} MiB; Kotlin heap ${kotlin_heap} MiB; workers ${workers}"
+          # Only change the ephemeral runner copy, not the source configuration.
+          sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
+      - name: Run all Android host tests
+        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Build optimized non-debuggable ARM64 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Emit lightweight diagnostics even when R8 has no progress output.
+          (
+            while true; do
+              echo "--- build diagnostics $(date -u +%FT%TZ) ---"
+              free -m
+              vmstat 1 2
+              ps -eo pid,comm,pcpu,pmem,rss,etime --sort=-rss | head -n 12 || true
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+          ./gradlew :androidApp:assembleFullDebug -Pnuvio.extra.versionCode="100029" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Require permanent signing configuration
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NUVIO_EXTRA_KEYSTORE_BASE64 }}
+          NUVIO_EXTRA_KEYSTORE_PASSWORD: ${{ secrets.NUVIO_EXTRA_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.NUVIO_EXTRA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$NUVIO_EXTRA_KEYSTORE_PASSWORD" || -z "$EXPECTED_CERT" ]]; then
+            echo "::error::Permanent Nuvio Extra signing secrets are missing. No APK will be built."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/nuvio-extra.p12"
+          test -s "$RUNNER_TEMP/nuvio-extra.p12"
+      - name: Verify permanent keystore certificate
+        shell: bash
+        env:
+          NUVIO_EXTRA_KEYSTORE_PASSWORD: ${{ secrets.NUVIO_EXTRA_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.NUVIO_EXTRA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          actual="$(LC_ALL=C keytool -J-Duser.language=en -J-Duser.country=US -list -v -storetype PKCS12 -keystore "$RUNNER_TEMP/nuvio-extra.p12" -alias nuvio-extra -storepass:env NUVIO_EXTRA_KEYSTORE_PASSWORD | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$actual" != "$expected" ]]; then
+            echo "::error::Keystore certificate does not match the pinned signing certificate"
+            exit 1
+          fi
+      - name: Sign final APK with permanent keystore and verify certificate
+        shell: bash
+        env:
+          NUVIO_EXTRA_KEYSTORE_PASSWORD: ${{ secrets.NUVIO_EXTRA_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.NUVIO_EXTRA_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          apk="androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk"
+          signed="${apk%.apk}-permanent.apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$apksigner"
+          test -s "$apk"
+          expected="$(printf '%s' "$EXPECTED_CERT" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Invalid pinned certificate fingerprint"; exit 1; }
+          # Sign the final artifact explicitly, replacing any signature selected by Gradle.
+          "$apksigner" sign --ks "$RUNNER_TEMP/nuvio-extra.p12" --ks-type PKCS12 \
+            --ks-key-alias nuvio-extra --ks-pass env:NUVIO_EXTRA_KEYSTORE_PASSWORD \
+            --key-pass env:NUVIO_EXTRA_KEYSTORE_PASSWORD --v4-signing-enabled false \
+            --out "$signed" "$apk"
+          # Read the verified X.509 signer directly via Android apksig, not CLI text.
+          apksig_jar="$(dirname "$apksigner")/lib/apksigner.jar"
+          test -s "$apksig_jar"
+          cat > "$RUNNER_TEMP/VerifyPermanentSigner.java" <<'JAVA'
+          import com.android.apksig.ApkVerifier;
+          import java.io.File;
+          import java.security.MessageDigest;
+          import java.util.HexFormat;
+          import java.util.Locale;
+          class VerifyPermanentSigner {
+              public static void main(String[] args) throws Exception {
+                  String expected = System.getenv("EXPECTED_CERT").replaceAll("[\\s:]", "").toLowerCase(Locale.ROOT);
+                  if (!expected.matches("[0-9a-f]{64}")) throw new IllegalStateException("Invalid pinned fingerprint");
+                  var result = new ApkVerifier.Builder(new File(args[0])).build().verify();
+                  if (!result.isVerified()) throw new IllegalStateException("APK signature cryptographic verification failed: " + result.getErrors());
+                  var signers = result.getSignerCertificates();
+                  System.out.println("Verified APK signer count: " + signers.size());
+                  if (signers.size() != 1) throw new IllegalStateException("Expected exactly one APK signer");
+                  String actual = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(signers.get(0).getEncoded()));
+                  if (!MessageDigest.isEqual(HexFormat.of().parseHex(actual), HexFormat.of().parseHex(expected))) {
+                      throw new IllegalStateException("Verified APK certificate differs from pinned certificate");
+                  }
+                  System.out.println("Verified X.509 SHA-256 fingerprint matches pinned certificate.");
+              }
+          }
+          JAVA
+          java --class-path "$apksig_jar" "$RUNNER_TEMP/VerifyPermanentSigner.java" "$signed"
+          java --class-path "$apksig_jar" "$RUNNER_TEMP/VerifyPermanentSigner.java" "$RUNNER_TEMP/baseline/Nuvio-Extra-arm64.apk"
+          mv -f "$signed" "$apk"
+          echo "Permanent signing certificate verified."
+      - name: Verify ARM64-only APK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          apk = Path("androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk")
+          with zipfile.ZipFile(apk) as z:
+              abis = {p.split("/")[1] for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")}
+          print("Packaged ABIs:", sorted(abis))
+          if abis != {"arm64-v8a"}:
+              raise SystemExit(f"Unexpected native ABIs: {abis}")
+          print(f"APK size: {apk.stat().st_size / 1_000_000:.2f} MB")
+          apk.rename(apk.with_name("Nuvio-Extra-arm64.apk"))
+          PY
+      - name: Verify package version and candidate checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$aapt"
+          apk=androidApp/build/outputs/apk/full/debug/Nuvio-Extra-arm64.apk
+          "$aapt" dump badging "$RUNNER_TEMP/baseline/Nuvio-Extra-arm64.apk" > "$RUNNER_TEMP/baseline-badging.txt"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/candidate-badging.txt"
+          grep -F "package: name='com.nuvio.anilist.testing' versionCode='100028'" "$RUNNER_TEMP/baseline-badging.txt"
+          grep -F "package: name='com.nuvio.anilist.testing' versionCode='100029'" "$RUNNER_TEMP/candidate-badging.txt"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/candidate-badging.txt"; then
+            echo "::error::Candidate APK is debuggable"
+            exit 1
+          fi
+          sha256sum "$apk"
+      - name: Clean temporary signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/nuvio-extra.p12"
+      - name: Create verified draft only (never publish)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e 'add | all(.[]; .tag_name != "extra-100029" and (if ((.tag_name // "") | test("^extra-[0-9]+$")) then ((.tag_name | sub("^extra-"; "") | tonumber) < 100029) else true end))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extra-100029" | jq -e 'all(.[]; .ref != "refs/tags/extra-100029")' >/dev/null
+          apk=androidApp/build/outputs/apk/full/debug/Nuvio-Extra-arm64.apk
+          digest="$(sha256sum "$apk" | awk '{print $1}')"
+          printf '%s\n' 'Upstream 1.1.0-beta.5. Calendar Agenda focus and scoped cache; complete AniList airing schedules; Horizontal Jump to Episode; consistent watched display; adaptive episode toolbar. Calendar RPC remains disabled.' "Candidate SHA: $GITHUB_SHA" "APK SHA-256: $digest" 'Device regression and explicit publication approval are pending. versionCode=100029.' > "$RUNNER_TEMP/extra26-notes.md"
+          gh release create extra-100029 "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Nuvio Extra #26" --notes-file "$RUNNER_TEMP/extra26-notes.md"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" 'add | any(.[]; .tag_name == "extra-100029" and .draft and (.prerelease | not) and .target_commitish == $sha and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .digest == $digest))' >/dev/null
+          echo "Draft verified. Do not publish until device regression and explicit approval."
