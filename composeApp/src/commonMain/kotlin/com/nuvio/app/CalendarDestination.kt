@@ -32,6 +32,7 @@ internal fun CalendarDestination(route: CalendarRoute, navController: NuvioNavig
         profile.activeProfile?.profileIndex == it.profileId &&
             ProfileRepository.activeProfileId == it.profileId &&
             normalizeCalendarBackend(server.backendUrl) == it.backendUrl &&
+            profile.activeProfile?.id == it.profileInstanceId &&
             profile.activeProfile?.userId?.let { id -> id.isBlank() || id == it.accountId } == true
     }
     key(scope?.generation, auth is AuthState.Authenticated) {

@@ -13,6 +13,10 @@ internal actual object CalendarStorage {
         NSUserDefaults.standardUserDefaults.setObject(payload, forKey = owner.storageKey)
     }
 
+    actual fun removePayload(owner: CalendarCacheOwner) {
+        NSUserDefaults.standardUserDefaults.removeObjectForKey(owner.storageKey)
+    }
+
     actual fun loadViewMode(): String? =
         resolveCalendarViewMode(
             NSUserDefaults.standardUserDefaults.stringForKey(viewModeKey), LibraryStorage.loadCalendarViewMode(),

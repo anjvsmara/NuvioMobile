@@ -20,6 +20,10 @@ internal actual object CalendarStorage {
         preferences?.edit()?.putString(owner.storageKey, payload)?.apply()
     }
 
+    actual fun removePayload(owner: CalendarCacheOwner) {
+        preferences?.edit()?.remove(owner.storageKey)?.apply()
+    }
+
     actual fun loadViewMode(): String? =
         resolveCalendarViewMode(
             preferences?.getString(viewModeKey, null), LibraryStorage.loadCalendarViewMode(),

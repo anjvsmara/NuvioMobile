@@ -51,6 +51,14 @@ internal class CalendarScopedCache(
         lease
     }
 
+    fun removeOwner(owner: CalendarCacheOwner, remove: () -> Unit) = synchronized(lock) {
+        if (_state.value?.lease?.owner == owner) {
+            scope.invalidate()
+            _state.value = null
+        }
+        remove()
+    }
+
     fun invalidate() = synchronized(lock) {
         scope.invalidate()
         _state.value = null
@@ -89,13 +97,13 @@ internal class CalendarScopedCache(
         fun persistent(activeOwner: () -> CalendarCacheOwner? = ::currentCalendarOwner): CalendarScopedCache = CalendarScopedCache(
             activeOwner = activeOwner,
             load = { owner ->
-                val payload = CalendarStorage.loadPayload(owner)
+                val payload = if (owner.canPersist) CalendarStorage.loadPayload(owner) else null
                 if (payload == null) CalendarSnapshot() else
                     runCatching { json.decodeFromString(CalendarSnapshot.serializer(), payload) }
                         .getOrElse { CalendarSnapshot() }
             },
             persist = { owner, snapshot ->
-                CalendarStorage.savePayload(owner, json.encodeToString(CalendarSnapshot.serializer(), snapshot))
+                if (owner.canPersist) CalendarStorage.savePayload(owner, json.encodeToString(CalendarSnapshot.serializer(), snapshot))
             },
         )
     }

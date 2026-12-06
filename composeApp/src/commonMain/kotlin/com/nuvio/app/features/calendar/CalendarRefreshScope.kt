@@ -8,9 +8,13 @@ import com.nuvio.app.features.profiles.ProfileRepository
 /** No disk owner is created during loading or sign-out. */
 internal fun currentCalendarOwner(): CalendarCacheOwner? {
     val auth = AuthRepository.state.value as? AuthState.Authenticated ?: return null
+    val profile = ProfileRepository.state.value.activeProfile ?: return null
+    if (profile.profileIndex != ProfileRepository.activeProfileId ||
+        (profile.userId.isNotBlank() && profile.userId != auth.userId)
+    ) return null
     return calendarCacheOwner(
-        auth.userId, ProfileRepository.activeProfileId, auth.isAnonymous,
-        ServerConfigurationRepository.active.value.backendUrl,
+        auth.userId, profile.profileIndex, auth.isAnonymous,
+        ServerConfigurationRepository.active.value.backendUrl, profile.id,
     )
 }
 

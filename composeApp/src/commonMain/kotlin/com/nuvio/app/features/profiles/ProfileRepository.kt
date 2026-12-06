@@ -214,7 +214,7 @@ object ProfileRepository {
         // must only consume source state after the synchronous switch completes.
         selectedProfile?.let { selected ->
             CalendarRuntimeRepository.completeSelection(
-                calendarTransition, selected.userId.ifBlank { loadedCacheForUserId.orEmpty() }, profileIndex,
+                calendarTransition, selected.userId.ifBlank { loadedCacheForUserId.orEmpty() }, profileIndex, selected.id,
             )
         }
     }
@@ -315,6 +315,7 @@ object ProfileRepository {
     suspend fun deleteProfile(profileIndex: Int) {
         if (profileIndex == activeProfileIndex) CalendarRuntimeRepository.invalidate()
         if (AuthRepository.state.value.isAnonymous) {
+            CalendarRuntimeRepository.removeGuestProfileCache(profileIndex)
             val remaining = _state.value.profiles.filter { it.profileIndex != profileIndex }
             ProfilePinCacheStorage.removePayload(profileIndex)
             ServerRepository.removeProfile(profileIndex)
@@ -451,6 +452,10 @@ object ProfileRepository {
                 usesPrimaryPlugins = p.usesPrimaryPlugins,
             )
         }.sortedBy { it.profileIndex }
+        val retainedIds = profiles.mapTo(HashSet()) { it.profileIndex }
+        _state.value.profiles.filter { it.profileIndex !in retainedIds }.forEach {
+            CalendarRuntimeRepository.removeGuestProfileCache(it.profileIndex)
+        }
         invalidateCalendarIfSelectionChanges(profiles.find { it.profileIndex == activeProfileIndex } ?: profiles.firstOrNull())
         _state.value = _state.value.copy(
             profiles = profiles,
@@ -476,7 +481,7 @@ object ProfileRepository {
     private fun invalidateCalendarIfSelectionChanges(next: NuvioProfile?) {
         val previous = _state.value.activeProfile
         if (previous?.profileIndex != next?.profileIndex || previous?.userId != next?.userId ||
-            (previous?.id?.isNotBlank() == true && next?.id?.isNotBlank() == true && previous.id != next.id)
+            previous?.id != next?.id
         ) CalendarRuntimeRepository.invalidate()
     }
 

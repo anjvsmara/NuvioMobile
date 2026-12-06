@@ -9,9 +9,11 @@ internal data class CalendarSelection(
     val accountId: String,
     val profileId: Int,
     val backendUrl: String,
+    val profileInstanceId: String = "",
 ) {
     fun matches(owner: CalendarCacheOwner): Boolean =
-        accountId == owner.accountId && profileId == owner.profileId && backendUrl == owner.backendUrl
+        accountId == owner.accountId && profileId == owner.profileId && backendUrl == owner.backendUrl &&
+            profileInstanceId == owner.profileInstanceId
 }
 
 /** Call under the runtime lifecycle lock; publish null before a source switch. */
@@ -26,10 +28,10 @@ internal class CalendarSelectionGate {
         return generation
     }
 
-    fun complete(ticket: Long, accountId: String, profileId: Int, backendUrl: String): Boolean {
+    fun complete(ticket: Long, accountId: String, profileId: Int, backendUrl: String, profileInstanceId: String = ""): Boolean {
         if (ticket != generation || _selected.value != null || accountId.isBlank() || profileId <= 0) return false
         val endpoint = normalizeCalendarBackend(backendUrl) ?: return false
-        _selected.value = CalendarSelection(ticket, accountId, profileId, endpoint)
+        _selected.value = CalendarSelection(ticket, accountId, profileId, endpoint, profileInstanceId)
         return true
     }
 

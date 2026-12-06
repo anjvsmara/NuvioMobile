@@ -27,13 +27,30 @@ internal object CalendarRuntimeRepository {
         ticket
     }
 
-    fun completeSelection(ticket: Long, accountId: String, profileId: Int): Unit = synchronized(lock) {
+    fun completeSelection(ticket: Long, accountId: String, profileId: Int, profileInstanceId: String): Unit = synchronized(lock) {
+        val active = ProfileRepository.state.value.activeProfile ?: return@synchronized
         if (ProfileRepository.activeProfileId != profileId ||
-            ProfileRepository.state.value.activeProfile?.profileIndex != profileId
+            active.profileIndex != profileId || active.id != profileInstanceId ||
+            (active.userId.isNotBlank() && active.userId != accountId)
         ) return@synchronized
         val auth = AuthRepository.state.value as? AuthState.Authenticated
         if (auth != null && auth.userId != accountId) return@synchronized
-        gate.complete(ticket, accountId, profileId, ServerConfigurationRepository.active.value.backendUrl)
+        gate.complete(ticket, accountId, profileId, ServerConfigurationRepository.active.value.backendUrl, profileInstanceId)
+    }
+
+    // A guest can delete and recreate a profile with the same numeric index.
+    // Invalidate the matching active lease and remove only its derived Calendar
+    // payload, serialized with cache writes. Other profile data is untouched.
+    fun removeGuestProfileCache(profileId: Int) = synchronized(lock) {
+        val auth = AuthRepository.state.value as? AuthState.Authenticated ?: return@synchronized
+        if (!auth.isAnonymous) return@synchronized
+        val instance = ProfileRepository.state.value.profiles
+            .firstOrNull { it.profileIndex == profileId }?.id.orEmpty()
+        val owner = calendarCacheOwner(
+            auth.userId, profileId, true, ServerConfigurationRepository.active.value.backendUrl, instance,
+        ) ?: return@synchronized
+        if (selection.value?.matches(owner) == true) gate.invalidate()
+        cache.removeOwner(owner) { CalendarStorage.removePayload(owner) }
     }
 
     private fun readyOwner(): CalendarCacheOwner? {
