@@ -116,6 +116,12 @@ object LibraryRepository {
         }
     }
 
+    /** Read-only Calendar input. Never load a different profile as a side effect. */
+    internal fun calendarLibraryReady(profileId: Int, state: LibraryUiState): Boolean =
+        ProfileRepository.activeProfileId == profileId &&
+            localState.currentTokenIfLoaded(profileId) != null &&
+            state.isLoaded && state == _uiState.value && state.sourceMode == effectiveLibrarySourceMode()
+
     fun ensureLoaded() {
         ensureTrackingProvidersRegistered()
         TrackingProviderRegistry.ensureLoaded()

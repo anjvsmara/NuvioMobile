@@ -1,0 +1,143 @@
+package com.nuvio.app.features.calendar
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.anilist.AniListTracker
+import com.nuvio.app.features.details.MetaScreenSettingsRepository
+import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tracking.TrackingSettingsRepository
+import com.nuvio.app.features.tracking.WatchProgressSource
+import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+internal fun CalendarRuntimeScreen(
+    selected: CalendarSelection,
+    onBack: () -> Unit,
+    onOpenSeries: (CalendarEntry) -> Unit,
+) {
+    val library by remember {
+        LibraryRepository.ensureLoaded()
+        LibraryRepository.uiState
+    }.collectAsState()
+    val addons by AddonRepository.uiState.collectAsState()
+    val tmdb by TmdbSettingsRepository.uiState.collectAsState()
+    val tracking by TrackingSettingsRepository.uiState.collectAsState()
+    val progressSource by WatchProgressRepository.activeSourceState.collectAsState()
+    val projectionState by AniListTracker.sync.projectionState.collectAsState()
+    val aniListAuth by AniListTracker.authState.collectAsState()
+    val watchedState by remember {
+        WatchedRepository.ensureLoaded()
+        WatchedRepository.uiState
+    }.collectAsState()
+    val progress by remember {
+        WatchProgressRepository.ensureLoaded()
+        WatchProgressRepository.uiState
+    }.collectAsState()
+    val artwork by remember {
+        ContinueWatchingPreferencesRepository.ensureLoaded()
+        ContinueWatchingPreferencesRepository.uiState
+    }.collectAsState()
+    val details by remember {
+        MetaScreenSettingsRepository.ensureLoaded()
+        MetaScreenSettingsRepository.uiState
+    }.collectAsState()
+
+    val enabledUrls = addons.addons.filter { it.enabled }.map { it.manifestUrl }
+    // Match the old Extra invalidation strategy. Do not store addon URLs or TMDB credentials.
+    val fingerprint = 31 * enabledUrls.hashCode() + tmdb.hashCode()
+    val targets = remember(library.items) {
+        calendarTargets(library.items, emptyList(), EpisodeReleaseDatePlatform.nowEpochMs())
+    }
+    val targetIds = remember(targets) { targets.mapTo(HashSet()) { it.contentId } }
+    val owned by CalendarRuntimeRepository.state.collectAsState()
+    var lease by remember(selected, library, enabledUrls, tmdb, tracking, progressSource, aniListAuth.scope) {
+        mutableStateOf<CalendarRefreshLease?>(null)
+    }
+    var completed by remember(selected, library, enabledUrls, tmdb, tracking, progressSource, aniListAuth.scope) {
+        mutableStateOf(false)
+    }
+
+    // Capture immutable source values, not Compose delegated-state getters.
+    val inputLibrary = library
+    val inputUrls = enabledUrls
+    val inputTmdb = tmdb
+    val inputTracking = tracking
+    val inputProgressSource = progressSource
+    val inputAniListScope = aniListAuth.scope
+    fun sourceValuesCurrent(): Boolean =
+        CalendarRuntimeRepository.isReady(selected) &&
+            LibraryRepository.uiState.value == inputLibrary &&
+            AddonRepository.uiState.value.addons.filter { it.enabled }.map { it.manifestUrl } == inputUrls &&
+            TmdbSettingsRepository.uiState.value == inputTmdb &&
+            TrackingSettingsRepository.uiState.value == inputTracking &&
+            WatchProgressRepository.activeSourceState.value == inputProgressSource &&
+            AniListTracker.authState.value.scope == inputAniListScope
+
+    LaunchedEffect(selected, inputLibrary, inputUrls, inputTmdb, inputTracking, inputProgressSource, inputAniListScope) {
+        if (!LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary) || !sourceValuesCurrent()) {
+            return@LaunchedEffect
+        }
+        try {
+            val bound = withContext(Dispatchers.Default) {
+                CalendarRuntimeRepository.bind(selected, fingerprint, ::sourceValuesCurrent)
+            } ?: return@LaunchedEffect
+            if (!sourceValuesCurrent()) return@LaunchedEffect
+            lease = bound
+            withContext(Dispatchers.Default) {
+                CalendarRuntimeRepository.refresh(selected, bound, targets, ::sourceValuesCurrent)
+            }
+            if (sourceValuesCurrent()) completed = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Keep an existing scoped cache usable; the next screen opening retries.
+            if (sourceValuesCurrent()) completed = true
+        }
+    }
+
+    val ready = sourceValuesCurrent() && LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary)
+    val raw = owned?.takeIf {
+        ready && it.lease == lease && CalendarRuntimeRepository.isCurrent(selected, it.lease) &&
+            it.snapshot.metadataSourceFingerprint == fingerprint
+    }?.snapshot?.series.orEmpty().filter { it.contentId in targetIds }
+    val projection = projectionState.projection.takeIf {
+        ready && progressSource == WatchProgressSource.ANILIST && aniListAuth.isAuthenticated &&
+            projectionState.scope == aniListAuth.scope && aniListAuth.scope.profileId == selected.profileId
+    }
+    val display = remember(raw, library.items, projection, ready, targetIds) {
+        if (ready) calendarSeriesForAniListDisplay(raw, library.items.filter { it.id in targetIds }, projection)
+        else emptyList()
+    }
+    val watched = remember(watchedState.watchedKeys, progress.entries) {
+        CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progress.entries))
+    }
+    val today = calendarToday()
+    val ui = remember(display, today, completed, ready, artwork.useEpisodeThumbnails, details.blurUnwatchedEpisodes, watched) {
+        buildCalendarUiState(
+            series = display, today = today, isRefreshing = !completed || !ready,
+            hasRefreshed = completed && ready,
+            artwork = CalendarArtwork(details.blurUnwatchedEpisodes, artwork.useEpisodeThumbnails),
+            isWatched = watched::contains,
+        )
+    }
+    CalendarScreen(
+        state = ui,
+        onBack = onBack,
+        onOpenSeries = { entry ->
+            if (sourceValuesCurrent() && LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary)) onOpenSeries(entry)
+        },
+    )
+}

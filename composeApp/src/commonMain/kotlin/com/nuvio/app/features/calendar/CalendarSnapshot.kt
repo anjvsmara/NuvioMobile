@@ -20,6 +20,8 @@ data class CalendarSnapshot(
     val cursor: Long? = null,
     val pending: Set<String> = emptySet(),
     val retries: Map<String, CalendarRetry> = emptyMap(),
+    // Local-only invalidation hint; never included in the remote series payload.
+    val metadataSourceFingerprint: Int? = null,
 )
 
 internal fun CalendarSnapshot.withResults(

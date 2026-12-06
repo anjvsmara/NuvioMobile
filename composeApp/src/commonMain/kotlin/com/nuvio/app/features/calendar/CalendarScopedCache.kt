@@ -80,8 +80,8 @@ internal class CalendarScopedCache(
     companion object {
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-        fun persistent(): CalendarScopedCache = CalendarScopedCache(
-            activeOwner = ::currentCalendarOwner,
+        fun persistent(activeOwner: () -> CalendarCacheOwner? = ::currentCalendarOwner): CalendarScopedCache = CalendarScopedCache(
+            activeOwner = activeOwner,
             load = { owner ->
                 val payload = CalendarStorage.loadPayload(owner)
                 if (payload == null) CalendarSnapshot() else

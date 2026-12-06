@@ -1,6 +1,7 @@
 package com.nuvio.app.core.network
 
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,13 +34,16 @@ object ServerConfigurationRepository {
     fun saveCustom(configuration: ServerConfiguration): Boolean {
         if (!AppFeaturePolicy.customServerConnectionsEnabled) return false
         if (!ServerConfigurationStorage.saveCustom(configuration)) return false
+        if (_active.value != configuration) CalendarRuntimeRepository.invalidate()
         _active.value = configuration
         return true
     }
 
     fun useOfficial(): Boolean {
         if (!ServerConfigurationStorage.useOfficial()) return false
-        _active.value = officialConfiguration()
+        val configuration = officialConfiguration()
+        if (_active.value != configuration) CalendarRuntimeRepository.invalidate()
+        _active.value = configuration
         return true
     }
 

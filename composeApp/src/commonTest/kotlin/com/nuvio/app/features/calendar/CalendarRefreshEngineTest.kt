@@ -87,6 +87,20 @@ class CalendarRefreshEngineTest {
     }
 
     @Test
+    fun authenticatedLocalOnlyRuntimeNeverCallsRemoteAndRetainsPendingRows() = runTest {
+        val f = Fixture(account)
+        val lease = assertNotNull(f.cache.bind(account))
+        var pullCalls = 0
+        var pushCalls = 0
+        val engine = CalendarRefreshEngine(f.cache, { timestamp }, { schedule() },
+            { _, _, _ -> pullCalls++; emptyList() }, { _, _, _ -> pushCalls++ }, allowRemote = false)
+        engine.refresh(lease, listOf(target)) { true }
+        assertEquals(0, pullCalls)
+        assertEquals(0, pushCalls)
+        assertEquals(setOf(target.contentId), f.disk[account]?.pending)
+    }
+
+    @Test
     fun pendingRawRowsSurviveRemoteFailure() = runTest {
         val f = Fixture(account)
         val lease = assertNotNull(f.cache.bind(account))

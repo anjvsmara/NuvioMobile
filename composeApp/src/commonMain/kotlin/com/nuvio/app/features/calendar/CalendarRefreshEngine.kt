@@ -26,6 +26,7 @@ internal class CalendarRefreshEngine(
     private val fetch: suspend (CalendarTarget) -> EpisodeScheduleResult = ::fetchEpisodeSchedule,
     private val pull: suspend (CalendarCacheOwner, String?, () -> Boolean) -> List<CalendarRemoteSeries> = CalendarSync::pull,
     private val push: suspend (CalendarCacheOwner, List<CalendarSeries>, () -> Boolean) -> Unit = CalendarSync::push,
+    private val allowRemote: Boolean = true,
 ) {
     private val refreshMutex = Mutex()
     private val fetchPermits = Semaphore(CALENDAR_FETCH_CONCURRENCY)
@@ -58,7 +59,7 @@ internal class CalendarRefreshEngine(
             }
         }
 
-        if (!lease.owner.isAnonymous) {
+        if (allowRemote && !lease.owner.isAnonymous) {
             val rows = try {
                 pull(lease.owner, calendarPullSince(snapshot.cursor), ::valid)
             } catch (e: CancellationException) {
@@ -95,7 +96,7 @@ internal class CalendarRefreshEngine(
             publish(snapshot)
         }
 
-        if (!lease.owner.isAnonymous && snapshot.pending.isNotEmpty()) {
+        if (allowRemote && !lease.owner.isAnonymous && snapshot.pending.isNotEmpty()) {
             guard()
             val rows = snapshot.series.filter { it.contentId in snapshot.pending }
             val pushed = try {

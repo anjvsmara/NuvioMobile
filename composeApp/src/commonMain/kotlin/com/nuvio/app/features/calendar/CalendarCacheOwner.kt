@@ -27,8 +27,17 @@ internal fun calendarCacheOwner(
     isAnonymous: Boolean,
     backendUrl: String,
 ): CalendarCacheOwner? =
-    accountId?.takeIf { it.isNotBlank() && profileId > 0 && backendUrl.isNotBlank() }
-        ?.let { CalendarCacheOwner(it, profileId, isAnonymous, backendUrl.trimEnd('/')) }
+    accountId?.takeIf { it.isNotBlank() && profileId > 0 }
+        ?.let { account -> normalizeCalendarBackend(backendUrl)?.let { CalendarCacheOwner(account, profileId, isAnonymous, it) } }
+
+// A Supabase endpoint must be an origin, not a credential-bearing or query URL.
+// Fail closed for unsupported custom endpoints; never persist their secrets.
+internal fun normalizeCalendarBackend(raw: String): String? {
+    val value = raw.trim().trimEnd('/')
+    if (value.any { it.isWhitespace() || it in "@?#\\%" }) return null
+    val origin = Regex("""https?://(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]{1,5})?""")
+    return value.takeIf { origin.matches(it) }
+}
 
 /** The v1 Extra view mode is a preference, not account data or a snapshot. */
 internal fun resolveCalendarViewMode(current: String?, legacy: String?): CalendarViewMode =

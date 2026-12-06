@@ -3,6 +3,7 @@ package com.nuvio.app.core.auth
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.storage.LocalAccountDataCleaner
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.builtin.Email
@@ -69,6 +70,10 @@ object AuthRepository {
                         if (!validateRemoteSession(userId)) return@collect
                         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, true)
                         AuthStorage.saveFlag(KEY_SIGNED_OUT_NOTICE, false)
+                        val oldAuth = _state.value as? AuthState.Authenticated
+                        if (oldAuth != null && (oldAuth.userId != userId || oldAuth.isAnonymous)) {
+                            CalendarRuntimeRepository.invalidate()
+                        }
                         _state.value = AuthState.Authenticated(
                             userId = userId,
                             email = user?.email,
@@ -79,11 +84,13 @@ object AuthRepository {
                         if (AuthStorage.loadFlag(KEY_HAD_ACCOUNT_SESSION)) {
                             resetAfterLostSession()
                         } else {
+                            if (_state.value is AuthState.Authenticated) CalendarRuntimeRepository.invalidate()
                             _state.value = AuthState.Unauthenticated
                         }
                     }
                     is SessionStatus.Initializing -> {
                         if (AuthStorage.loadAnonymousUserId() == null) {
+                            if (_state.value is AuthState.Authenticated) CalendarRuntimeRepository.invalidate()
                             _state.value = AuthState.Loading
                         }
                     }
@@ -115,6 +122,7 @@ object AuthRepository {
 
     @OptIn(ExperimentalUuidApi::class)
     fun signInAnonymously() {
+        CalendarRuntimeRepository.invalidate()
         _error.value = null
         val userId = Uuid.random().toString()
         AuthStorage.saveAnonymousUserId(userId)
@@ -151,6 +159,7 @@ object AuthRepository {
     }
 
     suspend fun signOut(): Result<Unit> {
+        CalendarRuntimeRepository.invalidate()
         _error.value = null
         val anonymousRead = runCatching { AuthStorage.loadAnonymousUserId() }
         val wasAnonymous = anonymousRead.getOrNull() != null
@@ -193,6 +202,7 @@ object AuthRepository {
     }
 
     suspend fun prepareForServerSwitch(): Result<Unit> {
+        CalendarRuntimeRepository.invalidate()
         _error.value = null
         val anonymousClear = runCatching { AuthStorage.clearAnonymousUserId() }
         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
@@ -206,6 +216,7 @@ object AuthRepository {
     }
 
     fun reinitialize() {
+        CalendarRuntimeRepository.invalidate()
         sessionStatusJob?.cancel()
         sessionStatusJob = null
         initialized = false
@@ -236,6 +247,7 @@ object AuthRepository {
     }
 
     private suspend fun clearLocalSessionAfterRemoteInvalidation() {
+        CalendarRuntimeRepository.invalidate()
         AuthStorage.saveFlag(KEY_HAD_ACCOUNT_SESSION, false)
         runCatching {
             SupabaseProvider.client.auth.clearSession()

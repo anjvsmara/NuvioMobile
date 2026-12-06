@@ -5,14 +5,20 @@ import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.notifications.normalizeSeriesType
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal suspend fun fetchEpisodeSchedule(target: CalendarTarget): EpisodeScheduleResult {
     val meta = try {
-        MetaDetailsRepository.fetch(
-            type = normalizeSeriesType(target.contentType),
-            id = target.contentId,
-            cacheResult = false,
-        )
+        // The global metadata cache is not scoped to a Calendar owner. Keep
+        // the existing Extra calendar's bypass and bounded request duration.
+        withTimeoutOrNull(30_000L) {
+            MetaDetailsRepository.fetch(
+                type = normalizeSeriesType(target.contentType),
+                id = target.contentId,
+                cacheResult = false,
+                bypassCache = true,
+            )
+        }
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {

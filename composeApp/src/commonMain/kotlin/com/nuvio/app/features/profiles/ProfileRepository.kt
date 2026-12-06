@@ -10,6 +10,7 @@ import com.nuvio.app.core.sync.ProfileSettingsSync
 import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.core.tracking.ensureTrackingProvidersRegistered
 import com.nuvio.app.features.addons.AddonRepository
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.downloads.DownloadsRepository
@@ -99,6 +100,7 @@ object ProfileRepository {
 
     fun ensureLoaded(userId: String) {
         if (loadedCacheForUserId == userId && _state.value.isLoaded) return
+        CalendarRuntimeRepository.invalidate()
 
         val stored = decodeStoredPayload()
         loadedCacheForUserId = userId
@@ -118,6 +120,7 @@ object ProfileRepository {
     }
 
     fun clearInMemory() {
+        CalendarRuntimeRepository.invalidate()
         loadedCacheForUserId = null
         activeProfileIndex = 1
         _state.value = ProfileState()
@@ -133,6 +136,7 @@ object ProfileRepository {
         try {
             val result = SupabaseProvider.client.postgrest.rpc("sync_pull_profiles")
             val profiles = result.decodeList<NuvioProfile>()
+            invalidateCalendarIfSelectionChanges(profiles.find { it.profileIndex == activeProfileIndex } ?: profiles.firstOrNull())
             _state.value = _state.value.copy(
                 profiles = profiles.sortedBy { it.profileIndex },
                 isLoaded = true,
@@ -163,6 +167,7 @@ object ProfileRepository {
     }
 
     fun selectProfile(profileIndex: Int) {
+        val calendarTransition = CalendarRuntimeRepository.invalidate()
         activeProfileIndex = profileIndex
         CustomPosterUrlRepository.onProfileChanged()
         val selectedProfile = _state.value.profiles.find { it.profileIndex == profileIndex }
@@ -205,6 +210,13 @@ object ProfileRepository {
         DownloadsRepository.onProfileChanged()
         ServerRepository.onProfileChanged()
         ProfileSettingsSync.onProfileChanged()
+        // The index is published above, before repositories are ready. Calendar
+        // must only consume source state after the synchronous switch completes.
+        selectedProfile?.let { selected ->
+            CalendarRuntimeRepository.completeSelection(
+                calendarTransition, selected.userId.ifBlank { loadedCacheForUserId.orEmpty() }, profileIndex,
+            )
+        }
     }
 
     suspend fun pushProfiles(profiles: List<ProfilePushPayload>) {
@@ -301,6 +313,7 @@ object ProfileRepository {
     }
 
     suspend fun deleteProfile(profileIndex: Int) {
+        if (profileIndex == activeProfileIndex) CalendarRuntimeRepository.invalidate()
         if (AuthRepository.state.value.isAnonymous) {
             val remaining = _state.value.profiles.filter { it.profileIndex != profileIndex }
             ProfilePinCacheStorage.removePayload(profileIndex)
@@ -438,6 +451,7 @@ object ProfileRepository {
                 usesPrimaryPlugins = p.usesPrimaryPlugins,
             )
         }.sortedBy { it.profileIndex }
+        invalidateCalendarIfSelectionChanges(profiles.find { it.profileIndex == activeProfileIndex } ?: profiles.firstOrNull())
         _state.value = _state.value.copy(
             profiles = profiles,
             isLoaded = true,
@@ -459,7 +473,15 @@ object ProfileRepository {
         }.getOrNull()
     }
 
+    private fun invalidateCalendarIfSelectionChanges(next: NuvioProfile?) {
+        val previous = _state.value.activeProfile
+        if (previous?.profileIndex != next?.profileIndex || previous?.userId != next?.userId ||
+            (previous?.id?.isNotBlank() == true && next?.id?.isNotBlank() == true && previous.id != next.id)
+        ) CalendarRuntimeRepository.invalidate()
+    }
+
     private fun applyStoredPayload(stored: StoredProfilePayload) {
+        CalendarRuntimeRepository.invalidate()
         val profiles = stored.profiles.sortedBy { it.profileIndex }
         activeProfileIndex = stored.activeProfileIndex
         _state.value = ProfileState(
