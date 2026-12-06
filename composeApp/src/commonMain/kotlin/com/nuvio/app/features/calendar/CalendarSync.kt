@@ -1,6 +1,7 @@
 package com.nuvio.app.features.calendar
 
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.core.network.createApiHttpClient
 import io.github.jan.supabase.postgrest.postgrest
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import io.github.jan.supabase.SupabaseClient
@@ -9,12 +10,10 @@ import io.github.jan.supabase.auth.auth
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
-import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -67,14 +66,17 @@ internal fun encodeCalendarPush(series: List<CalendarSeries>): JsonElement =
  * Pinned RPC transport for the raw Calendar cache. Do not use the shared Postgrest
  * RPC's implicit session: the SDK resolves its Authorization at request time.
  * Adding a second Authorization header is not a safe override (SDK 3.4.1 appends).
- * The shared HTTP client retains Nuvio's rate-limit and network policies.
- *
- * This transport is intentionally not wired into runtime until the repository
- * owns a lease, cancellation and source-readiness boundary.
+ * A separate non-redirecting API client avoids the shared SDK's fallback and
+ * implicit session headers. The shared backend cooldown is retained.
+ * Runtime RPC remains off until the server ownership and payload contract
+ * have also been verified.
  */
 @OptIn(SupabaseInternal::class)
 internal object CalendarSync {
     private val readJson = Json { ignoreUnknownKeys = true }
+    private val transport by lazy {
+        CalendarRpcTransport(createApiHttpClient(), SupabaseProvider.calendarRateLimitCoordinator)
+    }
 
     suspend fun pull(owner: CalendarCacheOwner, since: String?, isCurrent: () -> Boolean): List<CalendarRemoteSeries> {
         val params = buildJsonObject {
@@ -123,19 +125,16 @@ internal object CalendarSync {
         if (session.user?.id != owner.accountId || session.accessToken.isBlank()) {
             throw CancellationException("Calendar session changed")
         }
-        val token = session.accessToken
-        checkOwner(owner, isCurrent)
-        val postgrest = client.postgrest
-        val response = client.httpClient.request(postgrest.resolveUrl("rpc/$function")) {
-            configureCalendarRpcRequest(token, postgrest.config.defaultSchema, params)
+        val pinned = CalendarRpcSession(owner, session.accessToken, configuration.publishableKey)
+        fun sessionCurrent(): Boolean {
+            val current = client.auth.currentSessionOrNull()
+            return currentCalendarOwner() == owner && isCurrent() &&
+                ServerConfigurationRepository.active.value == configuration &&
+                current != null && current.user?.id == owner.accountId && current.accessToken == session.accessToken
         }
-        currentCoroutineContext().ensureActive()
-        checkOwner(owner, isCurrent)
-        if (!response.status.isSuccess()) throw postgrest.parseErrorResponse(response)
-        val body = response.bodyAsText()
-        currentCoroutineContext().ensureActive()
-        checkOwner(owner, isCurrent)
-        return body
+        return transport.call(
+            owner, pinned, function, client.postgrest.config.defaultSchema, params, ::sessionCurrent,
+        )
     }
 }
 
@@ -151,5 +150,5 @@ internal fun HttpRequestBuilder.configureCalendarRpcRequest(
     headers["Content-Profile"] = schema
     headers.remove(HttpHeaders.Authorization)
     bearerAuth(accessToken)
-    setBody(params)
+    setBody(params.toString())
 }

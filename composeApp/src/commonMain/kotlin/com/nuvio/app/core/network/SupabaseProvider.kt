@@ -25,6 +25,8 @@ object SupabaseProvider {
     private val clientLock = SynchronizedObject()
     private var cachedClient: SupabaseClient? = null
     private val rateLimitCoordinator = BackendRateLimitCoordinator()
+    // Calendar uses an independent HTTP client but obeys this same cooldown.
+    internal val calendarRateLimitCoordinator: BackendRateLimitCoordinator get() = rateLimitCoordinator
 
     @OptIn(SupabaseInternal::class)
     val client: SupabaseClient
