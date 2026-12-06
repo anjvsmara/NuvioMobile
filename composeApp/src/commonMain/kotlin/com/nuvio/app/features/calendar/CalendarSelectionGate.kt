@@ -11,6 +11,19 @@ internal data class CalendarSelection(
     val backendUrl: String,
     val profileInstanceId: String = "",
 ) {
+    fun matchesActiveProfile(
+        activeProfileId: Int,
+        profileIndex: Int?,
+        instanceId: String?,
+        userId: String?,
+        activeBackendUrl: String,
+    ): Boolean =
+        activeProfileId == profileId &&
+            profileIndex == profileId &&
+            instanceId == profileInstanceId &&
+            userId != null && (userId.isBlank() || userId == accountId) &&
+            normalizeCalendarBackend(activeBackendUrl) == backendUrl
+
     fun matches(owner: CalendarCacheOwner): Boolean =
         accountId == owner.accountId && profileId == owner.profileId && backendUrl == owner.backendUrl &&
             profileInstanceId == owner.profileInstanceId

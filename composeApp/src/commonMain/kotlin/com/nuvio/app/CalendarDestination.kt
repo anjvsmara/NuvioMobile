@@ -13,7 +13,6 @@ import com.nuvio.app.features.calendar.CalendarRuntimeScreen
 import com.nuvio.app.features.calendar.CalendarScreen
 import com.nuvio.app.features.calendar.buildCalendarUiState
 import com.nuvio.app.features.calendar.calendarToday
-import com.nuvio.app.features.calendar.normalizeCalendarBackend
 import com.nuvio.app.features.library.LibraryReleaseCalendar
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -29,11 +28,13 @@ internal fun CalendarDestination(route: CalendarRoute, navController: NuvioNavig
     val server by ServerConfigurationRepository.active.collectAsStateWithLifecycle()
     val onBack = rememberGuardedPopBackStack(navController, route)
     val scope = selected?.takeIf {
-        profile.activeProfile?.profileIndex == it.profileId &&
-            ProfileRepository.activeProfileId == it.profileId &&
-            normalizeCalendarBackend(server.backendUrl) == it.backendUrl &&
-            profile.activeProfile?.id == it.profileInstanceId &&
-            profile.activeProfile?.userId?.let { id -> id.isBlank() || id == it.accountId } == true
+        it.matchesActiveProfile(
+            ProfileRepository.activeProfileId,
+            profile.activeProfile?.profileIndex,
+            profile.activeProfile?.id,
+            profile.activeProfile?.userId,
+            server.backendUrl,
+        )
     }
     key(scope?.generation, auth is AuthState.Authenticated) {
         when {
@@ -51,15 +52,43 @@ internal fun CalendarDestination(route: CalendarRoute, navController: NuvioNavig
                     LibraryRepository.ensureLoaded()
                     LibraryRepository.uiState
                 }.collectAsStateWithLifecycle()
-                LibraryReleaseCalendar(
-                    items = state.items,
-                    onDismiss = onBack,
-                    onPosterClick = { item ->
-                        if (CalendarRuntimeRepository.selection.value == scope) {
-                            navController.navigate(DetailRoute(type = item.type, id = item.id, title = item.name))
-                        }
-                    },
-                )
+                // Do not feed the legacy screen a stale library while a profile
+                // is switching or its effective library source is still loading.
+                val input = state
+                fun offlineSourceCurrent(): Boolean {
+                    val active = ProfileRepository.state.value.activeProfile
+                    return AuthRepository.state.value !is AuthState.Authenticated &&
+                        CalendarRuntimeRepository.selection.value == scope &&
+                        scope.matchesActiveProfile(
+                            ProfileRepository.activeProfileId,
+                            active?.profileIndex,
+                            active?.id,
+                            active?.userId,
+                            ServerConfigurationRepository.active.value.backendUrl,
+                        ) &&
+                        LibraryRepository.calendarLibraryReady(scope.profileId, input)
+                }
+                if (offlineSourceCurrent()) {
+                    LibraryReleaseCalendar(
+                        items = input.items,
+                        onDismiss = onBack,
+                        onPosterClick = { item ->
+                            if (offlineSourceCurrent()) {
+                                navController.navigate(DetailRoute(type = item.type, id = item.id, title = item.name))
+                            }
+                        },
+                    )
+                } else {
+                    CalendarScreen(
+                        state = buildCalendarUiState(
+                            emptyList(), calendarToday(), isRefreshing = input.isLoading || !input.isLoaded,
+                            hasRefreshed = false,
+                        ),
+                        profileUnavailable = input.isLoaded && !input.isLoading,
+                        onBack = onBack,
+                        onOpenSeries = {},
+                    )
+                }
             }
             else -> CalendarScreen(
                 state = buildCalendarUiState(emptyList(), calendarToday(), isRefreshing = false, hasRefreshed = false),

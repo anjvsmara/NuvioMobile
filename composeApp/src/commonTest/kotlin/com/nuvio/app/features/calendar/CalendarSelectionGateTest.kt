@@ -46,6 +46,20 @@ class CalendarSelectionGateTest {
     }
 
     @Test
+    fun offlineProfileIdentityRejectsChangedAccountInstanceAndBackend() {
+        val selection = CalendarSelection(1L, "account-a", 1, backend, "row-a")
+        assertTrue(selection.matchesActiveProfile(1, 1, "row-a", "account-a", "$backend/"))
+        assertTrue(selection.matchesActiveProfile(1, 1, "row-a", "", backend))
+        assertFalse(selection.matchesActiveProfile(2, 1, "row-a", "account-a", backend))
+        assertFalse(selection.matchesActiveProfile(1, 2, "row-a", "account-a", backend))
+        assertFalse(selection.matchesActiveProfile(1, 1, "row-b", "account-a", backend))
+        assertFalse(selection.matchesActiveProfile(1, 1, "row-a", "account-b", backend))
+        assertFalse(selection.matchesActiveProfile(1, 1, "row-a", null, backend))
+        assertFalse(selection.matchesActiveProfile(1, 1, "row-a", "account-a", "https://other.test"))
+        assertFalse(selection.matchesActiveProfile(1, null, null, null, backend))
+    }
+
+    @Test
     fun rejectsBackendMismatchAndCredentialBearingOrigin() {
         val gate = CalendarSelectionGate()
         val ticket = gate.invalidate()
