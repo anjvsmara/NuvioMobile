@@ -24,6 +24,7 @@ data class StreamLaunch(
 object StreamLaunchStore {
     private var nextLaunchId = 1L
     private val launches = mutableMapOf<Long, StreamLaunch>()
+    private val headerScopes = mutableMapOf<Long, StreamHeaderTitleScope>()
 
     fun put(launch: StreamLaunch): Long {
         val launchId = nextLaunchId++
@@ -31,14 +32,21 @@ object StreamLaunchStore {
         return launchId
     }
 
+    internal fun put(launch: StreamLaunch, headerScope: StreamHeaderTitleScope?): Long =
+        put(launch).also { id -> if (headerScope != null) headerScopes[id] = headerScope }
+
+    internal fun headerScope(launchId: Long): StreamHeaderTitleScope? = headerScopes[launchId]
+
     fun get(launchId: Long): StreamLaunch? = launches[launchId]
 
     fun remove(launchId: Long) {
         launches.remove(launchId)
+        headerScopes.remove(launchId)
     }
 
     fun clear() {
         nextLaunchId = 1L
         launches.clear()
+        headerScopes.clear()
     }
 }

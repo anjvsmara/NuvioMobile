@@ -6,7 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import com.nuvio.app.core.time.isoEpochDay
 import com.nuvio.app.core.time.isoDateFromEpochDay
 import com.nuvio.app.core.ui.NuvioTheme
@@ -23,12 +23,16 @@ class CalendarAgendaUiTest {
     @get:Rule val compose = createComposeRule()
     private val today = isoEpochDay("2026-12-06")
 
-    private fun state(days: List<Long>, complete: Boolean): CalendarUiState {
+    private fun state(
+        days: List<Long>,
+        complete: Boolean,
+        counts: Map<Long, Int> = emptyMap(),
+    ): CalendarUiState {
         val series = CalendarSeries(
             contentId = "tt1", contentType = "series", name = "Calendar test",
             episodes = days.flatMap { day ->
-                List(5) { i ->
-                    val number = ((day - today + 8) * 10 + i + 1).toInt()
+                List(counts[day] ?: 5) { i ->
+                    val number = ((day - today + 8) * 100 + i + 1).toInt()
                     CalendarEpisode("test:$number", 1, number, released = isoDateFromEpochDay(day))
                 }
             },
@@ -38,7 +42,7 @@ class CalendarAgendaUiTest {
     }
 
     @Test
-    fun progressivePastOnlyThenTodayMovesToTodayBelowStickyHeader() {
+    fun progressivePastOnlyThenTodayMovesToTodayBelowHeader() {
         val past = (today - 7 until today).toList()
         val state = mutableStateOf(state(past, false))
         compose.setContent {
@@ -102,6 +106,37 @@ class CalendarAgendaUiTest {
     }
 
     @Test
+    fun todaySkeletonReusesAnchorWhenRealEpisodesArrive() {
+        val ui = mutableStateOf(state(emptyList(), false))
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(ui.value, onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA)
+            }
+        }
+        compose.onNodeWithTag("calendar_agenda_loading").assertIsDisplayed()
+        val initialTop = compose.onNodeWithTag(agendaKey(today)).fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { ui.value = state(listOf(today - 1, today), false) }
+        compose.onNodeWithTag("calendar_agenda_loading").assertDoesNotExist()
+        val actualTop = compose.onNodeWithTag(agendaKey(today)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(kotlin.math.abs(actualTop - initialTop) <= 2f, "Today stays in place when its skeleton is replaced")
+    }
+
+    @Test
+    fun growthInEarlierDayDoesNotMoveTodayEvenWithShortTail() {
+        val dates = listOf(today - 1, today)
+        val ui = mutableStateOf(state(dates, false, mapOf(today - 1 to 1, today to 1)))
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(ui.value, onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA)
+            }
+        }
+        val initialTop = compose.onNodeWithTag(agendaKey(today)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { ui.value = state(dates, true, mapOf(today - 1 to 9, today to 2)) }
+        val updatedTop = compose.onNodeWithTag(agendaKey(today)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(kotlin.math.abs(updatedTop - initialTop) <= 2f, "Earlier rows cannot displace Today")
+    }
+
+    @Test
     fun warmAgendaWithoutTodayShowsNextScheduledDay() {
         compose.setContent {
             NuvioTheme {
@@ -136,12 +171,15 @@ class CalendarAgendaUiTest {
                 CalendarScreen(state.value, onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA)
             }
         }
-        compose.onNodeWithTag("calendar_list").performTouchInput { swipeUp() }
+        // Today skeleton is the initial anchor, so scroll toward earlier days.
+        compose.onNodeWithTag("calendar_list").performTouchInput { swipeDown(durationMillis = 1000) }
         compose.waitForIdle()
+        val previousTag = agendaKey(today - 1)
+        val before = compose.onNodeWithTag(previousTag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         compose.runOnIdle { state.value = state(past + listOf(today, today + 1, today + 2), true) }
         compose.waitForIdle()
-        // The target is far from the user's initial past-day gesture. An
-        // automatic jump would expose it immediately.
-        compose.onNodeWithTag(agendaKey(today)).assertDoesNotExist()
+        // Earlier days must remain the scroll anchor instead of jumping back.
+        val after = compose.onNodeWithTag(previousTag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(kotlin.math.abs(after.top - before.top) <= 2f, "Manual scroll position must survive arrival of Today")
     }
 }

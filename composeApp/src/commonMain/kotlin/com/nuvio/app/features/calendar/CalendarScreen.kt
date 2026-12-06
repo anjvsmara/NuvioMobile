@@ -23,14 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.format.firstDayOfWeek
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
@@ -40,7 +35,6 @@ import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.nuvioConsumePointerEvents
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_empty_subtitle
 import nuvio.composeapp.generated.resources.calendar_empty_title
@@ -69,64 +63,30 @@ fun CalendarScreen(
     val firstDayOfWeek = remember { firstDayOfWeek() }
     val listState = rememberLazyListState()
     val collapse = remember { MonthCollapse() }
-    var headerHeight by remember { mutableIntStateOf(0) }
     // Reserve the Month header/grid during initial loading. Date cells already
     // have fixed bounds, so incoming posters do not insert an entire new panel.
     val showMonth = !profileUnavailable && viewMode == CalendarViewMode.MONTH &&
         (state.isLoading || state.daysByDate.isNotEmpty())
 
-    // Follow the initial date as progressive data replaces rows, until a user gesture.
-    var agendaUserScrolled by remember(viewMode) { mutableStateOf(false) }
-    val agendaGesture = remember(viewMode) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y != 0f) {
-                    agendaUserScrolled = true
-                }
-                return Offset.Zero
-            }
-        }
+    // Agenda keeps the header outside its own scrolling content so Today
+    // can be the real first visible item, not a negative-offset correction.
+    if (viewMode == CalendarViewMode.AGENDA && !profileUnavailable) {
+        CalendarAgendaPane(
+            state = state,
+            onBack = onBack,
+            onOpenSeries = onOpenSeries,
+            onShowMonth = {
+                viewMode = CalendarViewMode.MONTH
+                CalendarStorage.saveViewMode(viewMode.name)
+            },
+        )
+        return
     }
-    // Episode artwork and titles can change without changing the date anchor.
-    val agendaDates = remember(state.days) { state.days.map { it.epochDay } }
-    val agendaTarget = calendarAgendaInitialIndex(
-        days = state.days,
-        today = state.today,
-        refreshComplete = state.hasRefreshed && !state.isRefreshing,
-    )
 
     LaunchedEffect(viewMode, profileUnavailable) {
         if (viewMode == CalendarViewMode.MONTH) {
             collapse.reset()
             listState.scrollToItem(0)
-        }
-    }
-
-    LaunchedEffect(viewMode, agendaTarget, agendaDates, state.isLoading, headerHeight, agendaUserScrolled, profileUnavailable) {
-        if (profileUnavailable || viewMode != CalendarViewMode.AGENDA || state.isLoading || agendaUserScrolled ||
-            agendaTarget == null || headerHeight <= 0
-        ) return@LaunchedEffect
-
-        // Header is item zero. Wait until the new Agenda rows have actually
-        // reached LazyColumn, not merely until the repository emitted data.
-        val expectedCount = agendaDates.size + 1
-        val targetKey = agendaKey(agendaDates[agendaTarget])
-        // A loading placeholder can have the same item count as the first
-        // actual day. Allow the newly composed rows to be measured first.
-        withFrameNanos { }
-        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == expectedCount }
-        // Cached Today can disappear temporarily as raw data arrives. Do not latch
-        // an early success. Reconcile after changes to the dates or target, not
-        // after every thumbnail/title update within the same day.
-        repeat(2) {
-            if (agendaUserScrolled) return@LaunchedEffect
-            val layout = listState.layoutInfo
-            val headerBottom = layout.visibleItemsInfo.firstOrNull { it.key == CALENDAR_HEADER_KEY }
-                ?.let { it.offset + it.size } ?: headerHeight
-            val target = layout.visibleItemsInfo.firstOrNull { it.key == targetKey }
-            if (target != null && kotlin.math.abs(target.offset - headerBottom) <= 2) return@LaunchedEffect
-            listState.scrollToItem(agendaTarget + 1, -headerHeight)
-            withFrameNanos { }
         }
     }
 
@@ -156,7 +116,6 @@ fun CalendarScreen(
         listState = listState,
         modifier = Modifier.testTag("calendar_list").then(when {
             showMonth -> Modifier.nestedScroll(collapse.connection)
-            viewMode == CalendarViewMode.AGENDA -> Modifier.nestedScroll(agendaGesture)
             else -> Modifier
         }),
     ) {
@@ -171,7 +130,7 @@ fun CalendarScreen(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     NuvioScreenHeader(
                         title = stringResource(Res.string.calendar_title),
-                        modifier = Modifier.testTag(CALENDAR_HEADER_KEY).onSizeChanged { headerHeight = it.height },
+                        modifier = Modifier.testTag(CALENDAR_HEADER_KEY),
                         onBack = onBack,
                         actions = {
                             ViewModeButton(viewMode) { mode ->
@@ -226,13 +185,13 @@ fun CalendarScreen(
                 onDaySelected = selectDay,
                 onEntryClick = onOpenSeries,
             )
-            else -> calendarAgendaContent(state = state, listState = listState, onEntryClick = onOpenSeries)
+            else -> Unit // Only Month or the unavailable-profile card reaches this list.
         }
     }
 }
 
 @Composable
-private fun ViewModeButton(mode: CalendarViewMode, onChange: (CalendarViewMode) -> Unit) {
+internal fun ViewModeButton(mode: CalendarViewMode, onChange: (CalendarViewMode) -> Unit) {
     val target = if (mode == CalendarViewMode.MONTH) CalendarViewMode.AGENDA else CalendarViewMode.MONTH
     IconButton(onClick = { onChange(target) }) {
         Icon(

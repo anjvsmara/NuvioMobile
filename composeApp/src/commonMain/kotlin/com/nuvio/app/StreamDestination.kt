@@ -46,6 +46,7 @@ import com.nuvio.app.features.streams.StreamLaunchStore
 import com.nuvio.app.features.streams.StreamLinkCacheRepository
 import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.streams.StreamsScreen
+import com.nuvio.app.features.streams.rememberStreamHeaderTitle
 import com.nuvio.app.features.streams.shouldShowAutoPlayLoading
 import com.nuvio.app.features.streams.shouldUseLandscapeAutoPlayLoading
 import com.nuvio.app.features.streams.StreamsUiState
@@ -994,6 +995,7 @@ internal fun StreamDestination(
         ) {
             StreamsScreen(
                 showLoadingScreen = showLoadingScreen,
+                headerDisplayTitle = rememberStreamHeaderTitle(launch, route.launchId),
                 type = launch.type,
                 videoId = effectiveVideoId,
                 parentMetaId = launch.parentMetaId ?: effectiveVideoId,

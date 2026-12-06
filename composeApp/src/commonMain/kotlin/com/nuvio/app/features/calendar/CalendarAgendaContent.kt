@@ -1,6 +1,9 @@
 package com.nuvio.app.features.calendar
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.time.isoDateFromEpochDay
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.SkeletonBlock
+import com.nuvio.app.core.ui.skeleton
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_today
 import org.jetbrains.compose.resources.stringResource
@@ -37,9 +42,15 @@ internal fun LazyListScope.calendarAgendaContent(
     onEntryClick: (CalendarEntry) -> Unit,
 ) {
     val todayIso = isoDateFromEpochDay(state.today)
-    items(state.days, key = { agendaKey(it.epochDay) }) { day ->
+    itemsIndexed(state.days, key = { _, day -> agendaKey(day.epochDay) }) { index, day ->
         Row(
-            modifier = Modifier.testTag(agendaKey(day.epochDay)).fillMaxWidth().padding(vertical = DayPadding),
+            // A short final day must still be able to align to the viewport top.
+            // A minimum last-day height prevents LazyColumn's end clamping
+            // from exposing older rows above the selected day.
+            modifier = Modifier
+                .then(if (index == state.days.lastIndex) Modifier.fillParentMaxHeight() else Modifier)
+                .testTag(agendaKey(day.epochDay))
+                .fillMaxWidth().padding(vertical = DayPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DateBadge(
@@ -54,6 +65,15 @@ internal fun LazyListScope.calendarAgendaContent(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (day.entries.isEmpty()) {
+                    // Only the temporary Today placeholder has no entries.
+                    Column(
+                        modifier = Modifier.testTag("calendar_agenda_loading").fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        repeat(4) { CalendarAgendaSkeletonRow() }
+                    }
+                }
                 day.entries.forEach { entry ->
                     key(entry.key) {
                         CalendarEpisodeRow(
@@ -67,6 +87,28 @@ internal fun LazyListScope.calendarAgendaContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CalendarAgendaSkeletonRow() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.width(104.dp).aspectRatio(16f / 9f)
+                .skeleton(RoundedCornerShape(10.dp)),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            SkeletonBlock(modifier = Modifier.fillMaxWidth(0.92f), height = 16.dp)
+            SkeletonBlock(modifier = Modifier.fillMaxWidth(0.68f), height = 12.dp)
+            SkeletonBlock(width = 70.dp, height = 14.dp)
         }
     }
 }

@@ -129,6 +129,7 @@ fun StreamsScreen(
     ) -> Unit = { _, _, _, _ -> },
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    headerDisplayTitle: String = title,
 ) {
     val useNativeNavigation = LocalUseNativeNavigation.current
     val uiState by StreamsRepository.uiState.collectAsStateWithLifecycle()
@@ -242,7 +243,7 @@ fun StreamsScreen(
         if (isTabletLayout) {
             TabletStreamsLayout(
                 isEpisode = isEpisode,
-                title = title,
+                title = if (isEpisode) headerDisplayTitle else title,
                 logo = logo,
                 poster = poster,
                 background = background,
@@ -265,7 +266,7 @@ fun StreamsScreen(
             MobileStreamsLayout(
                 isEpisode = isEpisode,
                 backgroundMode = streamDisplaySettings.backgroundMode,
-                title = title,
+                title = if (isEpisode) headerDisplayTitle else title,
                 logo = logo,
                 heroArtwork = heroArtwork,
                 seasonNumber = seasonNumber,

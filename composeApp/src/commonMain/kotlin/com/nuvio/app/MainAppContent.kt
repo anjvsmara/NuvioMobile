@@ -166,6 +166,7 @@ import com.nuvio.app.features.streams.StreamLaunch
 import com.nuvio.app.features.streams.PlaybackAvailability
 import com.nuvio.app.features.streams.rememberPlaybackAvailability
 import com.nuvio.app.features.streams.StreamLaunchStore
+import com.nuvio.app.features.streams.captureStreamHeaderScope
 import com.nuvio.app.features.streams.StreamsRepository
 import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingMembershipApplyResult
@@ -1044,6 +1045,9 @@ internal fun MainAppContent(
                     manualSelection = manualSelection,
                     startFromBeginning = startFromBeginning,
                 ),
+                headerScope = if (seasonNumber != null && episodeNumber != null) {
+                    captureStreamHeaderScope(activePlaybackProfileId)
+                } else null,
             )
             navController.navigate(
                 StreamRoute(launchId = streamLaunchId, title = title),
