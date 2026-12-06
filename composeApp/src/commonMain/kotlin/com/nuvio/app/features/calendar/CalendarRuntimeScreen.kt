@@ -114,14 +114,20 @@ internal fun CalendarRuntimeScreen(
     }
 
     val ready = sourceValuesCurrent()
-    val raw = owned?.takeIf {
+    val boundSnapshot = owned?.takeIf {
         ready && it.lease == lease && CalendarRuntimeRepository.isCurrent(selected, it.lease) &&
             it.snapshot.metadataSourceFingerprint == fingerprint
-    }?.snapshot?.series.orEmpty().filter { it.contentId in targetIds }
+    }?.snapshot
+    val raw = remember(boundSnapshot, targetIds) {
+        boundSnapshot?.series.orEmpty().filter { it.contentId in targetIds }
+    }
+    // Avoid rendering an overlay-only intermediate agenda while the local
+    // snapshot is still binding. Fetch the overlay concurrently as before.
+    val displayReady = calendarDisplayReady(ready, boundSnapshot != null, completed)
     val airingDisplay = rememberAniListAiringDisplay(targetIds, enabled = ready)
     val today = calendarToday()
-    val display = remember(raw, library.items, airingDisplay, ready, targetIds, today) {
-        if (ready) {
+    val display = remember(raw, library.items, airingDisplay, displayReady, targetIds, today) {
+        if (displayReady) {
             val eligibleLibrary = library.items.filter { it.id in targetIds }
             calendarSeriesWithLibraryTitles(
                 calendarSeriesForAniListDisplay(

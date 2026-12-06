@@ -49,17 +49,9 @@ internal fun CalendarEpisodeRow(
     thumbnailWidth: Dp = 128.dp,
 ) {
     val colors = MaterialTheme.nuvio.colors
-    val thumbnail = entry.episode.thumbnail
-    val image = if (useEpisodeThumbnails) {
-        thumbnail ?: entry.background ?: entry.poster
-    } else {
-        entry.background ?: entry.poster ?: thumbnail
-    }
-    val blurThumbnail = blurUnwatched &&
-        thumbnail != null &&
-        image == thumbnail &&
-        thumbnail != entry.background &&
-        thumbnail != entry.poster
+    val artwork = calendarRowArtwork(entry, blurUnwatched, useEpisodeThumbnails)
+    val image = artwork.image
+    val blurThumbnail = artwork.blur
     Row(
         modifier = modifier
             .fillMaxWidth()

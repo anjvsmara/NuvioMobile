@@ -64,13 +64,19 @@ internal fun calendarSeriesForAniListDisplay(
                 episodeCoordinates += season to number
                 episodes += CalendarEpisode(
                     videoId = videoId, season = season, episode = number,
-                    released = date, thumbnail = item.banner ?: item.poster,
+                    // AniList schedules do not provide an episode still.
+                    // Keep series artwork in the series fields, not thumbnail.
+                    released = date,
                 )
             }
         }
         if (episodes.size == existing?.episodes.orEmpty().size) continue
         if (existing != null) {
-            result[index] = existing.copy(episodes = episodes)
+            result[index] = existing.copy(
+                episodes = episodes,
+                poster = existing.poster?.takeIf { it.isNotBlank() } ?: item.poster,
+                background = existing.background?.takeIf { it.isNotBlank() } ?: item.banner,
+            )
         } else {
             result += CalendarSeries(
                 contentId = item.id, contentType = item.type, name = item.name,

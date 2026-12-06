@@ -84,6 +84,8 @@ fun CalendarScreen(
             }
         }
     }
+    // Episode artwork and titles can change without changing the date anchor.
+    val agendaDates = remember(state.days) { state.days.map { it.epochDay } }
     val agendaTarget = calendarAgendaInitialIndex(
         days = state.days,
         today = state.today,
@@ -97,21 +99,22 @@ fun CalendarScreen(
         }
     }
 
-    LaunchedEffect(viewMode, agendaTarget, state.days, state.isLoading, state.isRefreshing, state.hasRefreshed, headerHeight, agendaUserScrolled, profileUnavailable) {
+    LaunchedEffect(viewMode, agendaTarget, agendaDates, state.isLoading, headerHeight, agendaUserScrolled, profileUnavailable) {
         if (profileUnavailable || viewMode != CalendarViewMode.AGENDA || state.isLoading || agendaUserScrolled ||
             agendaTarget == null || headerHeight <= 0
         ) return@LaunchedEffect
 
         // Header is item zero. Wait until the new Agenda rows have actually
         // reached LazyColumn, not merely until the repository emitted data.
-        val expectedCount = state.days.size + 1
-        val targetKey = agendaKey(state.days[agendaTarget].epochDay)
+        val expectedCount = agendaDates.size + 1
+        val targetKey = agendaKey(agendaDates[agendaTarget])
         // A loading placeholder can have the same item count as the first
         // actual day. Allow the newly composed rows to be measured first.
         withFrameNanos { }
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it == expectedCount }
         // Cached Today can disappear temporarily as raw data arrives. Do not latch
-        // an early success. Reconcile the stable date key after each dataset change.
+        // an early success. Reconcile after changes to the dates or target, not
+        // after every thumbnail/title update within the same day.
         repeat(2) {
             if (agendaUserScrolled) return@LaunchedEffect
             val layout = listState.layoutInfo

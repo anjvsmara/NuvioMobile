@@ -993,6 +993,7 @@ object TmdbMetadataService {
                         tmdbId = numericId,
                         mediaType = mediaType,
                         language = normalizedLanguage,
+                        loadDetails = { details.await() },
                     )
                 } else {
                     emptyList()
@@ -1296,6 +1297,7 @@ object TmdbMetadataService {
         tmdbId: Int,
         mediaType: String,
         language: String,
+        loadDetails: suspend () -> TmdbDetailsResponse?,
     ): List<MetaTrailer> {
         val cacheKey = "$tmdbId:$mediaType:$language:trailers"
         trailerCache[cacheKey]?.let { return it }
@@ -1314,10 +1316,12 @@ object TmdbMetadataService {
         }
 
         if (mediaType == "tv") {
-            val details = fetch<TmdbDetailsResponse>(
-                endpoint = "tv/$tmdbId",
-                query = mapOf("language" to language),
-            )
+            val details = reuseTmdbTrailerDetails(loadDetails) {
+                fetch<TmdbDetailsResponse>(
+                    endpoint = "tv/$tmdbId",
+                    query = mapOf("language" to language),
+                )
+            }
             val seasonCount = (details?.numberOfSeasons ?: 0).coerceAtLeast(0)
             if (seasonCount > 0) {
                 val seasonVideos = coroutineScope {

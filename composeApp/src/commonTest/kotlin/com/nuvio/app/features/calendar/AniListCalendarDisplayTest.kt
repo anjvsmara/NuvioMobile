@@ -74,6 +74,24 @@ class AniListCalendarDisplayTest {
     }
 
     @Test
+    fun syntheticEpisodeUsesSeriesArtworkWithoutPretendingItIsAnEpisodeStill() {
+        val libraryItem = item().copy(poster = "library-poster", banner = "library-banner")
+        val originalSeries = series(9).copy(background = "provider-banner")
+        val result = calendarSeriesForAniListDisplay(
+            listOf(originalSeries), listOf(libraryItem), projection(),
+        ).single()
+        assertEquals("provider-banner", result.background)
+        assertEquals("library-poster", result.poster)
+        assertEquals(null, result.episodes.last().thumbnail)
+        assertEquals(originalSeries.episodes.single(), result.episodes.first())
+        val displayOnly = calendarSeriesForAniListDisplay(
+            emptyList(), listOf(libraryItem), projection(),
+        ).single()
+        assertEquals("library-banner", displayOnly.background)
+        assertEquals(null, displayOnly.episodes.single().thumbnail)
+    }
+
+    @Test
     fun noSyntheticEpisodeForPausedDroppedOrOtherProvider() {
         assertTrue(calendarSeriesForAniListDisplay(emptyList(), listOf(item()), projection("PAUSED")).isEmpty())
         assertTrue(calendarSeriesForAniListDisplay(emptyList(), listOf(item()), projection("DROPPED")).isEmpty())
