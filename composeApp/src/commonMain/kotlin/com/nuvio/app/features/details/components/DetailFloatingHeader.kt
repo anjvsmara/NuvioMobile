@@ -60,6 +60,7 @@ fun DetailFloatingHeader(
     onBack: () -> Unit,
     onToggleSaved: () -> Unit,
     modifier: Modifier = Modifier,
+    headerShadowElevation: Dp = 4.dp,
 ) {
     val useNativeNavigation = LocalUseNativeNavigation.current
     val safeAreaTop = if (useNativeNavigation) {
@@ -84,7 +85,7 @@ fun DetailFloatingHeader(
             .graphicsLayer {
                 alpha = progress
                 translationY = lerp((-20).dp, 0.dp, progress).toPx()
-                shadowElevation = 4.dp.toPx()
+                shadowElevation = headerShadowElevation.toPx()
                 shape = RectangleShape
             },
     ) {
@@ -160,13 +161,13 @@ fun DetailFloatingHeader(
                 )
             }
 
-            if (isIos) {
+            if (isIos && headerShadowElevation > 0.dp) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .height(0.5.dp)
-                        .background(Color.White.copy(alpha = 0.15f)),
+                        .background(Color.White.copy(alpha = 0.15f * (headerShadowElevation.value / 4f).coerceIn(0f, 1f))),
                 )
             }
         }

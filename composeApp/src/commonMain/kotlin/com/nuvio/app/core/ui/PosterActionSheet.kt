@@ -24,21 +24,24 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 fun NuvioWatchedBadge(
     modifier: Modifier = Modifier,
+    badgeSize: Dp = NuvioTokens.Icon.md,
+    iconSize: Dp = NuvioTokens.Icon.xs,
+    announce: Boolean = true,
 ) {
     val tokens = MaterialTheme.nuvio
     val palette = MaterialTheme.themePalette
     Box(
         modifier = modifier
-            .size(NuvioTokens.Icon.md)
+            .size(badgeSize)
             .clip(tokens.shapes.avatar)
             .background(palette.accentBrush()),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = Icons.Default.Visibility,
-            contentDescription = stringResource(Res.string.episodes_cd_watched),
+            contentDescription = if (announce) stringResource(Res.string.episodes_cd_watched) else null,
             tint = palette.onSecondary,
-            modifier = Modifier.size(NuvioTokens.Icon.xs),
+            modifier = Modifier.size(iconSize),
         )
     }
 }

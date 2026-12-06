@@ -31,7 +31,7 @@ import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
+import com.nuvio.app.core.ui.NuvioWatchedBadge
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.BasicTextField
@@ -453,15 +453,13 @@ internal fun EpisodeNavigationJumpSheet(
                                             maxLines = 1,
                                         )
                                         if (seen) {
-                                            Box(
-                                                Modifier.align(Alignment.BottomEnd)
-                                                    .padding(NuvioTokens.Space.s3)
-                                                    .clip(RoundedCornerShape(NuvioTokens.Radius.sm))
-                                                    .background(Color.Black.copy(alpha = 0.65f))
-                                                    .padding(NuvioTokens.Space.s4)
-                                                    .size(NuvioTokens.Space.s4)
-                                                    .clip(CircleShape)
-                                                    .background(tokens.colors.accent)
+                                            NuvioWatchedBadge(
+                                                modifier = Modifier.align(Alignment.BottomEnd)
+                                                    .padding(NuvioTokens.Space.s3),
+                                                badgeSize = 16.dp,
+                                                iconSize = 10.dp,
+                                                // The tile already announces its watched status.
+                                                announce = false,
                                             )
                                         }
                                         if (highlighted) {

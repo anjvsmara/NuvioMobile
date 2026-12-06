@@ -79,6 +79,11 @@ internal class CalendarRefreshEngine(
         val due = selected.filter {
             isCalendarDue(byId[it.contentId], snapshot.retries[it.contentId]?.retryAt, startedAt)
         }
+        // Local Calendar is screen-owned: leaving mid-batch cancels outstanding
+        // requests. Checkpoint each finished result so reopening does not fetch
+        // that same row again. Serialize writes and retain all lease/source guards.
+        // The remote-enabled path retains its existing batch publication contract.
+        val checkpointMutex = Mutex()
         for (batch in due.chunked(CALENDAR_FETCH_BATCH_SIZE)) {
             guard()
             val results = coroutineScope {
@@ -86,14 +91,24 @@ internal class CalendarRefreshEngine(
                     async {
                         fetchPermits.withPermit {
                             guard()
-                            target to fetch(target)
+                            val result = target to fetch(target)
+                            if (!allowRemote) {
+                                checkpointMutex.withLock {
+                                    guard()
+                                    snapshot = snapshot.withResults(listOf(result), now())
+                                    publish(snapshot)
+                                }
+                            }
+                            result
                         }
                     }
                 }.awaitAll()
             }
             guard()
-            snapshot = snapshot.withResults(results, now())
-            publish(snapshot)
+            if (allowRemote) {
+                snapshot = snapshot.withResults(results, now())
+                publish(snapshot)
+            }
         }
 
         if (allowRemote && !lease.owner.isAnonymous && snapshot.pending.isNotEmpty()) {

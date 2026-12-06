@@ -1,6 +1,11 @@
 package com.nuvio.app.features.calendar
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -111,6 +116,36 @@ class CalendarRefreshEngineTest {
         assertEquals(0, pullCalls)
         assertEquals(0, pushCalls)
         assertEquals(setOf(target.contentId), f.disk[account]?.pending)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun interruptedLocalBatchKeepsCompletedRowsAndDoesNotRefetchOnReopen() = runTest {
+        val f = Fixture(account)
+        val lease = assertNotNull(f.cache.bind(account))
+        val second = target.copy(contentId = "tt2")
+        var stall = true
+        val calls = mutableListOf<String>()
+        val engine = CalendarRefreshEngine(
+            f.cache, { timestamp },
+            fetch = { item ->
+                calls += item.contentId
+                if (item == second && stall) awaitCancellation()
+                schedule()
+            },
+            allowRemote = false,
+        )
+        val job = launch { engine.refresh(lease, listOf(target, second)) { true } }
+        runCurrent()
+        assertEquals(listOf(target.contentId), f.disk[account]?.series?.map { it.contentId })
+        job.cancelAndJoin()
+
+        stall = false
+        val next = assertNotNull(f.cache.bind(account, renewLease = true))
+        engine.refresh(next, listOf(target, second)) { true }
+        assertEquals(1, calls.count { it == target.contentId })
+        assertEquals(2, calls.count { it == second.contentId })
+        assertEquals(setOf(target.contentId, second.contentId), f.disk[account]?.series?.map { it.contentId }?.toSet())
     }
 
     @Test

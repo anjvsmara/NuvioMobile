@@ -121,11 +121,16 @@ internal fun CalendarRuntimeScreen(
     val airingDisplay = rememberAniListAiringDisplay(targetIds, enabled = ready)
     val today = calendarToday()
     val display = remember(raw, library.items, airingDisplay, ready, targetIds, today) {
-        if (ready) calendarSeriesForAniListDisplay(
-            raw, library.items.filter { it.id in targetIds }, airingDisplay?.projection,
-            airingDisplay?.completeSchedules.orEmpty(), today,
-        )
-        else emptyList()
+        if (ready) {
+            val eligibleLibrary = library.items.filter { it.id in targetIds }
+            calendarSeriesWithLibraryTitles(
+                calendarSeriesForAniListDisplay(
+                    raw, eligibleLibrary, airingDisplay?.projection,
+                    airingDisplay?.completeSchedules.orEmpty(), today,
+                ),
+                eligibleLibrary,
+            )
+        } else emptyList()
     }
     val allowSimklFallback = progressSource == WatchProgressSource.SIMKL && simklConnected
     val watched = remember(watchedState.watchedKeys, progress.entries, allowSimklFallback) {

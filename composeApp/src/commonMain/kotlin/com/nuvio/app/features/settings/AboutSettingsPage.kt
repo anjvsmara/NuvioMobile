@@ -96,10 +96,13 @@ internal fun LazyListScope.aboutSettingsContent(
             }
         }
     }
-    settingsFooterContent(isTablet)
+    settingsFooterContent(isTablet, showPinnedUpstream = true)
 }
 
-internal fun LazyListScope.settingsFooterContent(isTablet: Boolean) {
+internal fun LazyListScope.settingsFooterContent(
+    isTablet: Boolean,
+    showPinnedUpstream: Boolean = false,
+) {
     item {
         androidx.compose.foundation.layout.Column(
             modifier = Modifier
@@ -121,7 +124,8 @@ internal fun LazyListScope.settingsFooterContent(isTablet: Boolean) {
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "Upstream 1.1.0-beta.5 • Extra #26",
+                text = if (showPinnedUpstream) "Upstream 1.1.0-beta.5 • Extra #26"
+                else "Version Sync Upstream Latest • Extra #26",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

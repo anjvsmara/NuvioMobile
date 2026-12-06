@@ -1509,8 +1509,24 @@ fun MetaDetailsScreen(
                             }
                         }
 
+                        val pinEpisodeToolbar = if (horizontalEpisodes) horizontalToolbarPinned else listToolbarPinned
+                        val showPinnedEpisodeToolbar = pinEpisodeToolbar &&
+                            currentEpisodeListSeason != null && navigationEpisodes.isNotEmpty()
+                        val shadowTarget = episodeHeaderShadowTransferTarget(
+                            backgroundMode, showPinnedEpisodeToolbar,
+                            isHeroCollapsed.value && verticalBarWidth() == 0.dp,
+                        )
+                        val animatedShadowTransfer by animateFloatAsState(
+                            targetValue = shadowTarget,
+                            animationSpec = tween(durationMillis = 150, easing = LinearOutSlowInEasing),
+                            label = "detail_header_shadow_transfer",
+                        )
+                        val shadowTransfer = if (backgroundMode == MetaScreenBackgroundMode.Normal) 0f
+                            else animatedShadowTransfer
+
                         DetailHeaderOverlay(
                             meta = meta,
+                            headerShadowElevation = 4.dp * (1f - shadowTransfer),
                             isSaved = isSaved,
                             isHeroCollapsed = isHeroCollapsed,
                             backgroundColor = dominantBackdropColor.takeIf { dominantColorEnabled },
@@ -1533,8 +1549,7 @@ fun MetaDetailsScreen(
                             onToggleSaved = toggleSaved,
                         )
 
-                        val pinEpisodeToolbar = if (horizontalEpisodes) horizontalToolbarPinned else listToolbarPinned
-                        if (pinEpisodeToolbar && currentEpisodeListSeason != null && navigationEpisodes.isNotEmpty()) {
+                        if (showPinnedEpisodeToolbar) {
                             Box(Modifier.fillMaxWidth().padding(top = episodeToolbarTop).zIndex(1.5f).background(episodeToolbarColor)) {
                                 if (cinematicBackground && cinematicBackdrop != null) {
                                     // Clip the existing page artwork to the pinned toolbar.
@@ -1554,6 +1569,21 @@ fun MetaDetailsScreen(
                                     bottomPadding = 0.dp,
                                 ) {
                                     renderEpisodeToolbar(Modifier, Color.Transparent)
+                                }
+                                // A bottom-only shadow avoids introducing a new seam
+                                // between the two adjoining header surfaces.
+                                if (shadowTransfer > 0f) {
+                                    Box(
+                                        Modifier.align(Alignment.BottomCenter)
+                                            .offset(y = 4.dp)
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Black.copy(alpha = 0.20f * shadowTransfer), Color.Transparent),
+                                                ),
+                                            ),
+                                    )
                                 }
                             }
                         }
@@ -2053,9 +2083,16 @@ private fun MetaDetails.isSeriesLikeForEpisodeRatings(): Boolean {
     return hasNumberedEpisodes && normalizedType in setOf("series", "show", "tv", "tvshow")
 }
 
+internal fun episodeHeaderShadowTransferTarget(
+    mode: MetaScreenBackgroundMode,
+    pinned: Boolean,
+    floatingHeaderVisible: Boolean,
+): Float = if (mode != MetaScreenBackgroundMode.Normal && pinned && floatingHeaderVisible) 1f else 0f
+
 @Composable
 private fun DetailHeaderOverlay(
     meta: MetaDetails,
+    headerShadowElevation: Dp,
     isSaved: Boolean,
     isHeroCollapsed: State<Boolean>,
     backgroundColor: Color?,
@@ -2098,6 +2135,7 @@ private fun DetailHeaderOverlay(
             onBack = onBack,
             onToggleSaved = onToggleSaved,
             modifier = Modifier.zIndex(2f),
+            headerShadowElevation = headerShadowElevation,
         )
     }
 }

@@ -7,6 +7,18 @@ import kotlin.test.assertEquals
 
 class EpisodeToolbarColorTest {
     @Test
+    fun shadowTransfersOnlyWhenAnAdaptiveToolbarJoinsTheFloatingHeader() {
+        for (mode in listOf(MetaScreenBackgroundMode.Cinematic, MetaScreenBackgroundMode.DominantColor)) {
+            assertEquals(1f, episodeHeaderShadowTransferTarget(mode, pinned = true, floatingHeaderVisible = true))
+            assertEquals(0f, episodeHeaderShadowTransferTarget(mode, pinned = false, floatingHeaderVisible = true))
+            assertEquals(0f, episodeHeaderShadowTransferTarget(mode, pinned = true, floatingHeaderVisible = false))
+        }
+        assertEquals(0f, episodeHeaderShadowTransferTarget(
+            MetaScreenBackgroundMode.Normal, pinned = true, floatingHeaderVisible = true,
+        ))
+    }
+
+    @Test
     fun usesTheActiveThemeSurfaceOrDominantColorAtReadableContrast() {
         val background = Color(0xFF111111)
         val surface = Color(0xFF282B34)
