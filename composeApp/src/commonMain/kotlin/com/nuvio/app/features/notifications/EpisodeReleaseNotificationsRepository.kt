@@ -10,15 +10,18 @@ import com.nuvio.app.features.library.LibraryUiState
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.runBlocking
@@ -44,6 +47,7 @@ object EpisodeReleaseNotificationsRepository {
         encodeDefaults = true
     }
     private val refreshMutex = Mutex()
+    private val scheduleGeneration = MutableStateFlow(0L)
 
     private val _uiState = MutableStateFlow(EpisodeReleaseNotificationsUiState())
     val uiState: StateFlow<EpisodeReleaseNotificationsUiState> = _uiState.asStateFlow()
@@ -86,14 +90,15 @@ object EpisodeReleaseNotificationsRepository {
     }
 
     fun clearLocalState() {
+        val profileId = ProfileRepository.activeProfileId
+        scheduleGeneration.update { it + 1 }
         hasLoaded = false
         trackedShowsByKey = emptyMap()
         _uiState.value = EpisodeReleaseNotificationsUiState()
         scope.launch {
-            runCatching { EpisodeReleaseNotificationPlatform.clearScheduledEpisodeReleaseNotifications() }
-                .onFailure { error ->
-                    log.w { "Failed to clear scheduled episode release notifications: ${error.message}" }
-                }
+            refreshMutex.withLock {
+                clearScheduledNotifications(profileId)
+            }
         }
     }
 
@@ -117,12 +122,12 @@ object EpisodeReleaseNotificationsRepository {
 
     fun setEnabled(enabled: Boolean) {
         ensureLoaded()
+        val profileId = ProfileRepository.activeProfileId
+        val generation = scheduleGeneration.value
         scope.launch {
+            if (scheduleGeneration.value != generation || ProfileRepository.activeProfileId != profileId) return@launch
             if (!enabled) {
-                runCatching { EpisodeReleaseNotificationPlatform.clearScheduledEpisodeReleaseNotifications() }
-                    .onFailure { error ->
-                        log.w { "Failed to clear episode release notifications: ${error.message}" }
-                    }
+                scheduleGeneration.update { it + 1 }
                 _uiState.value = _uiState.value.copy(
                     isEnabled = false,
                     isLoading = false,
@@ -131,6 +136,11 @@ object EpisodeReleaseNotificationsRepository {
                     errorMessage = null,
                 )
                 persist()
+                refreshMutex.withLock {
+                    if (!_uiState.value.isEnabled || ProfileRepository.activeProfileId != profileId) {
+                        clearScheduledNotifications(profileId)
+                    }
+                }
                 return@launch
             }
 
@@ -144,6 +154,7 @@ object EpisodeReleaseNotificationsRepository {
                     log.e(error) { "Failed to request episode release notification permission" }
                 }
                 .getOrDefault(false)
+            if (scheduleGeneration.value != generation || ProfileRepository.activeProfileId != profileId) return@launch
 
             if (!granted) {
                 _uiState.value = _uiState.value.copy(
@@ -244,6 +255,7 @@ object EpisodeReleaseNotificationsRepository {
     }
 
     private fun loadFromDisk() {
+        scheduleGeneration.update { it + 1 }
         hasLoaded = true
 
         val payload = EpisodeReleaseNotificationsStorage.loadPayload().orEmpty().trim()
@@ -340,6 +352,11 @@ object EpisodeReleaseNotificationsRepository {
         refreshMutex.withLock {
             LibraryRepository.ensureLoaded()
 
+            val generation = scheduleGeneration.value
+            val profileId = ProfileRepository.activeProfileId
+            fun scopeCurrent(): Boolean =
+                scheduleGeneration.value == generation && ProfileRepository.activeProfileId == profileId
+
             val currentLibraryState = LibraryRepository.uiState.value
             val trackedShowsChanged = reconcileTrackedShows(currentLibraryState)
             if (trackedShowsChanged) {
@@ -351,12 +368,11 @@ object EpisodeReleaseNotificationsRepository {
                     log.w { "Failed to refresh episode release notification permission: ${error.message}" }
                 }
                 .getOrDefault(false)
+            if (!scopeCurrent()) return
 
             if (!_uiState.value.isEnabled || !permissionGranted) {
-                runCatching { EpisodeReleaseNotificationPlatform.clearScheduledEpisodeReleaseNotifications() }
-                    .onFailure { error ->
-                        log.w { "Failed to clear scheduled episode release notifications: ${error.message}" }
-                    }
+                clearScheduledNotifications(profileId)
+                if (!scopeCurrent()) return
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     permissionGranted = permissionGranted,
@@ -378,7 +394,8 @@ object EpisodeReleaseNotificationsRepository {
             )
 
             if (trackedShowsByKey.isEmpty()) {
-                runCatching { EpisodeReleaseNotificationPlatform.clearScheduledEpisodeReleaseNotifications() }
+                clearScheduledNotifications(profileId)
+                if (!scopeCurrent()) return
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     scheduledCount = 0,
@@ -394,18 +411,26 @@ object EpisodeReleaseNotificationsRepository {
             }
 
             val semaphore = Semaphore(metadataFetchConcurrency)
-            val requests = trackedShowsByKey.values.map { trackedShow ->
-                scope.async {
-                    semaphore.withPermit {
-                        buildRequestsForShow(trackedShow)
+            val requests = coroutineScope {
+                trackedShowsByKey.values.map { trackedShow ->
+                    async {
+                        semaphore.withPermit {
+                            buildRequestsForShow(trackedShow, profileId)
+                        }
                     }
-                }
-            }.awaitAll().flatten()
+                }.awaitAll().flatten().distinctBy { it.requestId }
+            }
+            if (!scopeCurrent() || !_uiState.value.isEnabled) return
 
             runCatching {
-                EpisodeReleaseNotificationPlatform.scheduleEpisodeReleaseNotifications(requests)
+                EpisodeReleaseNotificationPlatform.scheduleEpisodeReleaseNotifications(profileId, requests)
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 log.e(error) { "Failed to schedule episode release notifications" }
+            }
+            if (!scopeCurrent() || !_uiState.value.isEnabled) {
+                clearScheduledNotifications(profileId)
+                return
             }
 
             _uiState.value = _uiState.value.copy(
@@ -415,6 +440,16 @@ object EpisodeReleaseNotificationsRepository {
                 testTargetTitle = currentTestTarget()?.name,
                 errorMessage = null,
             )
+        }
+    }
+
+    private suspend fun clearScheduledNotifications(profileId: Int) {
+        try {
+            EpisodeReleaseNotificationPlatform.clearScheduledEpisodeReleaseNotifications(profileId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            log.w(error) { "Failed to clear scheduled episode release notifications" }
         }
     }
 
@@ -431,7 +466,10 @@ object EpisodeReleaseNotificationsRepository {
             ?: libraryItems.firstOrNull()
     }
 
-    private suspend fun buildRequestsForShow(trackedShow: TrackedFollowedShow): List<EpisodeReleaseNotificationRequest> {
+    private suspend fun buildRequestsForShow(
+        trackedShow: TrackedFollowedShow,
+        profileId: Int,
+    ): List<EpisodeReleaseNotificationRequest> {
         val meta = runCatching {
             MetaDetailsRepository.fetch(
                 type = trackedShow.contentType,
@@ -450,7 +488,7 @@ object EpisodeReleaseNotificationsRepository {
 
             EpisodeReleaseNotificationRequest(
                 requestId = buildEpisodeReleaseNotificationId(
-                    profileId = ProfileRepository.activeProfileId,
+                    profileId = profileId,
                     contentType = trackedShow.contentType,
                     contentId = trackedShow.contentId,
                     episodeId = episode.id,

@@ -64,8 +64,8 @@ internal actual object EpisodeReleaseNotificationPlatform {
         }
     }
 
-    actual suspend fun scheduleEpisodeReleaseNotifications(requests: List<EpisodeReleaseNotificationRequest>) {
-        clearScheduledEpisodeReleaseNotifications()
+    actual suspend fun scheduleEpisodeReleaseNotifications(profileId: Int, requests: List<EpisodeReleaseNotificationRequest>) {
+        clearScheduledEpisodeReleaseNotifications(profileId)
 
         val center = UNUserNotificationCenter.currentNotificationCenter()
         val scheduledIds = mutableListOf<String>()
@@ -91,17 +91,18 @@ internal actual object EpisodeReleaseNotificationPlatform {
 
         NSUserDefaults.standardUserDefaults.setObject(
             scheduledIds.joinToString(separator = "|"),
-            forKey = ProfileScopedKey.of(scheduledIdsKey),
+            forKey = ProfileScopedKey.of(scheduledIdsKey, profileId),
         )
     }
 
-    actual suspend fun clearScheduledEpisodeReleaseNotifications() {
-        val identifiers = trackedScheduledIds()
+    actual suspend fun clearScheduledEpisodeReleaseNotifications(profileId: Int) {
+        val key = ProfileScopedKey.of(scheduledIdsKey, profileId)
+        val identifiers = trackedScheduledIds(key)
         if (identifiers.isNotEmpty()) {
             UNUserNotificationCenter.currentNotificationCenter()
                 .removePendingNotificationRequestsWithIdentifiers(identifiers)
         }
-        NSUserDefaults.standardUserDefaults.removeObjectForKey(ProfileScopedKey.of(scheduledIdsKey))
+        NSUserDefaults.standardUserDefaults.removeObjectForKey(key)
     }
 
     actual suspend fun showTestNotification(request: EpisodeReleaseNotificationRequest) {
@@ -118,9 +119,9 @@ internal actual object EpisodeReleaseNotificationPlatform {
         UNUserNotificationCenter.currentNotificationCenter().addNotificationRequest(notificationRequest) { _ -> }
     }
 
-    private fun trackedScheduledIds(): List<String> =
+    private fun trackedScheduledIds(key: String): List<String> =
         NSUserDefaults.standardUserDefaults
-            .stringForKey(ProfileScopedKey.of(scheduledIdsKey))
+            .stringForKey(key)
             ?.split('|')
             ?.filter { value -> value.isNotBlank() }
             .orEmpty()

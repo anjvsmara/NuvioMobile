@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/extra-merge-audit.git"
           beta=4b8a33433630b175edabd3825e264a61dfb03d5a
-          expected_base=228e1fab929194ae7f3df5273165d080ca9115ee
+          expected_base="$beta"
           test "$(git rev-parse refs/heads/upstream-beta)" = "$beta"
           test "$(git rev-parse refs/heads/integration)" = "$GITHUB_SHA"
           test "$(git merge-base "$GITHUB_SHA" "$beta")" = "$expected_base"

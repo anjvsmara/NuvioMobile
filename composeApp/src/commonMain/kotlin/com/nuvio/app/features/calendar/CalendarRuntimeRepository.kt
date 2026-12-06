@@ -70,6 +70,13 @@ internal object CalendarRuntimeRepository {
     fun isCurrent(selected: CalendarSelection, lease: CalendarRefreshLease): Boolean =
         isReady(selected) && cache.isCurrent(lease)
 
+    fun clearSchedule(selected: CalendarSelection) = synchronized(lock) {
+        val owner = readyOwner()?.takeIf { gate.accepts(selected, it) } ?: return@synchronized
+        cache.removeOwner(owner) {
+            if (owner.canPersist) CalendarStorage.removePayload(owner)
+        }
+    }
+
     fun bind(selected: CalendarSelection, fingerprint: Int, sourcesCurrent: () -> Boolean): CalendarRefreshLease? {
         val owner = readyOwner()?.takeIf { gate.accepts(selected, it) } ?: return null
         if (!sourcesCurrent()) return null

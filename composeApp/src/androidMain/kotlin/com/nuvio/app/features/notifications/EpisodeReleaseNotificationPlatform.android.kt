@@ -135,13 +135,14 @@ internal actual object EpisodeReleaseNotificationPlatform {
         }
     }
 
-    actual suspend fun scheduleEpisodeReleaseNotifications(requests: List<EpisodeReleaseNotificationRequest>) {
+    actual suspend fun scheduleEpisodeReleaseNotifications(profileId: Int, requests: List<EpisodeReleaseNotificationRequest>) {
         val context = appContext ?: return
         ensureNotificationChannel()
 
         withContext(Dispatchers.IO) {
             val workManager = WorkManager.getInstance(context)
-            cancelTrackedWork(workManager)
+            val profileScheduledIdsKey = ProfileScopedKey.of(scheduledIdsKey, profileId)
+            cancelTrackedWork(workManager, profileScheduledIdsKey)
 
             val nowEpochMs = System.currentTimeMillis()
             val scheduledIds = mutableListOf<String>()
@@ -178,19 +179,20 @@ internal actual object EpisodeReleaseNotificationPlatform {
 
             preferences(context)
                 .edit()
-                .putStringSet(scopedScheduledIdsKey(), scheduledIds.toSet())
+                .putStringSet(profileScheduledIdsKey, scheduledIds.toSet())
                 .apply()
         }
     }
 
-    actual suspend fun clearScheduledEpisodeReleaseNotifications() {
+    actual suspend fun clearScheduledEpisodeReleaseNotifications(profileId: Int) {
         val context = appContext ?: return
         withContext(Dispatchers.IO) {
             val workManager = WorkManager.getInstance(context)
-            cancelTrackedWork(workManager)
+            val profileScheduledIdsKey = ProfileScopedKey.of(scheduledIdsKey, profileId)
+            cancelTrackedWork(workManager, profileScheduledIdsKey)
             preferences(context)
                 .edit()
-                .remove(scopedScheduledIdsKey())
+                .remove(profileScheduledIdsKey)
                 .apply()
         }
     }
@@ -263,10 +265,10 @@ internal actual object EpisodeReleaseNotificationPlatform {
         )
     }
 
-    private fun cancelTrackedWork(workManager: WorkManager) {
+    private fun cancelTrackedWork(workManager: WorkManager, profileScheduledIdsKey: String) {
         val context = appContext ?: return
         preferences(context)
-            .getStringSet(scopedScheduledIdsKey(), emptySet())
+            .getStringSet(profileScheduledIdsKey, emptySet())
             .orEmpty()
             .forEach { requestId ->
                 awaitOperation(workManager.cancelUniqueWork(uniqueWorkName(requestId)))
@@ -279,8 +281,6 @@ internal actual object EpisodeReleaseNotificationPlatform {
 
     private fun preferences(context: Context) =
         context.getSharedPreferences(platformPreferencesName, Context.MODE_PRIVATE)
-
-    private fun scopedScheduledIdsKey(): String = ProfileScopedKey.of(scheduledIdsKey)
 
     private fun triggerAtEpochMs(releaseDateIso: String): Long? = runCatching {
         LocalDate.parse(releaseDateIso)
