@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.NuvioScreen
 import com.nuvio.app.core.ui.NuvioScreenHeader
+import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.withVerticalBar
 import com.nuvio.app.features.home.components.HomeEmptyStateCard
@@ -76,6 +77,11 @@ internal fun CalendarAgendaPane(
     }
 
     val tokens = MaterialTheme.nuvio
+    // Keep a little scrollable context above the focused day, including when
+    // Today is initially the first item and earlier rows arrive later.
+    val focusTopPadding = tokens.spacing.listGap + NuvioTokens.Space.s32
+    val reserveAnchorSpace = !userScrolled && request != null &&
+        request.targetIndex > 0 && days[request.targetIndex].epochDay == state.today
     Column(Modifier.fillMaxSize().background(tokens.colors.background)) {
         NuvioScreenHeader(
             title = stringResource(Res.string.calendar_title),
@@ -86,7 +92,7 @@ internal fun CalendarAgendaPane(
             actions = { ViewModeButton(CalendarViewMode.AGENDA) { onShowMonth() } },
         )
         NuvioScreen(
-            topPadding = tokens.spacing.listGap,
+            topPadding = focusTopPadding,
             listState = listState,
             modifier = Modifier.weight(1f).testTag("calendar_list").nestedScroll(gesture),
         ) {
@@ -101,6 +107,7 @@ internal fun CalendarAgendaPane(
                 calendarAgendaContent(
                     state = state.copy(days = days),
                     listState = listState,
+                    reserveAnchorSpace = reserveAnchorSpace,
                     onEntryClick = onOpenSeries,
                 )
             }

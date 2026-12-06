@@ -39,16 +39,19 @@ private val DayPadding = 10.dp
 internal fun LazyListScope.calendarAgendaContent(
     state: CalendarUiState,
     listState: LazyListState,
+    reserveAnchorSpace: Boolean,
     onEntryClick: (CalendarEntry) -> Unit,
 ) {
     val todayIso = isoDateFromEpochDay(state.today)
     itemsIndexed(state.days, key = { _, day -> agendaKey(day.epochDay) }) { index, day ->
         Row(
-            // A short final day must still be able to align to the viewport top.
-            // A minimum last-day height prevents LazyColumn's end clamping
-            // from exposing older rows above the selected day.
+            // Only automatic Today positioning may reserve extra tail space.
+            // Manual scrolling uses natural row heights and normal end clamping.
             modifier = Modifier
-                .then(if (index == state.days.lastIndex) Modifier.fillParentMaxHeight() else Modifier)
+                .then(
+                    if (reserveAnchorSpace && index == state.days.lastIndex) Modifier.fillParentMaxHeight()
+                    else Modifier,
+                )
                 .testTag(agendaKey(day.epochDay))
                 .fillMaxWidth().padding(vertical = DayPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

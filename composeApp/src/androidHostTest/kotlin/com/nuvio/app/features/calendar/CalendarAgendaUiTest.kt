@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.time.isoEpochDay
 import com.nuvio.app.core.time.isoDateFromEpochDay
 import com.nuvio.app.core.ui.NuvioTheme
@@ -134,6 +136,45 @@ class CalendarAgendaUiTest {
         compose.runOnIdle { ui.value = state(dates, true, mapOf(today - 1 to 9, today to 2)) }
         val updatedTop = compose.onNodeWithTag(agendaKey(today)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
         assertTrue(kotlin.math.abs(updatedTop - initialTop) <= 2f, "Earlier rows cannot displace Today")
+    }
+
+    @Test
+    fun todayHasScrollableContextBelowHeader() {
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(
+                    state(listOf(today - 1, today, today + 1, today + 2), true),
+                    onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA,
+                )
+            }
+        }
+        val target = compose.onNodeWithTag(agendaKey(today)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val header = compose.onNodeWithTag(CALENDAR_HEADER_KEY).fetchSemanticsNode().boundsInRoot
+        val context = with(compose.density) { 32.dp.toPx() }
+        assertTrue(target.top >= header.bottom + context - 2f, "Today should have context below the fixed header")
+    }
+
+    @Test
+    fun manualScrollToLastShortDayUsesNaturalHeight() {
+        val dates = (today - 2..today + 7).toList()
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(
+                    state(dates, true, dates.associateWith { if (it == dates.last()) 1 else 2 }),
+                    onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA,
+                )
+            }
+        }
+        val list = compose.onNodeWithTag("calendar_list")
+        repeat(10) {
+            list.performTouchInput { swipeUp(durationMillis = 600) }
+            compose.waitForIdle()
+        }
+        val last = compose.onNodeWithTag(agendaKey(dates.last())).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val previous = compose.onNodeWithTag(agendaKey(dates[dates.lastIndex - 1])).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val viewport = list.fetchSemanticsNode().boundsInRoot
+        assertTrue(last.top > (viewport.top + viewport.bottom) / 2f, "A short last day must not fill the viewport")
+        assertTrue(previous.top < last.top, "Earlier content should remain visible at the natural end")
     }
 
     @Test
