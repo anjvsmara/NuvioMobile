@@ -62,7 +62,8 @@ internal fun CalendarDestination(route: CalendarRoute, navController: NuvioNavig
                 )
             }
             else -> CalendarScreen(
-                state = buildCalendarUiState(emptyList(), calendarToday(), isRefreshing = true, hasRefreshed = false),
+                state = buildCalendarUiState(emptyList(), calendarToday(), isRefreshing = false, hasRefreshed = false),
+                profileUnavailable = true,
                 onBack = onBack,
                 onOpenSeries = {},
             )

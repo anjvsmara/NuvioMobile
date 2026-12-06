@@ -55,6 +55,21 @@ class CalendarAgendaUiTest {
     }
 
     @Test
+    fun unavailableProfileNeverShowsStaleCalendarRows() {
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(
+                    state(listOf(today), true),
+                    onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA,
+                    profileUnavailable = true,
+                )
+            }
+        }
+        compose.onNodeWithTag("calendar_profile_unavailable").assertIsDisplayed()
+        compose.onNodeWithTag(agendaKey(today)).assertDoesNotExist()
+    }
+
+    @Test
     fun warmAgendaWithoutTodayShowsNextScheduledDay() {
         compose.setContent {
             NuvioTheme {

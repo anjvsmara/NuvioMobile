@@ -62,7 +62,7 @@ internal fun CalendarRuntimeScreen(
     // Match the old Extra invalidation strategy. Do not store addon URLs or TMDB credentials.
     val fingerprint = listOf(enabledUrls, tmdb, tracking, library.sourceMode, progressSource).hashCode()
     val targets = remember(library.items) {
-        calendarTargets(library.items, emptyList(), EpisodeReleaseDatePlatform.nowEpochMs())
+        calendarLocalLibraryTargets(library.items, EpisodeReleaseDatePlatform.nowEpochMs())
     }
     val targetIds = remember(targets) { targets.mapTo(HashSet()) { it.contentId } }
     val owned by CalendarRuntimeRepository.state.collectAsState()
@@ -83,7 +83,7 @@ internal fun CalendarRuntimeScreen(
     val inputSimklAuth = simklAuth
     fun sourceValuesCurrent(): Boolean =
         CalendarRuntimeRepository.isReady(selected) &&
-            LibraryRepository.uiState.value == inputLibrary &&
+            LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary) &&
             AddonRepository.uiState.value.addons.filter { it.enabled }.map { it.manifestUrl } == inputUrls &&
             TmdbSettingsRepository.uiState.value == inputTmdb &&
             TrackingSettingsRepository.uiState.value == inputTracking &&
@@ -113,7 +113,7 @@ internal fun CalendarRuntimeScreen(
         }
     }
 
-    val ready = sourceValuesCurrent() && LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary)
+    val ready = sourceValuesCurrent()
     val raw = owned?.takeIf {
         ready && it.lease == lease && CalendarRuntimeRepository.isCurrent(selected, it.lease) &&
             it.snapshot.metadataSourceFingerprint == fingerprint
@@ -141,6 +141,7 @@ internal fun CalendarRuntimeScreen(
     }
     CalendarScreen(
         state = ui,
+        profileUnavailable = !ready && library.isLoaded && !library.isLoading,
         onBack = onBack,
         onOpenSeries = { entry ->
             if (sourceValuesCurrent() && LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary)) onOpenSeries(entry)

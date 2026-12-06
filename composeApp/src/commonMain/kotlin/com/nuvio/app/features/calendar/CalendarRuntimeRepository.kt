@@ -10,8 +10,9 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Screen-owned Calendar runtime. The active profile must finish its synchronous
- * repository switch before it can bind. The new engine is local-only until
- * RPC authentication/fallback and server contract are verified.
+ * repository switch before it can bind. Extra #26 intentionally keeps remote
+ * Calendar RPC disabled (approved scope); other tracking sync is unchanged.
+ * A future release may enable it only after server and transport verification.
  */
 internal object CalendarRuntimeRepository {
     private val lock = SynchronizedObject()

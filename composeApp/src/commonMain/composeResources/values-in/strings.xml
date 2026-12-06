@@ -1497,4 +1497,6 @@
     <string name="stream_info_player_engine">Mesin Pemutar</string>
     <string name="player_android_libmpv_output_gpu_next_desc">Renderer libmpv modern dengan pemrosesan berkualitas lebih tinggi.</string>
     <string name="player_android_libmpv_output_gpu_desc">Renderer kompatibilitas untuk perangkat yang bermasalah dengan GPU next.</string>
+    <string name="calendar_profile_unavailable_title">Kalender belum siap</string>
+    <string name="calendar_profile_unavailable_message">Kembali, pilih ulang profil Anda, lalu buka Kalender lagi. Jadwal tidak ditampilkan sampai profil siap.</string>
 </resources>

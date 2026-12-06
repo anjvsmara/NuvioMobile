@@ -82,6 +82,15 @@ internal fun calendarTargets(
     return targets.take(limit) + upcomingPastLimit
 }
 
+/**
+ * Extra #26 local Calendar keeps all eligible saved series rather than silently
+ * dropping entries after the upstream 150-target history+library limit.
+ * Retain Beta status/read-only-list/server filters and priority. Do not expand
+ * this local screen into watch-history/premiere discovery.
+ */
+internal fun calendarLocalLibraryTargets(library: List<LibraryItem>, nowMs: Long): List<CalendarTarget> =
+    calendarTargets(library, emptyList(), nowMs, limit = library.size)
+
 private fun LibraryItem.toCalendarTarget(): CalendarTarget = CalendarTarget(
     contentId = id,
     contentType = type,

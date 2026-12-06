@@ -44,6 +44,8 @@ import kotlinx.coroutines.flow.first
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_empty_subtitle
 import nuvio.composeapp.generated.resources.calendar_empty_title
+import nuvio.composeapp.generated.resources.calendar_profile_unavailable_title
+import nuvio.composeapp.generated.resources.calendar_profile_unavailable_message
 import nuvio.composeapp.generated.resources.calendar_title
 import nuvio.composeapp.generated.resources.calendar_view_agenda
 import nuvio.composeapp.generated.resources.calendar_view_month
@@ -57,6 +59,7 @@ fun CalendarScreen(
     onBack: () -> Unit,
     onOpenSeries: (CalendarEntry) -> Unit,
     initialViewMode: CalendarViewMode? = null,
+    profileUnavailable: Boolean = false,
 ) {
     var viewMode by remember {
         mutableStateOf(initialViewMode ?: resolveCalendarViewMode(CalendarStorage.loadViewMode(), null))
@@ -67,7 +70,7 @@ fun CalendarScreen(
     val listState = rememberLazyListState()
     val collapse = remember { MonthCollapse() }
     var headerHeight by remember { mutableIntStateOf(0) }
-    val showMonth = viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
+    val showMonth = !profileUnavailable && viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
 
     // A fresh Agenda opening gets one automatic position. A user's gesture
     // cancels it, even while the schedule is still loading progressively.
@@ -96,8 +99,8 @@ fun CalendarScreen(
         }
     }
 
-    LaunchedEffect(viewMode, agendaTarget, state.days, headerHeight, agendaUserScrolled, agendaPositioned) {
-        if (viewMode != CalendarViewMode.AGENDA || agendaPositioned || agendaUserScrolled ||
+    LaunchedEffect(viewMode, agendaTarget, state.days, headerHeight, agendaUserScrolled, agendaPositioned, profileUnavailable) {
+        if (profileUnavailable || viewMode != CalendarViewMode.AGENDA || agendaPositioned || agendaUserScrolled ||
             agendaTarget == null || headerHeight <= 0
         ) return@LaunchedEffect
 
@@ -186,6 +189,14 @@ fun CalendarScreen(
             }
         }
         when {
+            profileUnavailable -> item(key = "calendar_profile_unavailable") {
+                Box(Modifier.testTag("calendar_profile_unavailable")) {
+                    HomeEmptyStateCard(
+                        title = stringResource(Res.string.calendar_profile_unavailable_title),
+                        message = stringResource(Res.string.calendar_profile_unavailable_message),
+                    )
+                }
+            }
             state.isLoading -> item(key = "calendar_loading") {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(320.dp),
