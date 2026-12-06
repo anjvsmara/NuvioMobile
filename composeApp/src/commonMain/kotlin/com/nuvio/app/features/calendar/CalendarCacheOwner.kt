@@ -9,23 +9,26 @@ internal data class CalendarCacheOwner(
     val accountId: String,
     val profileId: Int,
     val isAnonymous: Boolean,
+    val backendUrl: String,
 ) {
     init {
         require(accountId.isNotBlank())
         require(profileId > 0)
+        require(backendUrl.isNotBlank())
     }
 
     internal val storageKey: String
-        get() = "calendar_payload_v2_${if (isAnonymous) "guest" else "account"}_${accountId.length}_${accountId}_$profileId"
+        get() = "calendar_payload_v2_${if (isAnonymous) "guest" else "account"}_${accountId.length}_${accountId}_${backendUrl.length}_${backendUrl}_$profileId"
 }
 
 internal fun calendarCacheOwner(
     accountId: String?,
     profileId: Int,
     isAnonymous: Boolean,
+    backendUrl: String,
 ): CalendarCacheOwner? =
-    accountId?.takeIf { it.isNotBlank() && profileId > 0 }
-        ?.let { CalendarCacheOwner(it, profileId, isAnonymous) }
+    accountId?.takeIf { it.isNotBlank() && profileId > 0 && backendUrl.isNotBlank() }
+        ?.let { CalendarCacheOwner(it, profileId, isAnonymous, backendUrl.trimEnd('/')) }
 
 /** The v1 Extra view mode is a preference, not account data or a snapshot. */
 internal fun resolveCalendarViewMode(current: String?, legacy: String?): CalendarViewMode =
