@@ -126,6 +126,7 @@ import com.nuvio.app.features.details.components.HorizontalEpisodeNavigation
 import com.nuvio.app.features.details.components.episodeToolbarContainerColor
 import com.nuvio.app.features.anilist.LocalAniListAiringDisplay
 import com.nuvio.app.features.anilist.rememberAniListAiringDisplay
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.simkl.SimklAuthRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.details.components.EPISODE_NAV_TOOLBAR_KEY
@@ -271,11 +272,17 @@ fun MetaDetailsScreen(
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var autoLoadAttempted by remember(type, id) { mutableStateOf(false) }
     var observedOfflineState by remember(type, id) { mutableStateOf(false) }
-    var selectedEpisodeForActions by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
-    var selectedEpisodeZoomAnchor by remember(type, id) { mutableStateOf<PosterZoomAnchor?>(null) }
+    val effectiveWatchSource by WatchProgressRepository.activeSourceState.collectAsStateWithLifecycle()
+    val simklAuthenticated by SimklAuthRepository.isAuthenticated.collectAsStateWithLifecycle()
+    val allowSimklWatchedFallback = effectiveWatchSource == WatchProgressSource.SIMKL && simklAuthenticated
+    val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
+    val actionProfile = profileState.activeProfile?.let { it.id to it.userId }
+    val actionSelection by CalendarRuntimeRepository.selection.collectAsStateWithLifecycle()
+    var selectedEpisodeForActions by remember(type, id, actionProfile, actionSelection) { mutableStateOf<MetaVideo?>(null) }
+    var selectedEpisodeZoomAnchor by remember(type, id, actionProfile, actionSelection) { mutableStateOf<PosterZoomAnchor?>(null) }
     var episodeToRate by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
     val episodeOverlayHazeState = rememberHazeState()
-    var selectedSeasonForActions by remember(type, id) { mutableStateOf<Int?>(null) }
+    var selectedSeasonForActions by remember(type, id, actionProfile, actionSelection) { mutableStateOf<Int?>(null) }
     val commentsEnabled by remember {
         TraktCommentsSettings.ensureLoaded()
         TraktCommentsSettings.enabled
@@ -1019,9 +1026,6 @@ fun MetaDetailsScreen(
                 }
                 val listState = rememberLazyListState()
                 val navigationEpisodes = episodeListGroupedEpisodes[currentEpisodeListSeason].orEmpty()
-                val effectiveWatchSource by WatchProgressRepository.activeSourceState.collectAsStateWithLifecycle()
-                val simklAuthenticated by SimklAuthRepository.isAuthenticated.collectAsStateWithLifecycle()
-                val allowSimklWatchedFallback = effectiveWatchSource == WatchProgressSource.SIMKL && simklAuthenticated
                 val navigationWatched = remember(meta, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                     { video: MetaVideo ->
                         isEpisodeWatchedForActions(meta, video, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback)
@@ -1031,11 +1035,11 @@ fun MetaDetailsScreen(
                     navigationEpisodes.sortedBy { it.episode ?: Int.MAX_VALUE }
                 }
                 val navigationRowKeys = remember(sortedNavigationEpisodes) { episodeNavigationRowKeys(sortedNavigationEpisodes) }
-                var navigationSheet by remember(meta.id) { mutableStateOf<String?>(null) }
-                var lastJumpBySeason by remember(meta.id) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
-                var pendingSeasonJump by remember(meta.id) { mutableStateOf<Triple<Int, MetaVideo, Int>?>(null) }
+                var navigationSheet by remember(meta.id, actionProfile, actionSelection) { mutableStateOf<String?>(null) }
+                var lastJumpBySeason by remember(meta.id, actionProfile, actionSelection) { mutableStateOf<Map<Int, Int>>(emptyMap()) }
+                var pendingSeasonJump by remember(meta.id, actionProfile, actionSelection) { mutableStateOf<Triple<Int, MetaVideo, Int>?>(null) }
                 var horizontalJumpSequence by remember(meta.id) { mutableLongStateOf(0L) }
-                var pendingHorizontalJump by remember(meta.id, horizontalEpisodes) { mutableStateOf<HorizontalEpisodeJump?>(null) }
+                var pendingHorizontalJump by remember(meta.id, horizontalEpisodes, actionProfile, actionSelection) { mutableStateOf<HorizontalEpisodeJump?>(null) }
                 var horizontalToolbarPinned by remember(meta.id, horizontalEpisodes) { mutableStateOf(false) }
                 val heroStretchState = rememberHeroStretchState(listState)
                 val density = LocalDensity.current
@@ -1549,12 +1553,13 @@ fun MetaDetailsScreen(
                         selectedEpisodeForActions
                             ?.takeIf { selectedEpisodeZoomAnchor == null }
                             ?.let { selectedEpisode ->
-                            val isSelectedEpisodeWatched = remember(meta, selectedEpisode, watchedUiState.watchedKeys, progressByVideoId) {
+                            val isSelectedEpisodeWatched = remember(meta, selectedEpisode, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                                 isEpisodeWatchedForActions(
                                     meta = meta,
                                     episode = selectedEpisode,
                                     watchedKeys = watchedUiState.watchedKeys,
                                     progressByVideoId = progressByVideoId,
+                                    allowSimklFallback = allowSimklWatchedFallback,
                                 )
                             }
                             val previousEpisodes = remember(meta, selectedEpisode, todayIsoDate) {
@@ -1569,20 +1574,22 @@ fun MetaDetailsScreen(
                                     todayIsoDate = todayIsoDate,
                                 )
                             }
-                            val arePreviousEpisodesWatched = remember(previousEpisodes, watchedUiState.watchedKeys, progressByVideoId) {
+                            val arePreviousEpisodesWatched = remember(previousEpisodes, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                                 areEpisodesWatchedForActions(
                                     meta = meta,
                                     episodes = previousEpisodes,
                                     watchedKeys = watchedUiState.watchedKeys,
                                     progressByVideoId = progressByVideoId,
+                                    allowSimklFallback = allowSimklWatchedFallback,
                                 )
                             }
-                            val isSeasonWatched = remember(seasonEpisodes, watchedUiState.watchedKeys, progressByVideoId) {
+                            val isSeasonWatched = remember(seasonEpisodes, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                                 areEpisodesWatchedForActions(
                                     meta = meta,
                                     episodes = seasonEpisodes,
                                     watchedKeys = watchedUiState.watchedKeys,
                                     progressByVideoId = progressByVideoId,
+                                    allowSimklFallback = allowSimklWatchedFallback,
                                 )
                             }
                             EpisodeWatchedActionSheet(
@@ -1640,21 +1647,23 @@ fun MetaDetailsScreen(
                                         season > 0 && season < normalizedSelectedSeason
                                     }
                             }
-                            val isSeasonWatched = remember(seasonEpisodes, watchedUiState.watchedKeys, progressByVideoId) {
+                            val isSeasonWatched = remember(seasonEpisodes, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                                 areEpisodesWatchedForActions(
                                     meta = meta,
                                     episodes = seasonEpisodes,
                                     watchedKeys = watchedUiState.watchedKeys,
                                     progressByVideoId = progressByVideoId,
+                                    allowSimklFallback = allowSimklWatchedFallback,
                                 )
                             }
-                            val canMarkPreviousSeasons = remember(previousSeasonEpisodes, watchedUiState.watchedKeys, progressByVideoId) {
+                            val canMarkPreviousSeasons = remember(previousSeasonEpisodes, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                                 previousSeasonEpisodes.any { episode ->
                                     !isEpisodeWatchedForActions(
                                         meta = meta,
                                         episode = episode,
                                         watchedKeys = watchedUiState.watchedKeys,
                                         progressByVideoId = progressByVideoId,
+                                        allowSimklFallback = allowSimklWatchedFallback,
                                     )
                                 }
                             }
@@ -1831,12 +1840,13 @@ fun MetaDetailsScreen(
         val zoomAnchor = selectedEpisodeZoomAnchor
         if (meta != null && selectedEpisode != null && zoomAnchor != null) {
             val todayIsoDate = CurrentDateProvider.todayIsoDate()
-            val isSelectedEpisodeWatched = remember(meta, selectedEpisode, watchedUiState.watchedKeys, progressByVideoId) {
+            val isSelectedEpisodeWatched = remember(meta, selectedEpisode, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                 isEpisodeWatchedForActions(
                     meta = meta,
                     episode = selectedEpisode,
                     watchedKeys = watchedUiState.watchedKeys,
                     progressByVideoId = progressByVideoId,
+                    allowSimklFallback = allowSimklWatchedFallback,
                 )
             }
             val previousEpisodes = remember(meta, selectedEpisode, todayIsoDate) {
@@ -1851,20 +1861,22 @@ fun MetaDetailsScreen(
                     todayIsoDate = todayIsoDate,
                 )
             }
-            val arePreviousEpisodesWatched = remember(previousEpisodes, watchedUiState.watchedKeys, progressByVideoId) {
+            val arePreviousEpisodesWatched = remember(previousEpisodes, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                 areEpisodesWatchedForActions(
                     meta = meta,
                     episodes = previousEpisodes,
                     watchedKeys = watchedUiState.watchedKeys,
                     progressByVideoId = progressByVideoId,
+                    allowSimklFallback = allowSimklWatchedFallback,
                 )
             }
-            val isSeasonWatched = remember(seasonEpisodes, watchedUiState.watchedKeys, progressByVideoId) {
+            val isSeasonWatched = remember(seasonEpisodes, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                 areEpisodesWatchedForActions(
                     meta = meta,
                     episodes = seasonEpisodes,
                     watchedKeys = watchedUiState.watchedKeys,
                     progressByVideoId = progressByVideoId,
+                    allowSimklFallback = allowSimklWatchedFallback,
                 )
             }
             val seasonLabel = selectedEpisode.season?.let {
@@ -2080,7 +2092,7 @@ private fun isEpisodeWatchedForActions(
     episode: MetaVideo,
     watchedKeys: Set<String>,
     progressByVideoId: Map<String, WatchProgressEntry>,
-    allowSimklFallback: Boolean = true,
+    allowSimklFallback: Boolean,
 ): Boolean {
     val episodeVideoId = buildPlaybackVideoId(
         parentMetaId = meta.id,
@@ -2103,12 +2115,14 @@ private fun areEpisodesWatchedForActions(
     episodes: Collection<MetaVideo>,
     watchedKeys: Set<String>,
     progressByVideoId: Map<String, WatchProgressEntry>,
+    allowSimklFallback: Boolean,
 ): Boolean = episodes.isNotEmpty() && episodes.all { episode ->
     isEpisodeWatchedForActions(
         meta = meta,
         episode = episode,
         watchedKeys = watchedKeys,
         progressByVideoId = progressByVideoId,
+        allowSimklFallback = allowSimklFallback,
     )
 }
 

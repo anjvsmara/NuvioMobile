@@ -19,6 +19,7 @@ internal fun calendarSeriesForAniListDisplay(
     library: List<LibraryItem>,
     projection: AniListProjection?,
     completeSchedules: Map<Long, Map<Int, AniListAiringStamp>> = emptyMap(),
+    today: Long = calendarToday(),
 ): List<CalendarSeries> {
     if (projection == null) return raw
     val result = raw.map { series ->
@@ -32,46 +33,50 @@ internal fun calendarSeriesForAniListDisplay(
         if (episodes == series.episodes) series else series.copy(episodes = episodes)
     }.toMutableList()
 
-    // Retain the legacy Extra behavior of displaying an exact known next episode even
-    // when an addon has not returned that episode yet. Never guess a mapping.
+    // Add display-only rows for scheduled episodes missing from the addon.
     for (item in library.distinctBy { it.type to it.id }) {
         if (item.trackingProviderId != "anilist" ||
             item.type.lowercase() !in setOf("series", "tv", "show", "tvshow")
         ) continue
         val representative = item.trackingProviderItemId?.removePrefix("anilist:")?.toLongOrNull()
         val mediaIds = (projection.franchiseMediaIds(item.id) + listOfNotNull(representative)).distinct()
+        val index = result.indexOfFirst { it.contentId == item.id && it.contentType == item.type }
+        val existing = result.getOrNull(index)
+        val episodes = existing?.episodes.orEmpty().toMutableList()
+        val videoIds = episodes.mapTo(HashSet()) { it.videoId }
+        val episodeCoordinates = episodes.mapTo(HashSet()) { it.season to it.episode }
         for (mediaId in mediaIds) {
             val entry = projection.entryByMediaId[mediaId] ?: continue
             if (entry.status.equals("PAUSED", true) || entry.status.equals("DROPPED", true)) continue
-            val next = entry.currentAiringStamp() ?: continue
-            val stamp = if (mediaId in completeSchedules) {
-                completeSchedules[mediaId]?.get(next.episode) ?: continue
-            } else next
+            val complete = completeSchedules[mediaId]
+            val stamps = complete?.values ?: listOfNotNull(entry.currentAiringStamp())
             val mapping = projection.mapping(mediaId) ?: continue
-            val (season, number) = mapping.coordinates(item.id, stamp.episode)
-            if (season <= 0 || number <= 0) continue
-            val videoId = aniListVideoId(item.id, season, number)
-            val identity = exactDisplayEpisode(projection, item.id, videoId, season, number) ?: continue
-            if (identity.mediaId != mediaId || identity.animeEpisode != stamp.episode) continue
-            val date = stamp.iso() ?: continue
-            val index = result.indexOfFirst { it.contentId == item.id && it.contentType == item.type }
-            val existing = result.getOrNull(index)
-            if (existing?.episodes.orEmpty().any {
-                    it.videoId == videoId || (it.season == season && it.episode == number)
-                }) continue
-            val episode = CalendarEpisode(
-                videoId = videoId, season = season, episode = number,
-                released = date, thumbnail = item.banner ?: item.poster,
-            )
-            if (existing != null) {
-                result[index] = existing.copy(episodes = existing.episodes + episode)
-            } else {
-                result += CalendarSeries(
-                    contentId = item.id, contentType = item.type, name = item.name,
-                    poster = item.poster, background = item.banner, logo = item.logo,
-                    episodes = listOf(episode), fetchedAt = 0L, nextRefreshAt = 0L,
+            for (stamp in stamps) {
+                if (complete != null && calendarToday(stamp.airingAt * 1_000L) !in today..(today + CALENDAR_FUTURE_DAYS)) continue
+                val (season, number) = mapping.coordinates(item.id, stamp.episode)
+                if (season <= 0 || number <= 0) continue
+                val videoId = aniListVideoId(item.id, season, number)
+                val identity = exactDisplayEpisode(projection, item.id, videoId, season, number) ?: continue
+                if (identity.mediaId != mediaId || identity.animeEpisode != stamp.episode) continue
+                val date = stamp.iso() ?: continue
+                if (videoId in videoIds || (season to number) in episodeCoordinates) continue
+                videoIds += videoId
+                episodeCoordinates += season to number
+                episodes += CalendarEpisode(
+                    videoId = videoId, season = season, episode = number,
+                    released = date, thumbnail = item.banner ?: item.poster,
                 )
             }
+        }
+        if (episodes.size == existing?.episodes.orEmpty().size) continue
+        if (existing != null) {
+            result[index] = existing.copy(episodes = episodes)
+        } else {
+            result += CalendarSeries(
+                contentId = item.id, contentType = item.type, name = item.name,
+                poster = item.poster, background = item.banner, logo = item.logo,
+                episodes = episodes, fetchedAt = 0L, nextRefreshAt = 0L,
+            )
         }
     }
     return result

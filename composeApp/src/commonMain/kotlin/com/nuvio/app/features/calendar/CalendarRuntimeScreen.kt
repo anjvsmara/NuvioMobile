@@ -119,10 +119,11 @@ internal fun CalendarRuntimeScreen(
             it.snapshot.metadataSourceFingerprint == fingerprint
     }?.snapshot?.series.orEmpty().filter { it.contentId in targetIds }
     val airingDisplay = rememberAniListAiringDisplay(targetIds, enabled = ready)
-    val display = remember(raw, library.items, airingDisplay, ready, targetIds) {
+    val today = calendarToday()
+    val display = remember(raw, library.items, airingDisplay, ready, targetIds, today) {
         if (ready) calendarSeriesForAniListDisplay(
             raw, library.items.filter { it.id in targetIds }, airingDisplay?.projection,
-            airingDisplay?.completeSchedules.orEmpty(),
+            airingDisplay?.completeSchedules.orEmpty(), today,
         )
         else emptyList()
     }
@@ -130,7 +131,6 @@ internal fun CalendarRuntimeScreen(
     val watched = remember(watchedState.watchedKeys, progress.entries, allowSimklFallback) {
         CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progress.entries), allowSimklFallback)
     }
-    val today = calendarToday()
     val ui = remember(display, today, completed, ready, artwork.useEpisodeThumbnails, details.blurUnwatchedEpisodes, watched) {
         buildCalendarUiState(
             series = display, today = today, isRefreshing = !completed || !ready,

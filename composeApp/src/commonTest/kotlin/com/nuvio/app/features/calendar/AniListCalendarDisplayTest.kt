@@ -1,5 +1,6 @@
 package com.nuvio.app.features.calendar
 
+import com.nuvio.app.features.anilist.AniListAiringStamp
 import com.nuvio.app.features.anilist.AniListAiringEpisode
 import com.nuvio.app.features.anilist.AniListEntry
 import com.nuvio.app.features.anilist.AniListListStatus
@@ -83,5 +84,26 @@ class AniListCalendarDisplayTest {
     fun unmatchedVideoIdFallsBackAndDoesNotDuplicateEpisodeCoordinates() {
         val raw = listOf(series(10, "unmatched"))
         assertEquals(raw, calendarSeriesForAniListDisplay(raw, listOf(item()), projection()))
+    }
+    @Test
+    fun completeScheduleAddsMultipleMissingEpisodesWithinCalendarWindow() {
+        val timestamp = Instant.parse(date).epochSeconds
+        val today = calendarToday(timestamp * 1_000L)
+        val complete = mapOf(42L to mapOf(
+            9 to AniListAiringStamp(42, 9, timestamp - 3 * 86_400L),
+            10 to AniListAiringStamp(42, 10, timestamp),
+            11 to AniListAiringStamp(42, 11, timestamp + 7 * 86_400L),
+            12 to AniListAiringStamp(42, 12, timestamp + 130 * 86_400L),
+        ))
+        val raw = listOf(series(10))
+        val output = calendarSeriesForAniListDisplay(raw, listOf(item()), projection(), complete, today).single()
+        assertEquals(listOf(10, 11), output.episodes.map { it.episode })
+        assertEquals(listOf(original), raw.single().episodes.map { it.released })
+        assertTrue(calendarSeriesForAniListDisplay(
+            emptyList(), listOf(item()), projection(), mapOf(42L to emptyMap()), today,
+        ).isEmpty())
+        assertTrue(calendarSeriesForAniListDisplay(
+            emptyList(), listOf(item()), projection("PAUSED"), complete, today,
+        ).isEmpty())
     }
 }
