@@ -138,13 +138,30 @@ internal fun CalendarRuntimeScreen(
             )
         } else emptyList()
     }
+    // A presentation window belongs to exactly the current selection and
+    // source inputs. Losing the bound snapshot also discards held rows.
+    val presentationScope = remember(
+        selected, inputLibrary, inputUrls, inputTmdb, inputTracking,
+        inputProgressSource, inputAniListScope, inputSimklAuth, lease,
+        ready, displayReady, boundSnapshot != null, targetIds, today,
+    ) { Any() }
+    val presented = rememberCalendarPresentation(
+        latest = display,
+        scope = presentationScope,
+        active = displayReady && boundSnapshot != null,
+        completed = completed,
+    )
+    val presentedDisplay = if (
+        sourceValuesCurrent() &&
+        (lease == null || lease?.let { CalendarRuntimeRepository.isCurrent(selected, it) } == true)
+    ) presented else emptyList()
     val allowSimklFallback = progressSource == WatchProgressSource.SIMKL && simklConnected
     val watched = remember(watchedState.watchedKeys, progress.entries, allowSimklFallback) {
         CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progress.entries), allowSimklFallback)
     }
-    val ui = remember(display, today, completed, ready, artwork.useEpisodeThumbnails, details.blurUnwatchedEpisodes, watched) {
+    val ui = remember(presentedDisplay, today, completed, ready, artwork.useEpisodeThumbnails, details.blurUnwatchedEpisodes, watched) {
         buildCalendarUiState(
-            series = display, today = today, isRefreshing = !completed || !ready,
+            series = presentedDisplay, today = today, isRefreshing = !completed || !ready,
             hasRefreshed = completed && ready,
             artwork = CalendarArtwork(details.blurUnwatchedEpisodes, artwork.useEpisodeThumbnails),
             isWatched = watched::contains,

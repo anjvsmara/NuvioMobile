@@ -70,7 +70,10 @@ fun CalendarScreen(
     val listState = rememberLazyListState()
     val collapse = remember { MonthCollapse() }
     var headerHeight by remember { mutableIntStateOf(0) }
-    val showMonth = !profileUnavailable && viewMode == CalendarViewMode.MONTH && state.daysByDate.isNotEmpty()
+    // Reserve the Month header/grid during initial loading. Date cells already
+    // have fixed bounds, so incoming posters do not insert an entire new panel.
+    val showMonth = !profileUnavailable && viewMode == CalendarViewMode.MONTH &&
+        (state.isLoading || state.daysByDate.isNotEmpty())
 
     // Follow the initial date as progressive data replaces rows, until a user gesture.
     var agendaUserScrolled by remember(viewMode) { mutableStateOf(false) }
@@ -92,7 +95,7 @@ fun CalendarScreen(
         refreshComplete = state.hasRefreshed && !state.isRefreshing,
     )
 
-    LaunchedEffect(viewMode, state.days.isNotEmpty()) {
+    LaunchedEffect(viewMode, profileUnavailable) {
         if (viewMode == CalendarViewMode.MONTH) {
             collapse.reset()
             listState.scrollToItem(0)

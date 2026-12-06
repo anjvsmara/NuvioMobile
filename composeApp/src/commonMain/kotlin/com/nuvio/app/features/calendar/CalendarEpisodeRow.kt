@@ -70,7 +70,7 @@ internal fun CalendarEpisodeRow(
         ) {
             if (image != null) {
                 AsyncImage(
-                    model = image,
+                    model = rememberCalendarArtworkRequest(image),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier

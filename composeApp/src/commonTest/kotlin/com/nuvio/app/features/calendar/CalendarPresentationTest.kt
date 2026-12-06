@@ -32,14 +32,25 @@ class CalendarPresentationTest {
     }
 
     @Test
-    fun fallbackAndDuplicateArtworkRemainClear() {
+    fun fallbackAndDuplicateArtworkFollowUnwatchedPreferenceInEpisodeMode() {
         for (thumbnail in listOf(null, "", "  ", " banner ", "poster")) {
             val row = entry.copy(episode = entry.episode.copy(thumbnail = thumbnail))
-            assertFalse(calendarRowArtwork(row, true, true).blur)
+            assertTrue(calendarRowArtwork(row, true, true).blur)
+            assertFalse(calendarRowArtwork(row, false, true).blur)
+            assertFalse(calendarRowArtwork(row, true, false).blur)
         }
         assertEquals(
-            CalendarRowArtwork("poster", false),
+            CalendarRowArtwork("poster", true),
             calendarRowArtwork(entry.copy(background = " ", episode = entry.episode.copy(thumbnail = null)), true, true),
         )
+    }
+
+    @Test
+    fun missingArtworkNeverCreatesBlurLayer() {
+        val row = entry.copy(
+            background = null, poster = " ",
+            episode = entry.episode.copy(thumbnail = null),
+        )
+        assertEquals(CalendarRowArtwork(null, false), calendarRowArtwork(row, true, true))
     }
 }

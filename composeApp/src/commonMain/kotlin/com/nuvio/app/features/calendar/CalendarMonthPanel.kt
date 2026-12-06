@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -66,7 +67,7 @@ internal fun MonthPanel(
             .chunked(7)
             .filter { week -> week.any { it.inMonth } }
     }
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp)) {
+    Column(modifier = Modifier.testTag("calendar_month_panel").fillMaxWidth().padding(top = 12.dp, bottom = 20.dp)) {
         MonthNavigation(
             month = month,
             canGoBack = month > state.firstMonth,
@@ -221,7 +222,7 @@ private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, onClick: () ->
     ) {
         if (cell.artwork != null) {
             AsyncImage(
-                model = cell.artwork,
+                model = rememberCalendarArtworkRequest(cell.artwork),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

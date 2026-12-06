@@ -89,6 +89,19 @@ class CalendarAgendaUiTest {
     }
 
     @Test
+    fun monthGridIsPresentDuringLoadingAndAfterDataArrives() {
+        val state = mutableStateOf(state(emptyList(), false))
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(state.value, onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.MONTH)
+            }
+        }
+        compose.onNodeWithTag("calendar_month_panel").assertIsDisplayed()
+        compose.runOnIdle { state.value = state(listOf(today, today + 1), true) }
+        compose.onNodeWithTag("calendar_month_panel").assertIsDisplayed()
+    }
+
+    @Test
     fun warmAgendaWithoutTodayShowsNextScheduledDay() {
         compose.setContent {
             NuvioTheme {

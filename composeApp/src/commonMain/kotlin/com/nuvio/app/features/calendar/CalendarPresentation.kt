@@ -13,7 +13,7 @@ internal fun calendarDisplayReady(
 
 internal data class CalendarRowArtwork(val image: String?, val blur: Boolean)
 
-/** A series poster or banner is not an episode still. Preserve artwork mode. */
+/** In episode mode the anti-spoiler preference covers the selected artwork, including fallback. */
 internal fun calendarRowArtwork(
     entry: CalendarEntry,
     blurUnwatched: Boolean,
@@ -27,7 +27,10 @@ internal fun calendarRowArtwork(
     } else {
         background ?: poster ?: thumbnail
     }
-    val blur = blurUnwatched && thumbnail != null &&
+    val realStill = thumbnail != null &&
         image == thumbnail && thumbnail != background && thumbnail != poster
+    // Poster mode keeps its original behavior, including a still-only fallback.
+    // Month grid posters do not use this episode-row helper.
+    val blur = blurUnwatched && image != null && (useEpisodeThumbnails || realStill)
     return CalendarRowArtwork(image, blur)
 }
