@@ -27,6 +27,7 @@ import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.debrid.toastMessage
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.p2p.P2pConsentDialog
 import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.player.PlayerLaunch
@@ -142,7 +143,7 @@ internal fun StreamDestination(
         val metaType = launch.parentMetaType ?: launch.type
         val metaId = launch.parentMetaId ?: return@LaunchedEffect
         val resolvedVideoId = runCatching {
-            MetaDetailsRepository.fetch(metaType, metaId)
+            MetaDetailsRepository.fetch(metaType, metaId, caller = MetadataCaller.StreamSelection)
         }.getOrNull()
             ?.videos
             ?.firstOrNull { video ->

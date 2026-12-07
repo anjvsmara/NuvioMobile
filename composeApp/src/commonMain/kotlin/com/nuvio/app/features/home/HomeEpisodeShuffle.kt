@@ -10,6 +10,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.ScreenActivityEffect
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.shuffle.EpisodeShuffle
 import com.nuvio.app.features.shuffle.EpisodeShuffleProfile
@@ -52,7 +53,7 @@ internal fun rememberShuffleHomeItems(
     LaunchedEffect(profileId, content, visit) {
         for ((id, type) in content) {
             val meta = MetaDetailsRepository.peek(type, id) ?: try {
-                MetaDetailsRepository.fetch(type, id)
+                MetaDetailsRepository.fetch(type, id, caller = MetadataCaller.Shuffle)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 null

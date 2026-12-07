@@ -104,6 +104,7 @@ import com.nuvio.app.features.cloud.providerPosterUrl
 import com.nuvio.app.features.collection.CollectionRepository
 import com.nuvio.app.features.collection.CollectionSyncService
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.downloads.DownloadItem
 import com.nuvio.app.features.downloads.DownloadSubtitles
@@ -274,7 +275,7 @@ internal fun MainAppContent(
         }
         LaunchedEffect(posterNavigation.active?.to) {
             posterNavigation.active?.to?.let { route ->
-                MetaDetailsRepository.load(route.type, route.id)
+                MetaDetailsRepository.load(route.type, route.id, caller = MetadataCaller.PosterNavigation)
             }
         }
         DisposableEffect(posterNavigation) {
@@ -737,7 +738,7 @@ internal fun MainAppContent(
                     is AppDeepLink.Meta -> {
                         activateTab(AppScreenTab.Home)
                         val routeTitle = runCatching {
-                            MetaDetailsRepository.fetch(deepLink.type, deepLink.id)?.name
+                            MetaDetailsRepository.fetch(deepLink.type, deepLink.id, caller = MetadataCaller.DeepLink)?.name
                         }.getOrNull().orEmpty().ifBlank { detailsFallbackTitle }
                         navController.navigate(
                             DetailRoute(

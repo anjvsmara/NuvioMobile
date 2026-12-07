@@ -2,6 +2,7 @@ package com.nuvio.app.features.calendar
 
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.notifications.normalizeSeriesType
 import kotlinx.coroutines.CancellationException
@@ -17,6 +18,7 @@ internal suspend fun fetchEpisodeSchedule(target: CalendarTarget): EpisodeSchedu
                 id = target.contentId,
                 cacheResult = false,
                 bypassCache = true,
+                caller = MetadataCaller.Calendar,
             )
         }
     } catch (error: CancellationException) {

@@ -21,6 +21,8 @@ import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.CancellationException
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.PerformanceLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -93,16 +95,25 @@ internal fun CalendarRuntimeScreen(
 
     LaunchedEffect(selected, inputLibrary, inputUrls, inputTmdb, inputTracking, inputProgressSource, inputAniListScope, inputSimklAuth) {
         if (!LibraryRepository.calendarLibraryReady(selected.profileId, inputLibrary) || !sourceValuesCurrent()) {
+            if (InAppLogger.isEnabled) PerformanceLog.event("Calendar", "Runtime", "readiness", "state=not_ready")
             return@LaunchedEffect
         }
         try {
-            val bound = withContext(Dispatchers.Default) {
-                CalendarRuntimeRepository.bind(selected, fingerprint, ::sourceValuesCurrent)
-            } ?: return@LaunchedEffect
-            if (!sourceValuesCurrent()) return@LaunchedEffect
+            val bound = PerformanceLog.measure("Calendar", "Runtime", "bind") {
+                withContext(Dispatchers.Default) {
+                    CalendarRuntimeRepository.bind(selected, fingerprint, ::sourceValuesCurrent)
+                }
+            }
+            if (bound == null || !sourceValuesCurrent()) {
+                if (InAppLogger.isEnabled) PerformanceLog.event("Calendar", "Runtime", "readiness", "state=rejected")
+                return@LaunchedEffect
+            }
             lease = bound
-            withContext(Dispatchers.Default) {
-                CalendarRuntimeRepository.refresh(selected, bound, targets, ::sourceValuesCurrent)
+            if (InAppLogger.isEnabled) PerformanceLog.event("Calendar", "Runtime", "readiness", "state=bound")
+            PerformanceLog.measure("Calendar", "Runtime", "refresh") {
+                withContext(Dispatchers.Default) {
+                    CalendarRuntimeRepository.refresh(selected, bound, targets, ::sourceValuesCurrent)
+                }
             }
             if (sourceValuesCurrent()) completed = true
         } catch (e: CancellationException) {

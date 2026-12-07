@@ -3,6 +3,7 @@ package com.nuvio.app.features.trakt
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaVideo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
@@ -436,7 +437,7 @@ object TraktEpisodeMappingService {
         for (type in typeCandidates) {
             for (candidateId in idCandidates) {
                 val meta = withTimeoutOrNull(3_500L) {
-                    MetaDetailsRepository.fetch(type = type, id = candidateId)
+                    MetaDetailsRepository.fetch(type = type, id = candidateId, caller = MetadataCaller.Tracking)
                 } ?: continue
                 val episodes = meta.videos.toEpisodeMappingEntries()
                 if (episodes.isNotEmpty()) return episodes

@@ -3,6 +3,7 @@ package com.nuvio.app.features.usenet
 import android.util.Log
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.parseRuntimeMinutes
 import com.nuvio.app.features.player.skip.SimklIdResolver
 import com.nuvio.app.features.streams.AddonStreamGroup
@@ -66,7 +67,7 @@ internal object AppUsenetCatalogSource : UsenetCatalogSource {
         withContext(Dispatchers.Main) { MetaDetailsRepository.peek(type, id) }
 
     override suspend fun fetchedMeta(type: String, id: String) =
-        withContext(Dispatchers.Main) { MetaDetailsRepository.fetch(type, id) }
+        withContext(Dispatchers.Main) { MetaDetailsRepository.fetch(type, id, caller = MetadataCaller.Usenet) }
 
     override suspend fun simklIds(source: String, id: String) =
         withContext(Dispatchers.Main) { SimklIdResolver.resolveIds(source, id) }

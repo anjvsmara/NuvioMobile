@@ -1,6 +1,8 @@
 package com.nuvio.app.features.calendar
 
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.PerformanceLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -78,6 +80,9 @@ internal class CalendarRefreshEngine(
         val startedAt = now()
         val due = selected.filter {
             isCalendarDue(byId[it.contentId], snapshot.retries[it.contentId]?.retryAt, startedAt)
+        }
+        if (InAppLogger.isEnabled) {
+            PerformanceLog.event("Calendar", "RefreshEngine", "work", "targets=${selected.size} due=${due.size}")
         }
         // Local Calendar is screen-owned: leaving mid-batch cancels outstanding
         // requests. Checkpoint each finished result so reopening does not fetch

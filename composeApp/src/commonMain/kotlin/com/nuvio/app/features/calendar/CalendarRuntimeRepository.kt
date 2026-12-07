@@ -1,5 +1,7 @@
 package com.nuvio.app.features.calendar
 
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.PerformanceLog
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfigurationRepository
@@ -82,10 +84,20 @@ internal object CalendarRuntimeRepository {
         if (!sourcesCurrent()) return null
         val lease = cache.bind(owner, renewLease = true, sourcesCurrent = sourcesCurrent) ?: return null
         val snapshot = cache.snapshot(lease) ?: return null
-        if (snapshot.metadataSourceFingerprint != fingerprint) {
+        val reset = snapshot.metadataSourceFingerprint != fingerprint
+        if (reset) {
             if (!cache.publish(lease, CalendarSnapshot(metadataSourceFingerprint = fingerprint), sourcesCurrent)) return null
         }
-        return lease.takeIf { isCurrent(selected, it) && sourcesCurrent() }
+        return lease.takeIf { isCurrent(selected, it) && sourcesCurrent() }?.also {
+            if (InAppLogger.isEnabled) {
+                val state = when {
+                    reset -> "fingerprint_reset"
+                    snapshot.series.isEmpty() -> "empty"
+                    else -> "populated"
+                }
+                PerformanceLog.event("Calendar", "RuntimeRepository", "snapshot", "state=$state")
+            }
+        }
     }
 
     suspend fun refresh(

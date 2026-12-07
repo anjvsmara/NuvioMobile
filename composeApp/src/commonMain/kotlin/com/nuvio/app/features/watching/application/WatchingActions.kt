@@ -2,6 +2,7 @@ package com.nuvio.app.features.watching.application
 
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.watched.WatchedItem
@@ -35,7 +36,7 @@ object WatchingActions {
             id = preview.id,
             type = preview.type,
         ) || WatchedRepository.isFullyWatchedSeries(id = preview.id, type = preview.type)
-        val meta = MetaDetailsRepository.fetch(type = preview.type, id = preview.id)
+        val meta = MetaDetailsRepository.fetch(type = preview.type, id = preview.id, caller = MetadataCaller.Watched)
         if (meta == null) {
             if (isCurrentlyWatched) {
                 WatchedRepository.unmarkWatched(preview.toWatchedItem(markedAtEpochMs = 0L))
@@ -177,6 +178,7 @@ object WatchingActions {
                 MetaDetailsRepository.fetch(
                     type = entry.parentMetaType,
                     id = entry.parentMetaId,
+                    caller = MetadataCaller.Watched,
                 )
             }.getOrNull() ?: return@launch
 
@@ -193,7 +195,7 @@ object WatchingActions {
         )
         if (!item.parentMetaType.isSeriesLikeType()) return
         actionScope.launch {
-            MetaDetailsRepository.fetch(type = item.parentMetaType, id = item.parentMetaId)
+            MetaDetailsRepository.fetch(type = item.parentMetaType, id = item.parentMetaId, caller = MetadataCaller.Watched)
                 ?.let { meta -> reconcileSeriesWatchedState(meta) }
         }
     }

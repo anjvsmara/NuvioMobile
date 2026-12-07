@@ -3,6 +3,7 @@ package com.nuvio.app.features.watched
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.simkl.SimklSyncRepository
 import com.nuvio.app.features.simkl.toSimklShowIdSiblings
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -59,7 +60,7 @@ suspend fun resolveWatchedBadgesBulk(
     for (contentId in touchedSeriesIds) {
         semaphore.withPermit {
             val meta = try {
-                MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false)
+                MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false, caller = MetadataCaller.Watched)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {

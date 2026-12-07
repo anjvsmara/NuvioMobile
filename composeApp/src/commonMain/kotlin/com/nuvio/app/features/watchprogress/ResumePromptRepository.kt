@@ -1,6 +1,7 @@
 package com.nuvio.app.features.watchprogress
 
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.nextReleasedEpisodeAfter
 import com.nuvio.app.features.shuffle.EpisodeShuffleRepository
 import com.nuvio.app.features.shuffle.ShuffleSurface
@@ -43,6 +44,7 @@ object ResumePromptRepository {
         val meta = MetaDetailsRepository.fetch(
             type = entry.parentMetaType,
             id = entry.parentMetaId,
+            caller = MetadataCaller.Resume,
         ) ?: return null
 
         EpisodeShuffleRepository.ensureLoaded()

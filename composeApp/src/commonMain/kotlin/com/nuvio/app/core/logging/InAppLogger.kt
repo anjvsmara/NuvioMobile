@@ -4,6 +4,7 @@ package com.nuvio.app.core.logging
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import com.nuvio.app.features.settings.SentrySettingsStorage
@@ -65,6 +66,9 @@ object InAppLogger {
     fun emit(level: InAppLogLevel, tag: String, message: () -> String) {
         if (isEnabled) log(level, tag, message())
     }
+
+    private val droppedCount = MutableStateFlow(0L)
+    internal val droppedEntries: Long get() = droppedCount.value
 
     private val maxLines = DEFAULT_MAX_LOG_LINES
     private val _entries = MutableStateFlow<List<InAppLogEntry>>(emptyList())
@@ -196,14 +200,10 @@ object InAppLogger {
     }
 
     private fun appendEntry(entry: InAppLogEntry) {
-        _entries.update { current ->
-            val updated = if (current.size < maxLines) {
-                current + entry
-            } else {
-                current.drop(current.size - maxLines + 1) + entry
-            }
-            updated
+        val previous = _entries.getAndUpdate { current ->
+            if (current.size < maxLines) current + entry else current.drop(1) + entry
         }
+        if (previous.size == maxLines) droppedCount.update { it + 1 }
         syncLines(_entries.value)
     }
 

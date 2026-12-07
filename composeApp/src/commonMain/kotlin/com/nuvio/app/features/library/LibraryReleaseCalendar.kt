@@ -93,6 +93,7 @@ import com.nuvio.app.features.simkl.SimklAuthRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.core.time.parseEpisodeReleaseLocalDate
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import kotlinx.coroutines.CancellationException
@@ -211,7 +212,7 @@ internal fun LibraryReleaseCalendar(
                     permits.withPermit {
                         val details = try {
                             withTimeoutOrNull(30_000L) {
-                                MetaDetailsRepository.fetch(item.type, item.id, cacheResult = false, bypassCache = true)
+                                MetaDetailsRepository.fetch(item.type, item.id, cacheResult = false, bypassCache = true, caller = MetadataCaller.CalendarOffline)
                             }
                         } catch (cancelled: CancellationException) {
                             throw cancelled

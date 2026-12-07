@@ -1,6 +1,7 @@
 package com.nuvio.app.features.anilist
 
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.tracking.TrackingProgressProvider
 import com.nuvio.app.features.tracking.TrackingProgressSnapshot
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -86,7 +87,7 @@ class AniListTrackingProgressProvider internal constructor(
         if (!needsMapping) return entries
         val parts = parseAniListAnimeVideoId(contentId) ?: return entries
         val meta = try {
-            MetaDetailsRepository.fetch(type = "series", id = contentId)
+            MetaDetailsRepository.fetch(type = "series", id = contentId, caller = MetadataCaller.Tracking)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {

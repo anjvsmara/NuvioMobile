@@ -50,6 +50,7 @@ import com.nuvio.app.features.anilist.ANILIST_SOURCE_PROGRESS
 import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.details.SeriesPrimaryAction
 import com.nuvio.app.features.details.seriesPrimaryAction
@@ -1486,6 +1487,7 @@ private suspend fun resolveHomeNextUpCandidate(
         MetaDetailsRepository.fetch(
             type = completedEntry.content.type,
             id = contentId,
+            caller = MetadataCaller.Home,
         )
     } catch (error: Throwable) {
         if (error is CancellationException) throw error

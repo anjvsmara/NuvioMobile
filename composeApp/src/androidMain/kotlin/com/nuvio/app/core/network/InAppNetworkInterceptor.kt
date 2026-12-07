@@ -13,16 +13,19 @@ internal class InAppNetworkInterceptor : Interceptor {
         if (!InAppLogger.isEnabled) return chain.proceed(request)
         val start = TimeSource.Monotonic.markNow()
         val id = InAppLogger.nextExecutionId()
-        val origin = InAppLogger.redactUrl(request.url.toString())
-        InAppLogger.info("Network/HTTP", "request=$id ${request.method} $origin")
+        InAppLogger.info("Network/HTTP", "request=$id stage=start")
         try {
             val response = chain.proceed(request)
             InAppLogger.emit(if (response.isSuccessful) InAppLogLevel.Info else InAppLogLevel.Warn, "Network/HTTP") {
-                "request=$id ${request.method} $origin status=${response.code} elapsed=${start.elapsedNow().inWholeMilliseconds}ms cache=${response.cacheResponse != null}"
+                val source = httpCacheSource(response.cacheResponse != null, response.networkResponse?.code)
+                "request=$id stage=finish status=${response.code} elapsed_ms=${start.elapsedNow().inWholeMilliseconds} cache=$source"
             }
             return response
         } catch (error: Exception) {
-            InAppLogger.emit(InAppLogLevel.Warn, "Network/HTTP") { "request=$id ${request.method} $origin failed=${error::class.simpleName} elapsed=${start.elapsedNow().inWholeMilliseconds}ms" }
+            InAppLogger.emit(InAppLogLevel.Warn, "Network/HTTP") {
+                val outcome = if (chain.call().isCanceled()) "cancelled" else "failed"
+                "request=$id stage=finish outcome=$outcome elapsed_ms=${start.elapsedNow().inWholeMilliseconds}"
+            }
             throw error
         }
     }

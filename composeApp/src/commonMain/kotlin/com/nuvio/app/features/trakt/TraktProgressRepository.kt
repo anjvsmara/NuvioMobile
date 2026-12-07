@@ -6,6 +6,7 @@ import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.addons.httpRequestRaw
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
@@ -1205,7 +1206,7 @@ object TraktProgressRepository {
         }
         return try {
             withTimeoutOrNull(METADATA_FETCH_TIMEOUT_MS) {
-                MetaDetailsRepository.fetch(type = normalizedType, id = metaId)
+                MetaDetailsRepository.fetch(type = normalizedType, id = metaId, caller = MetadataCaller.Tracking)
             }
         } catch (error: CancellationException) {
             throw error

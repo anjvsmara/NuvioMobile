@@ -58,7 +58,6 @@ import nuvio.composeapp.generated.resources.settings_advanced_debugging_showing_
 import nuvio.composeapp.generated.resources.settings_advanced_section_debugging
 import org.jetbrains.compose.resources.stringResource
 
-private const val ALL_FILTER_VALUE = "__all__"
 private const val MAX_DISPLAYED_LOG_LINES = 500
 private const val MAX_DISPLAYED_LINE_CHARS = 2_100
 
@@ -93,13 +92,9 @@ private fun DebugLogsSection(isTablet: Boolean) {
         addAll(InAppLogLevel.values().map { it.label })
     }
     val filteredEntries = remember(logEntries, selectedCategory, selectedLevel) {
-        logEntries.filter { entry ->
-            (selectedCategory == ALL_FILTER_VALUE || entry.category == selectedCategory) &&
-                (selectedLevel == ALL_FILTER_VALUE || entry.level.label == selectedLevel)
-        }
+        filterDebugLogs(logEntries, selectedCategory, selectedLevel)
     }
     val displayedEntries = remember(filteredEntries) { filteredEntries.takeLast(MAX_DISPLAYED_LOG_LINES) }
-    val logText = remember(filteredEntries) { filteredEntries.joinToString(separator = "\n") { it.line } }
     val displayedText = remember(displayedEntries, scheme) {
         buildAnnotatedString {
             displayedEntries.forEachIndexed { index, entry ->
@@ -152,8 +147,8 @@ private fun DebugLogsSection(isTablet: Boolean) {
                 ),
                 enabled = filteredEntries.isNotEmpty(),
                 isTablet = isTablet,
-                onClick = {
-                    clipboardManager.setText(AnnotatedString(logText))
+                onClick = copyDebugLogsAction(filteredEntries) { text ->
+                    clipboardManager.setText(AnnotatedString(text))
                 },
             )
             SettingsGroupDivider(isTablet = isTablet)

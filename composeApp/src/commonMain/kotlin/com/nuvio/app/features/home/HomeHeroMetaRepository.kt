@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.details.MetaExternalRating
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.mdblist.MdbListMetadataService
@@ -80,7 +81,7 @@ internal object HomeHeroMetaRepository {
 
     private suspend fun fetchDetails(item: MetaPreview): MetaDetails? =
         try {
-            MetaDetailsRepository.fetch(type = item.type, id = item.id)
+            MetaDetailsRepository.fetch(type = item.type, id = item.id, caller = MetadataCaller.HomeHero)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             null

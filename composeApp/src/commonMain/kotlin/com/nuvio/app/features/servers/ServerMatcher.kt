@@ -3,6 +3,7 @@ package com.nuvio.app.features.servers
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.details.MetadataCaller
 import com.nuvio.app.features.tmdb.TmdbMetadataService
 import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.tracking.TrackingExternalIds
@@ -51,7 +52,7 @@ internal class LibraryIndex(entries: List<ServerIndexEntry>) {
 
 internal class ServerMatcher(
     private val cachedMeta: (String, String) -> MetaDetails? = MetaDetailsRepository::peek,
-    private val fetchMeta: suspend (String, String) -> MetaDetails? = { type, id -> MetaDetailsRepository.fetch(type, id) },
+    private val fetchMeta: suspend (String, String) -> MetaDetails? = { type, id -> MetaDetailsRepository.fetch(type, id, caller = MetadataCaller.Server) },
     private val originalTitle: (Long, ServerMediaKind) -> String? = { id, kind ->
         TmdbMetadataService.cachedOriginalTitle(id.toString(), kind.contentType)
     },
