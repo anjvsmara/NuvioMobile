@@ -68,11 +68,23 @@ internal fun CalendarAgendaPane(
         }
     }
     SideEffect {
-        if (!userScrolled && request != null && request != tracker.applied) {
-            listState.requestScrollToItem(request.targetIndex, 0)
-            tracker.applied = request
-        } else if (request == null) {
+        val previous = tracker.applied
+        if (request == null) {
             tracker.applied = null
+        } else if (!userScrolled && request != previous) {
+            val layout = listState.layoutInfo
+            val aligned = previous != null &&
+                !listState.isScrollInProgress &&
+                layout.totalItemsCount == previous.structure.size &&
+                listState.firstVisibleItemIndex == previous.targetIndex &&
+                listState.firstVisibleItemScrollOffset == 0 &&
+                layout.visibleItemsInfo.any {
+                    it.index == previous.targetIndex && it.key == agendaKey(state.today)
+                }
+            if (calendarAgendaShouldReanchor(previous, request, state.today, userScrolled, aligned)) {
+                listState.requestScrollToItem(request.targetIndex, 0)
+            }
+            tracker.applied = request
         }
     }
 

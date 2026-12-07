@@ -223,4 +223,26 @@ class CalendarAgendaUiTest {
         val after = compose.onNodeWithTag(previousTag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue(kotlin.math.abs(after.top - before.top) <= 2f, "Manual scroll position must survive arrival of Today")
     }
+
+    @Test
+    fun futureOnlyUpdatesKeepTodayAtItsMeasuredPosition() {
+        val dates = listOf(today - 1, today, today + 1, today + 2)
+        val ui = mutableStateOf(state(dates, false))
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(ui.value, onBack = {}, onOpenSeries = {}, initialViewMode = CalendarViewMode.AGENDA)
+            }
+        }
+        compose.waitForIdle()
+        val tag = agendaKey(today)
+        val initialTop = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { ui.value = state(dates, false, mapOf(today + 1 to 6)) }
+        compose.waitForIdle()
+        val afterEpisodes = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(kotlin.math.abs(afterEpisodes - initialTop) <= 2f, "Future episodes must not displace Today")
+        compose.runOnIdle { ui.value = state(dates + (today + 3), true, mapOf(today + 1 to 6)) }
+        compose.waitForIdle()
+        val afterDay = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(kotlin.math.abs(afterDay - initialTop) <= 2f, "A new future day must not displace Today")
+    }
 }

@@ -46,3 +46,26 @@ internal fun calendarAgendaAnchorRequest(
     val target = calendarAgendaInitialIndex(days, today, refreshComplete) ?: return null
     return AgendaAnchorRequest(target, days.map { day -> day.epochDay to day.entries.map { it.key } })
 }
+
+/** Skip an automatic reanchor only for additive future content with a reserved tail. */
+internal fun calendarAgendaShouldReanchor(
+    previous: AgendaAnchorRequest?, next: AgendaAnchorRequest?, today: Long,
+    userScrolled: Boolean, previousLayoutAligned: Boolean,
+): Boolean {
+    if (userScrolled || next == null || previous == next) return false
+    if (previous == null || !previousLayoutAligned) return true
+    val i = next.targetIndex
+    if (previous.targetIndex != i || i !in previous.structure.indices || i !in next.structure.indices) return true
+    // Keep the original correction when there is no reserved tail or Today is last.
+    if (i == 0 || i == previous.structure.lastIndex || i == next.structure.lastIndex) return true
+    if (previous.structure[i].first != today || next.structure[i].first != today) return true
+    if (previous.structure.take(i + 1) != next.structure.take(i + 1)) return true
+    // Only append episodes to existing future days or append new days.
+    if (next.structure.size < previous.structure.size) return true
+    for (j in i + 1..previous.structure.lastIndex) {
+        val old = previous.structure[j]
+        val new = next.structure[j]
+        if (old.first != new.first || new.second.take(old.second.size) != old.second) return true
+    }
+    return false
+}
