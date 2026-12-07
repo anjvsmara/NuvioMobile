@@ -10,12 +10,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.features.player.AndroidPlaybackEngine
 import com.nuvio.app.features.player.PlayerSettingsRepository
@@ -54,6 +56,33 @@ class SettingsPagesTest {
     fun clearState() {
         PlayerSettingsRepository.clearLocalState()
         ThemeSettingsRepository.clearLocalState()
+    }
+
+    @Test
+    fun appearancePickerShowsAndSelectsAdaptedThemesWithTheExistingOptions() {
+        val selected = mutableStateOf(AppTheme.WHITE)
+        compose.setContent {
+            NuvioTheme(appTheme = selected.value) {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    item {
+                        AppearanceThemePicker(
+                            isTablet = false,
+                            selectedTheme = selected.value,
+                            onThemeSelected = { selected.value = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (label in listOf("Messenger", "Amethyst", "Blossom", "Lagoon", "Sunset")) {
+            compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+        }
+        compose.onNodeWithText("White").performScrollTo().assertIsSelected()
+        compose.onNodeWithText("Custom").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Amethyst").performScrollTo().performClick()
+        compose.onNodeWithText("Amethyst").assertIsSelected()
+        assertEquals(AppTheme.AMETHYST, selected.value)
     }
 
     @Test

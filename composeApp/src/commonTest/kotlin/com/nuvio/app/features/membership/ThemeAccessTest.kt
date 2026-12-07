@@ -8,6 +8,33 @@ import kotlin.test.assertTrue
 
 class ThemeAccessTest {
     @Test
+    fun adaptedThemesAreStandardAndEachOfficialPresetStillRequiresItsOwnEntitlement() {
+        val adapted = listOf(AppTheme.MESSENGER, AppTheme.AMETHYST, AppTheme.BLOSSOM, AppTheme.LAGOON, AppTheme.SUNSET)
+        val standard = listOf(
+            AppTheme.CUSTOM, AppTheme.WHITE, AppTheme.CRIMSON, AppTheme.OCEAN, AppTheme.VIOLET,
+            AppTheme.EMERALD, AppTheme.AMBER, AppTheme.ROSE,
+        ) + adapted
+        val supporter = mapOf(
+            AppTheme.GOLD to CosmeticEntitlement.GOLD_THEME,
+            AppTheme.JADE to CosmeticEntitlement.JADE_THEME,
+            AppTheme.ROSE_GOLD to CosmeticEntitlement.ROSE_GOLD_THEME,
+            AppTheme.ARCTIC_BLUE to CosmeticEntitlement.ARCTIC_BLUE_THEME,
+            AppTheme.GRAPHITE to CosmeticEntitlement.GRAPHITE_THEME,
+        )
+        assertEquals(standard, availableAppThemes(CosmeticEntitlements.None))
+        for ((theme, entitlement) in supporter) {
+            val access = CosmeticEntitlements(setOf(entitlement))
+            assertEquals(listOf(theme) + standard, availableAppThemes(access))
+            assertEquals(AppTheme.WHITE, resolveAppTheme(theme, CosmeticEntitlements.None))
+            assertEquals(theme, resolveAppTheme(theme, access))
+            for (adaptedTheme in adapted) {
+                assertEquals(adaptedTheme, resolveAppTheme(adaptedTheme, access))
+                assertEquals(adaptedTheme, resolveAppTheme(adaptedTheme, CosmeticEntitlements.None))
+            }
+        }
+    }
+
+    @Test
     fun memberWithoutSavedThemeDefaultsToGold() {
         val entitlements = CosmeticEntitlements(setOf(CosmeticEntitlement.GOLD_THEME))
 

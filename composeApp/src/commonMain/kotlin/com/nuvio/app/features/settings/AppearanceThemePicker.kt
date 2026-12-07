@@ -149,7 +149,9 @@ private fun ThemeChip(
                             if (isSelected) Res.string.cd_selected else Res.string.custom_theme_edit,
                         ),
                         tint = palette.onSecondary,
-                        modifier = Modifier.size(NuvioTokens.Space.s22),
+                        modifier = Modifier.size(NuvioTokens.Space.s22).then(
+                            palette.accentIconBackground?.let { Modifier.background(it, CircleShape) } ?: Modifier,
+                        ),
                     )
                 }
             }

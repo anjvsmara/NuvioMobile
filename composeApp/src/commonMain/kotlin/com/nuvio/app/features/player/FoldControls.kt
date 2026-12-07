@@ -66,6 +66,7 @@ import com.nuvio.app.core.ui.AppIconResource
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.accentBrush
+import com.nuvio.app.core.ui.accentIconBrush
 import com.nuvio.app.core.ui.appIconPainter
 import com.nuvio.app.core.ui.nuvioTypeScale
 import com.nuvio.app.core.ui.themePalette
@@ -250,13 +251,15 @@ internal fun FoldControls(
                     modifier = Modifier.size(NuvioTokens.Icon.xl),
                 )
             }
+            val playTilePalette = MaterialTheme.themePalette
+            val playTileIconColor = playTilePalette.accentIconColor ?: Color.White
             Tile(
                 onClick = interact(onTogglePlayback),
                 modifier = Modifier.weight(1.4f).fillMaxHeight(),
-                background = MaterialTheme.themePalette.accentBrush(),
+                background = playTilePalette.accentIconBrush(),
             ) {
                 if (playbackSnapshot.isLoading) {
-                    NuvioLoadingIndicator(color = Color.White, modifier = Modifier.size(NuvioTokens.Icon.xxl))
+                    NuvioLoadingIndicator(color = playTileIconColor, modifier = Modifier.size(NuvioTokens.Icon.xxl))
                 } else {
                     Icon(
                         painter = appIconPainter(
@@ -265,7 +268,7 @@ internal fun FoldControls(
                         contentDescription = stringResource(
                             if (playbackSnapshot.isPlaying) Res.string.compose_action_pause else Res.string.detail_btn_play,
                         ),
-                        tint = Color.White,
+                        tint = playTileIconColor,
                         modifier = Modifier.size(NuvioTokens.Icon.xxl),
                     )
                 }

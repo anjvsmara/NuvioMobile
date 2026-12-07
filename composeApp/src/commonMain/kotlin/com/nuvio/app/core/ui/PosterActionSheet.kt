@@ -34,7 +34,7 @@ fun NuvioWatchedBadge(
         modifier = modifier
             .size(badgeSize)
             .clip(tokens.shapes.avatar)
-            .background(palette.accentBrush()),
+            .background(palette.accentIconBrush()),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

@@ -3,10 +3,15 @@ package com.nuvio.app.features.settings
 import android.app.Application
 import android.content.Context
 import com.nuvio.app.core.sync.decodeSyncString
+import com.nuvio.app.core.sync.encodeSyncString
 import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.CustomThemeColors
 import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.membership.MemberAssetStorage
+import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.profiles.ProfileStorage
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -15,6 +20,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -32,6 +39,75 @@ class ThemeSettingsRepositoryTest {
     @AfterTest
     fun clearState() {
         ThemeSettingsRepository.clearLocalState()
+    }
+
+    @Test
+    fun adaptedThemeNamesRoundTripThroughLocalReloadAndProfileSync() {
+        val themes = listOf(AppTheme.MESSENGER, AppTheme.AMETHYST, AppTheme.BLOSSOM, AppTheme.LAGOON, AppTheme.SUNSET)
+        for (theme in themes) {
+            ThemeSettingsRepository.setTheme(theme)
+            val payload = ThemeSettingsStorage.exportToSyncPayload()
+            assertEquals(theme.name, payload.decodeSyncString("selected_theme"))
+
+            ThemeSettingsRepository.setTheme(AppTheme.WHITE)
+            ThemeSettingsStorage.replaceFromSyncPayload(payload)
+            ThemeSettingsStorage.initialize(RuntimeEnvironment.getApplication())
+            ThemeSettingsRepository.clearLocalState()
+            ThemeSettingsRepository.ensureLoaded()
+            assertEquals(theme, ThemeSettingsRepository.selectedThemePreference.value)
+            assertEquals(theme, ThemeSettingsRepository.selectedTheme.value)
+        }
+    }
+
+    @Test
+    fun legacyAndUnknownSyncNamesContinueToResolveThroughExistingFallback() {
+        ThemeSettingsStorage.replaceFromSyncPayload(buildJsonObject {
+            put("selected_theme", encodeSyncString("OCEAN"))
+        })
+        ThemeSettingsRepository.onProfileChanged()
+        assertEquals(AppTheme.OCEAN, ThemeSettingsRepository.selectedTheme.value)
+
+        ThemeSettingsStorage.replaceFromSyncPayload(buildJsonObject {
+            put("selected_theme", encodeSyncString("FUTURE_THEME"))
+        })
+        ThemeSettingsRepository.onProfileChanged()
+        assertNull(ThemeSettingsRepository.selectedThemePreference.value)
+        assertEquals(AppTheme.WHITE, ThemeSettingsRepository.selectedTheme.value)
+        assertEquals("FUTURE_THEME", ThemeSettingsStorage.loadSelectedTheme())
+    }
+
+    @Test
+    fun cachedProfileSwitchRestoresEachProfilesThemeAndSyncStaysScoped() {
+        ProfileStorage.initialize(RuntimeEnvironment.getApplication())
+        fun restoreProfile(profileId: Int) {
+            ProfileStorage.savePayload(
+                """{"userId":"fixture-owner","activeProfileIndex":$profileId,"profiles":[
+                    {"id":"fixture-a","profile_index":1},{"id":"fixture-b","profile_index":2}]}""",
+            )
+            assertTrue(ProfileRepository.loadCachedProfiles())
+            assertEquals(profileId, ProfileRepository.activeProfileId)
+        }
+
+        try {
+            restoreProfile(1)
+            ThemeSettingsRepository.setTheme(AppTheme.AMETHYST)
+
+            restoreProfile(2)
+            assertEquals(AppTheme.WHITE, ThemeSettingsRepository.selectedTheme.value)
+            ThemeSettingsStorage.replaceFromSyncPayload(buildJsonObject {
+                put("selected_theme", encodeSyncString("SUNSET"))
+            })
+            ThemeSettingsRepository.onProfileChanged()
+            assertEquals(AppTheme.SUNSET, ThemeSettingsRepository.selectedTheme.value)
+
+            restoreProfile(1)
+            assertEquals(AppTheme.AMETHYST, ThemeSettingsRepository.selectedTheme.value)
+            assertEquals("AMETHYST", ThemeSettingsStorage.exportToSyncPayload().decodeSyncString("selected_theme"))
+            assertEquals("SUNSET", ThemeSettingsStorage.loadSelectedTheme(profileId = 2))
+        } finally {
+            ProfileStorage.savePayload("")
+            ProfileRepository.clearInMemory()
+        }
     }
 
     @Test
