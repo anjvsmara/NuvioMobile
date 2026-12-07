@@ -69,7 +69,12 @@ object EpisodeReleaseNotificationsRepository {
                 }
 
                 if (_uiState.value.isEnabled) {
-                    refreshScheduledNotifications()
+                    val reason = when {
+                        !state.isLoaded -> NotificationRefreshReason.LibraryNotLoaded
+                        changed -> NotificationRefreshReason.LibraryChanged
+                        else -> NotificationRefreshReason.LibraryUnchanged
+                    }
+                    refreshScheduledNotifications(reason)
                 }
             }
         }
@@ -79,14 +84,14 @@ object EpisodeReleaseNotificationsRepository {
         if (hasLoaded) return
         loadFromDisk()
         scope.launch {
-            syncAuthorizationState(refreshIfEnabled = true)
+            syncAuthorizationState(NotificationRefreshReason.InitialAuthorization)
         }
     }
 
     fun onProfileChanged() {
         loadFromDisk()
         scope.launch {
-            syncAuthorizationState(refreshIfEnabled = true)
+            syncAuthorizationState(NotificationRefreshReason.ProfileAuthorization)
         }
     }
 
@@ -117,7 +122,7 @@ object EpisodeReleaseNotificationsRepository {
         persist()
 
         scope.launch {
-            refreshScheduledNotifications()
+            refreshScheduledNotifications(NotificationRefreshReason.SettingsSync)
         }
     }
 
@@ -178,7 +183,7 @@ object EpisodeReleaseNotificationsRepository {
                 errorMessage = null,
             )
             persist()
-            refreshScheduledNotifications()
+            refreshScheduledNotifications(NotificationRefreshReason.ManualEnable)
         }
     }
 
@@ -251,7 +256,7 @@ object EpisodeReleaseNotificationsRepository {
     fun refreshAsync() {
         ensureLoaded()
         scope.launch {
-            refreshScheduledNotifications()
+            refreshScheduledNotifications(NotificationRefreshReason.AppRuntime)
         }
     }
 
@@ -297,7 +302,7 @@ object EpisodeReleaseNotificationsRepository {
         )
     }
 
-    private suspend fun syncAuthorizationState(refreshIfEnabled: Boolean) {
+    private suspend fun syncAuthorizationState(reason: NotificationRefreshReason) {
         val granted = runCatching { EpisodeReleaseNotificationPlatform.notificationsAuthorized() }
             .onFailure { error ->
                 log.w { "Failed to read episode release notification permission: ${error.message}" }
@@ -313,8 +318,8 @@ object EpisodeReleaseNotificationsRepository {
             },
         )
 
-        if (refreshIfEnabled && _uiState.value.isEnabled) {
-            refreshScheduledNotifications()
+        if (_uiState.value.isEnabled) {
+            refreshScheduledNotifications(reason)
         }
     }
 
@@ -349,8 +354,17 @@ object EpisodeReleaseNotificationsRepository {
         return CurrentDateProvider.todayIsoDate()
     }
 
-    private suspend fun refreshScheduledNotifications() {
+    private suspend fun refreshScheduledNotifications(reason: NotificationRefreshReason) {
+        withNotificationRefreshDiagnostics(reason) { mark ->
+            refreshScheduledNotificationsInternal(mark)
+        }
+    }
+
+    private suspend fun refreshScheduledNotificationsInternal(
+        mark: ((NotificationRefreshStage, Int) -> Unit)?,
+    ) {
         refreshMutex.withLock {
+            mark?.invoke(NotificationRefreshStage.Started, 1)
             LibraryRepository.ensureLoaded()
 
             val generation = scheduleGeneration.value
@@ -413,7 +427,9 @@ object EpisodeReleaseNotificationsRepository {
 
             val semaphore = Semaphore(metadataFetchConcurrency)
             val requests = coroutineScope {
-                trackedShowsByKey.values.map { trackedShow ->
+                val shows = trackedShowsByKey.values
+                mark?.invoke(NotificationRefreshStage.Fanout, shows.size)
+                shows.map { trackedShow ->
                     async {
                         semaphore.withPermit {
                             buildRequestsForShow(trackedShow, profileId)

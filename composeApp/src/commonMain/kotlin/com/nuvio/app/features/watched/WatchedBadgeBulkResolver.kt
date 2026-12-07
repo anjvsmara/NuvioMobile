@@ -50,6 +50,9 @@ suspend fun resolveWatchedBadgesBulk(
     // Use the full watchedKeys from UI state which includes extra keys from
     // provider alternate IDs (e.g. Simkl anime alternate MAL/Kitsu keys).
     val watchedKeys = WatchedRepository.uiState.value.watchedKeys
+    val completedVideoIds by lazy(LazyThreadSafetyMode.NONE) {
+        indexCompletedVideoIds(progressEntries)
+    }
 
     log.i { "Bulk badge resolution starting: ${touchedSeriesIds.size} series candidates" }
 
@@ -85,9 +88,7 @@ suspend fun resolveWatchedBadgesBulk(
                     },
                     isEpisodeCompleted = { episode ->
                         val playbackId = meta.episodePlaybackId(episode)
-                        progressEntries.any { entry ->
-                            entry.videoId == playbackId && entry.isEffectivelyCompleted
-                        }
+                        playbackId in completedVideoIds
                     },
                 )
                 resolvedStates[watchedItemKey(meta.type, meta.id)] = isFullyWatched
@@ -105,6 +106,12 @@ suspend fun resolveWatchedBadgesBulk(
     // Sibling expansion
     expandFullyWatchedWithSiblings()
     resolvedIds.size == touchedSeriesIds.size
+}
+
+internal fun indexCompletedVideoIds(entries: List<WatchProgressEntry>): Set<String> = buildSet {
+    for (entry in entries) {
+        if (entry.isEffectivelyCompleted) add(entry.videoId)
+    }
 }
 
 fun expandFullyWatchedWithSiblings() {
