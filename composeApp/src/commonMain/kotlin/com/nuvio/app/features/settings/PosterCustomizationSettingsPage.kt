@@ -60,6 +60,11 @@ import com.nuvio.app.core.ui.Slider
 import com.nuvio.app.core.ui.CardDepthStyleRepository
 import com.nuvio.app.core.ui.CardDepthStyleUiState
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
+import com.nuvio.app.core.poster.ExtraPosterSurface
+import com.nuvio.app.core.poster.ExtraPosterSurfaceRepository
+import com.nuvio.app.core.poster.rememberExtraPosterPreference
+import nuvio.composeapp.generated.resources.settings_custom_poster_screen_calendar_extra
+import nuvio.composeapp.generated.resources.settings_custom_poster_screen_jump_extra
 import com.nuvio.app.core.ui.DefaultCardDepthEdgeCoverage
 import com.nuvio.app.core.ui.DefaultCardDepthEdgeStrength
 import com.nuvio.app.core.ui.DefaultCardDepthSheenStrength
@@ -176,6 +181,7 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
     item {
         CustomPosterUrlRepository.ensureLoaded()
         val currentPattern by CustomPosterUrlRepository.pattern.collectAsState()
+        val extraPosterPreference = rememberExtraPosterPreference()
         var editingPattern by rememberSaveable(currentPattern) { mutableStateOf(currentPattern) }
         val isActive = currentPattern.isNotBlank()
 
@@ -189,6 +195,7 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                         onClick = {
                             editingPattern = ""
                             CustomPosterUrlRepository.clearPattern()
+                            ExtraPosterSurfaceRepository.onPatternSaved(extraPosterPreference, "")
                         },
                     )
                 }
@@ -226,6 +233,7 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                         Button(
                             onClick = {
                                 CustomPosterUrlRepository.setPattern(editingPattern)
+                                ExtraPosterSurfaceRepository.onPatternSaved(extraPosterPreference, editingPattern)
                             },
                             enabled = editingPattern.trim() != currentPattern,
                         ) {
@@ -260,6 +268,20 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                                 checked = screen in enabledScreens,
                                 onCheckedChange = { enabled ->
                                     CustomPosterUrlRepository.setScreenEnabled(screen, enabled)
+                                },
+                            )
+                        }
+                        val extraEntries = listOf(
+                            ExtraPosterSurface.CALENDAR to stringResource(Res.string.settings_custom_poster_screen_calendar_extra),
+                            ExtraPosterSurface.JUMP to stringResource(Res.string.settings_custom_poster_screen_jump_extra),
+                        )
+                        extraEntries.forEach { (surface, label) ->
+                            PosterToggleRow(
+                                title = label,
+                                checked = extraPosterPreference?.enabled?.contains(surface) == true,
+                                enabled = extraPosterPreference != null,
+                                onCheckedChange = { enabled ->
+                                    extraPosterPreference?.let { ExtraPosterSurfaceRepository.setEnabled(it, surface, enabled) }
                                 },
                             )
                         }
@@ -803,6 +825,7 @@ private fun PosterLandscapeModeToggleRow(
 private fun PosterToggleRow(
     title: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -820,6 +843,7 @@ private fun PosterToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                 checkedTrackColor = MaterialTheme.colorScheme.primary,

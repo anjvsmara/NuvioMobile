@@ -1592,6 +1592,8 @@ fun MetaDetailsScreen(
                                 episodesBySeason = episodeListGroupedEpisodes,
                                 seasonPosters = meta.seasonPosters,
                                 seriesPoster = meta.poster,
+                                seriesId = meta.id,
+                                seriesType = type,
                                 seasons = episodeListSeasons.filter { season -> episodeListGroupedEpisodes[season].orEmpty().any { it.episode != null } },
                                 initialSeason = currentEpisodeListSeason,
                                 lastJumpBySeason = lastJumpBySeason,

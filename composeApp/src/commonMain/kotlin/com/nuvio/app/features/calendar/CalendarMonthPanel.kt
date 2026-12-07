@@ -38,6 +38,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.nuvio.app.core.poster.ExtraPosterImage
+import com.nuvio.app.core.poster.ExtraPosterSurface
+import com.nuvio.app.core.poster.LocalExtraPosterPreference
+import com.nuvio.app.core.poster.extraPosterArtwork
+import com.nuvio.app.core.poster.resolveExtraPosterUrl
 import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.nuvio
 import nuvio.composeapp.generated.resources.Res
@@ -81,6 +86,7 @@ internal fun MonthPanel(
         Spacer(modifier = Modifier.height(GridGap))
         MonthGrid(
             weeks = weeks,
+            daysByDate = state.daysByDate,
             selectedDay = selectedDay,
             collapse = collapse,
             onDayClick = { day ->
@@ -162,6 +168,7 @@ private fun WeekdayRow(firstDayOfWeek: Int) {
 @Composable
 private fun MonthGrid(
     weeks: List<List<CalendarMonthCell>>,
+    daysByDate: Map<Long, CalendarDay>,
     selectedDay: Long,
     collapse: MonthCollapse,
     onDayClick: (Long) -> Unit,
@@ -174,6 +181,7 @@ private fun MonthGrid(
                     key(cell.epochDay) {
                         MonthCell(
                             cell = cell,
+                            entry = daysByDate[cell.epochDay]?.entries?.firstOrNull(),
                             selected = cell.epochDay == selectedDay,
                             onClick = { onDayClick(cell.epochDay) },
                         )
@@ -210,7 +218,12 @@ private fun MonthGrid(
 }
 
 @Composable
-private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, onClick: () -> Unit) {
+private fun MonthCell(cell: CalendarMonthCell, entry: CalendarEntry?, selected: Boolean, onClick: () -> Unit) {
+    val preference = LocalExtraPosterPreference.current
+    val pattern = preference?.patternFor(ExtraPosterSurface.CALENDAR)
+    val custom = remember(pattern, entry?.contentId, entry?.contentType, cell.artwork) {
+        extraPosterArtwork(resolveExtraPosterUrl(pattern, entry?.contentId, entry?.contentType, "poster"), cell.artwork)
+    }
     val colors = MaterialTheme.nuvio.colors
     val shape = RoundedCornerShape(10.dp)
     Box(
@@ -220,15 +233,18 @@ private fun MonthCell(cell: CalendarMonthCell, selected: Boolean, onClick: () ->
             .then(if (selected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
             .clickable(onClick = onClick),
     ) {
-        if (cell.artwork != null) {
-            AsyncImage(
-                model = rememberCalendarArtworkRequest(cell.artwork),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(if (cell.inMonth) 1f else 0.35f),
-            )
+        if (cell.artwork != null || custom != null) {
+            val imageModifier = Modifier.fillMaxSize().alpha(if (cell.inMonth) 1f else 0.35f)
+            if (custom != null && preference != null) {
+                ExtraPosterImage(preference, custom, imageModifier)
+            } else if (cell.artwork != null) {
+                AsyncImage(
+                    model = rememberCalendarArtworkRequest(cell.artwork),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = imageModifier,
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

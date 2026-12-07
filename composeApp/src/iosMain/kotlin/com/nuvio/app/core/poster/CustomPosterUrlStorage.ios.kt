@@ -33,4 +33,12 @@ actual object CustomPosterUrlStorage {
             NSUserDefaults.standardUserDefaults.setObject(keys.toList(), forKey = ProfileScopedKey.of(enabledScreensKey))
         }
     }
+    @Suppress("UNCHECKED_CAST")
+    actual fun loadExtraSurfaceRecord(ownerKey: String): Set<String>? =
+        (NSUserDefaults.standardUserDefaults.arrayForKey(ownerKey) as? List<String>)?.toSet()
+
+    actual fun saveExtraSurfaceRecord(ownerKey: String, record: Set<String>?) {
+        if (record == null) NSUserDefaults.standardUserDefaults.removeObjectForKey(ownerKey)
+        else NSUserDefaults.standardUserDefaults.setObject(record.toList(), forKey = ownerKey)
+    }
 }

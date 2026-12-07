@@ -13,6 +13,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.core.poster.LocalExtraPosterPreference
+import com.nuvio.app.core.poster.rememberExtraPosterPreference
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,6 +58,21 @@ fun CalendarScreen(
     initialViewMode: CalendarViewMode? = null,
     profileUnavailable: Boolean = false,
     agendaMotionScope: Any? = null,
+) {
+    val preference = rememberExtraPosterPreference()
+    CompositionLocalProvider(LocalExtraPosterPreference provides preference) {
+        CalendarScreenContent(state, onBack, onOpenSeries, initialViewMode, profileUnavailable, agendaMotionScope)
+    }
+}
+
+@Composable
+private fun CalendarScreenContent(
+    state: CalendarUiState,
+    onBack: () -> Unit,
+    onOpenSeries: (CalendarEntry) -> Unit,
+    initialViewMode: CalendarViewMode?,
+    profileUnavailable: Boolean,
+    agendaMotionScope: Any?,
 ) {
     var viewMode by remember {
         mutableStateOf(initialViewMode ?: resolveCalendarViewMode(CalendarStorage.loadViewMode(), null))

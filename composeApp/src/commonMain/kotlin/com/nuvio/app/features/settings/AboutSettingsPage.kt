@@ -124,8 +124,8 @@ internal fun LazyListScope.settingsFooterContent(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = if (showPinnedUpstream) "Upstream 1.1.0-beta.5 • Extra #26"
-                else "Version Sync Upstream Latest • Extra #26",
+                text = if (showPinnedUpstream) "Upstream 1.1.0-beta.5 • Nuvio Extra 0.1"
+                else "Nuvio Extra 0.1",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

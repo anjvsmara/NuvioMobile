@@ -10,9 +10,11 @@ actual object CustomPosterUrlStorage {
     private const val enabledScreensKey = "custom_poster_enabled_screens"
 
     private var preferences: SharedPreferences? = null
+    private var extraSurfacePreferences: SharedPreferences? = null
 
     fun initialize(context: Context) {
         preferences = context.getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        extraSurfacePreferences = context.getSharedPreferences("nuvio_extra_poster_surfaces", Context.MODE_PRIVATE)
     }
 
     actual fun loadPattern(): String? =
@@ -39,5 +41,13 @@ actual object CustomPosterUrlStorage {
                 else putStringSet(ProfileScopedKey.of(enabledScreensKey), keys)
             }
             ?.apply()
+    }
+    actual fun loadExtraSurfaceRecord(ownerKey: String): Set<String>? =
+        extraSurfacePreferences?.getStringSet(ownerKey, null)?.toSet()
+
+    actual fun saveExtraSurfaceRecord(ownerKey: String, record: Set<String>?) {
+        extraSurfacePreferences?.edit()?.apply {
+            if (record == null) remove(ownerKey) else putStringSet(ownerKey, record)
+        }?.apply()
     }
 }

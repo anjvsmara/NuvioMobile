@@ -1,5 +1,6 @@
 package com.nuvio.app.features.calendar
 
+import com.nuvio.app.core.poster.ExtraPosterSurfaceRepository
 import com.nuvio.app.core.logging.InAppLogger
 import com.nuvio.app.core.logging.PerformanceLog
 import com.nuvio.app.core.auth.AuthRepository
@@ -54,6 +55,7 @@ internal object CalendarRuntimeRepository {
         ) ?: return@synchronized
         if (selection.value?.matches(owner) == true) gate.invalidate()
         cache.removeOwner(owner) { CalendarStorage.removePayload(owner) }
+        ExtraPosterSurfaceRepository.forgetOwner(owner)
     }
 
     private fun readyOwner(): CalendarCacheOwner? {
@@ -64,6 +66,12 @@ internal object CalendarRuntimeRepository {
             (active.userId.isNotBlank() && active.userId != owner.accountId)
         ) return null
         return owner.takeIf { gate.accepts(selected, it) }
+    }
+
+    /** Serialize new owner-bound poster preference access with profile invalidation. */
+    fun <T> withReadyPosterOwner(selected: CalendarSelection, block: (CalendarCacheOwner) -> T): T? = synchronized(lock) {
+        val owner = readyOwner()?.takeIf { gate.accepts(selected, it) && it.canPersist } ?: return@synchronized null
+        block(owner)
     }
 
     fun isReady(selected: CalendarSelection): Boolean =

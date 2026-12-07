@@ -15,6 +15,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import com.nuvio.app.core.poster.ExtraPosterImage
+import com.nuvio.app.core.poster.ExtraPosterSurface
+import com.nuvio.app.core.poster.LocalExtraPosterPreference
+import com.nuvio.app.core.poster.extraPosterArtwork
+import com.nuvio.app.core.poster.resolveExtraPosterUrl
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -51,6 +57,13 @@ internal fun CalendarEpisodeRow(
     val artwork = calendarRowArtwork(entry, blurUnwatched, useEpisodeThumbnails)
     val image = artwork.image
     val blurThumbnail = artwork.blur
+    val preference = LocalExtraPosterPreference.current
+    val pattern = preference?.patternFor(ExtraPosterSurface.CALENDAR)
+    val custom = remember(pattern, entry.contentId, entry.contentType, entry.poster, entry.background, image) {
+        calendarCustomPosterShape(entry, image)?.let { shape ->
+            extraPosterArtwork(resolveExtraPosterUrl(pattern, entry.contentId, entry.contentType, shape), image)
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -70,13 +83,22 @@ internal fun CalendarEpisodeRow(
             if (image != null) {
                 val artworkModifier = Modifier.fillMaxSize()
                     .then(if (blurThumbnail) Modifier.blur(18.dp) else Modifier)
-                CalendarEpisodeArtwork(
-                    url = image,
-                    modifier = artworkModifier,
-                    policy = agendaMotionScope?.let {
-                        AgendaArtworkPolicy(it, entry.key, useEpisodeThumbnails, blurUnwatched, blurThumbnail)
-                    },
-                )
+                if (custom != null && preference != null) {
+                    ExtraPosterImage(
+                        preference, custom, artworkModifier,
+                        presentationScope = agendaMotionScope?.let {
+                            AgendaArtworkPolicy(it, entry.key, useEpisodeThumbnails, blurUnwatched, blurThumbnail)
+                        },
+                    )
+                } else {
+                    CalendarEpisodeArtwork(
+                        url = image,
+                        modifier = artworkModifier,
+                        policy = agendaMotionScope?.let {
+                            AgendaArtworkPolicy(it, entry.key, useEpisodeThumbnails, blurUnwatched, blurThumbnail)
+                        },
+                    )
+                }
             }
         }
         Column(

@@ -34,3 +34,15 @@ internal fun calendarRowArtwork(
     val blur = blurUnwatched && image != null && (useEpisodeThumbnails || realStill)
     return CalendarRowArtwork(image, blur)
 }
+
+/** Only substitute series artwork, never a distinct episode still. */
+internal fun calendarCustomPosterShape(entry: CalendarEntry, image: String?): String? {
+    if (image == null) return null
+    val background = entry.background?.trim()?.takeIf { it.isNotEmpty() }
+    val poster = entry.poster?.trim()?.takeIf { it.isNotEmpty() }
+    return when (image) {
+        background -> "landscape"
+        poster -> "poster"
+        else -> null
+    }
+}

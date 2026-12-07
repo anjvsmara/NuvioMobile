@@ -54,6 +54,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
+import com.nuvio.app.core.poster.ExtraPosterImage
+import com.nuvio.app.core.poster.ExtraPosterSurface
+import com.nuvio.app.core.poster.extraPosterArtwork
+import com.nuvio.app.core.poster.resolveExtraPosterUrl
+import com.nuvio.app.core.poster.rememberExtraPosterPreference
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
@@ -210,7 +215,14 @@ internal fun EpisodeNavigationJumpSheet(
     watched: (MetaVideo) -> Boolean,
     onSelect: (Int, MetaVideo) -> Unit,
     onDismiss: () -> Unit,
+    seriesId: String? = null,
+    seriesType: String? = null,
 ) {
+    val posterPreference = rememberExtraPosterPreference()
+    val pattern = posterPreference?.patternFor(ExtraPosterSurface.JUMP)
+    val customPoster = remember(pattern, seriesId, seriesType) {
+        resolveExtraPosterUrl(pattern, seriesId, seriesType, "poster")
+    }
     val todayIsoDate = CurrentDateProvider.todayIsoDate()
     var season by remember { mutableIntStateOf(initialSeason) }
     val episodes = episodesBySeason[season].orEmpty()
@@ -382,6 +394,7 @@ internal fun EpisodeNavigationJumpSheet(
                 val poster = seasonPosters[shownSeason]?.takeIf { it.isNotBlank() }
                     ?: shownEpisodes.firstNotNullOfOrNull { it.seasonPoster?.takeIf(String::isNotBlank) }
                     ?: seriesPoster?.takeIf { it.isNotBlank() }
+                val custom = remember(customPoster, poster) { extraPosterArtwork(customPoster, poster) }
                 Column(verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4)) {
                     shownEpisodes.drop(currentPage * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE).chunked(5).forEach { row ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s4)) {
@@ -408,14 +421,19 @@ internal fun EpisodeNavigationJumpSheet(
                                     contentColor = tokens.colors.textPrimary,
                                 ) {
                                     Box(Modifier.fillMaxSize()) {
-                                        if (artwork != null) {
-                                            AsyncImage(
-                                                model = artwork,
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                colorFilter = if (unaired) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                        if (artwork != null || custom != null) {
+                                            val filter = if (unaired) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
+                                            if (custom != null && posterPreference != null) {
+                                                ExtraPosterImage(posterPreference, custom, Modifier.fillMaxSize(), filter)
+                                            } else if (artwork != null) {
+                                                AsyncImage(
+                                                    model = artwork,
+                                                    contentDescription = null,
+                                                    contentScale = ContentScale.Crop,
+                                                    colorFilter = filter,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
                                             if (unaired) {
                                                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
                                             }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_poster_screen_calendar_extra">Kalender</string>
+    <string name="settings_custom_poster_screen_jump_extra">Lompat ke Episode</string>
+</resources>
