@@ -46,6 +46,7 @@ internal fun CalendarAgendaPane(
     onBack: () -> Unit,
     onOpenSeries: (CalendarEntry) -> Unit,
     onShowMonth: () -> Unit,
+    motionScope: Any?,
 ) {
     val complete = state.hasRefreshed && !state.isRefreshing
     val days = remember(state.days, state.today, complete) {
@@ -120,6 +121,8 @@ internal fun CalendarAgendaPane(
                     state = state.copy(days = days),
                     listState = listState,
                     reserveAnchorSpace = reserveAnchorSpace,
+                    motionScope = motionScope,
+                    allowInsertionMotion = !userScrolled,
                     onEntryClick = onOpenSeries,
                 )
             }

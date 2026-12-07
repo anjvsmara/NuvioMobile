@@ -20,11 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.nuvio.app.core.i18n.localizedSeasonEpisodeCode
 import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.core.ui.nuvio
@@ -47,6 +45,7 @@ internal fun CalendarEpisodeRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     thumbnailWidth: Dp = 128.dp,
+    agendaMotionScope: Any? = null,
 ) {
     val colors = MaterialTheme.nuvio.colors
     val artwork = calendarRowArtwork(entry, blurUnwatched, useEpisodeThumbnails)
@@ -69,13 +68,14 @@ internal fun CalendarEpisodeRow(
                 .background(colors.surfaceCard),
         ) {
             if (image != null) {
-                AsyncImage(
-                    model = rememberCalendarArtworkRequest(image),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(if (blurThumbnail) Modifier.blur(18.dp) else Modifier),
+                val artworkModifier = Modifier.fillMaxSize()
+                    .then(if (blurThumbnail) Modifier.blur(18.dp) else Modifier)
+                CalendarEpisodeArtwork(
+                    url = image,
+                    modifier = artworkModifier,
+                    policy = agendaMotionScope?.let {
+                        AgendaArtworkPolicy(it, entry.key, useEpisodeThumbnails, blurUnwatched, blurThumbnail)
+                    },
                 )
             }
         }

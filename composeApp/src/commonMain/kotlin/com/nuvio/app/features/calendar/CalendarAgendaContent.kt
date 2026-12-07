@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +41,8 @@ internal fun LazyListScope.calendarAgendaContent(
     state: CalendarUiState,
     listState: LazyListState,
     reserveAnchorSpace: Boolean,
+    motionScope: Any?,
+    allowInsertionMotion: Boolean,
     onEntryClick: (CalendarEntry) -> Unit,
 ) {
     val todayIso = isoDateFromEpochDay(state.today)
@@ -77,8 +80,21 @@ internal fun LazyListScope.calendarAgendaContent(
                         repeat(4) { CalendarAgendaSkeletonRow() }
                     }
                 }
+                val trackInsertions = motionScope != null && day.epochDay == state.today
+                val history = if (trackInsertions) remember(motionScope) { AgendaEntryHistory() } else null
+                val entries = day.entries
+                val entryKeys = if (history != null) remember(entries) { entries.map { it.key } } else emptyList()
+                val inserted = remember(history, entryKeys) {
+                    history?.insertions(entryKeys, allowInsertionMotion && !listState.isScrollInProgress).orEmpty()
+                }
+                if (history != null) SideEffect { history.commit(entryKeys) }
                 day.entries.forEach { entry ->
                     key(entry.key) {
+                        val entrance = if (trackInsertions) {
+                            key(motionScope) {
+                                agendaInsertionMotion(entry.key in inserted, allowInsertionMotion)
+                            }
+                        } else Modifier
                         CalendarEpisodeRow(
                             entry = entry,
                             todayIso = todayIso,
@@ -86,6 +102,8 @@ internal fun LazyListScope.calendarAgendaContent(
                             useEpisodeThumbnails = state.useEpisodeThumbnails,
                             onClick = { onEntryClick(entry) },
                             thumbnailWidth = 104.dp,
+                            modifier = entrance,
+                            agendaMotionScope = motionScope,
                         )
                     }
                 }

@@ -180,6 +180,7 @@ internal fun CalendarRuntimeScreen(
     }
     CalendarScreen(
         state = ui,
+        agendaMotionScope = presentationScope.takeIf { boundSnapshot != null && ready },
         profileUnavailable = !ready && library.isLoaded && !library.isLoading,
         onBack = onBack,
         onOpenSeries = { entry ->

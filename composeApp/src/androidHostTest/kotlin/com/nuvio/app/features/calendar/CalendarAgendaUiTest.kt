@@ -139,6 +139,35 @@ class CalendarAgendaUiTest {
     }
 
     @Test
+    fun progressiveTodayPrependKeepsAnchorWithMotionEnabled() {
+        val dates = listOf(today - 1, today, today + 1)
+        val initial = state(dates, false)
+        val day = initial.days.first { it.epochDay == today }
+        val added = day.entries.first().let { it.copy(key = "new-episode") }
+        val updated = day.copy(entries = listOf(added) + day.entries)
+        val ui = mutableStateOf(initial)
+        val scope = Any()
+        compose.setContent {
+            NuvioTheme {
+                CalendarScreen(
+                    ui.value, onBack = {}, onOpenSeries = {},
+                    initialViewMode = CalendarViewMode.AGENDA, agendaMotionScope = scope,
+                )
+            }
+        }
+        val target = compose.onNodeWithTag(agendaKey(today))
+        val before = target.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle {
+            ui.value = initial.copy(
+                days = initial.days.map { if (it.epochDay == today) updated else it },
+                daysByDate = initial.daysByDate + (today to updated),
+            )
+        }
+        val after = target.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(kotlin.math.abs(after - before) <= 2f, "A prepended episode must not displace Today")
+    }
+
+    @Test
     fun todayHasScrollableContextBelowHeader() {
         compose.setContent {
             NuvioTheme {

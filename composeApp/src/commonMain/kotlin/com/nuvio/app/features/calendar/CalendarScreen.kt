@@ -54,6 +54,7 @@ fun CalendarScreen(
     onOpenSeries: (CalendarEntry) -> Unit,
     initialViewMode: CalendarViewMode? = null,
     profileUnavailable: Boolean = false,
+    agendaMotionScope: Any? = null,
 ) {
     var viewMode by remember {
         mutableStateOf(initialViewMode ?: resolveCalendarViewMode(CalendarStorage.loadViewMode(), null))
@@ -73,6 +74,7 @@ fun CalendarScreen(
     if (viewMode == CalendarViewMode.AGENDA && !profileUnavailable) {
         CalendarAgendaPane(
             state = state,
+            motionScope = agendaMotionScope,
             onBack = onBack,
             onOpenSeries = onOpenSeries,
             onShowMonth = {
