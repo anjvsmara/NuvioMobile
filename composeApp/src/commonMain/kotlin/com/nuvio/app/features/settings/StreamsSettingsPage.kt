@@ -430,7 +430,7 @@ private fun BadgeUrlManagerDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = tokens.colors.borderFocus.copy(alpha = tokens.opacity.strong),
                 unfocusedBorderColor = tokens.colors.borderDefault.copy(alpha = tokens.opacity.medium),
-            ).withTonalInputSurface(tokens.colors.surfaceDialog, tokens.colors.accent, borderless = true),
+            ).withTonalInputSurface(tokens.colors.surfaceDialog, tokens.colors.accent),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

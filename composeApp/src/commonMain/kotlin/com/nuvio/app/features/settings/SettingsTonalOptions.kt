@@ -21,14 +21,14 @@ import com.nuvio.app.core.ui.nuvio
 internal fun settingsTonalFill(parent: Color, accent: Color, selected: Boolean): Color =
     if (selected) lerp(parent, accent, 0.24f) else lerp(parent, Color.Black, 0.26f)
 
-// Known settings-card surface: use a tonal boundary instead of a decorative outline.
-// Keep Material's focus/error/disabled behavior and actual field geometry.
+// Known settings-card surface: use the common quiet tonal outline.
+// Keep Material's focus/error/disabled behavior and field geometry.
 @Composable
 internal fun tonalSettingsInputColors(): TextFieldColors {
     val tokens = MaterialTheme.nuvio
     return OutlinedTextFieldDefaults.colors(
         focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-    ).withTonalInputSurface(tokens.colors.surface, tokens.colors.accent, borderless = true)
+    ).withTonalInputSurface(tokens.colors.surface, tokens.colors.accent)
 }
 
 @Composable

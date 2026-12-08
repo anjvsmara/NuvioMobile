@@ -1,5 +1,7 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.graphics.compositeOver
+import com.nuvio.app.features.settings.UsenetChip
 import kotlin.test.assertNotEquals
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.width
@@ -204,7 +206,7 @@ class SelectivePolishTest {
     }
 
     @Test
-    fun tonalPolicyPreservesCallerIndicatorsAndOnlyOptsOutOfRestingOutline() {
+    fun tonalPolicyUsesFivePercentAccentAndPreservesOtherIndicators() {
         compose.setContent {
             NuvioTheme(appTheme = AppTheme.MESSENGER) {
                 val tokens = MaterialTheme.nuvio.colors
@@ -213,23 +215,53 @@ class SelectivePolishTest {
                     disabledBorderColor = Color.Cyan,
                     errorBorderColor = Color.Red,
                 )
-                val outlined = native.withTonalInputSurface(tokens.surface, tokens.accent)
-                val tonal = native.withTonalInputSurface(tokens.surface, tokens.accent, borderless = true)
+                val tonal = native.withTonalInputSurface(tokens.surface, tokens.accent)
                 SideEffect {
-                    assertEquals(Color.Magenta, outlined.unfocusedIndicatorColor)
-                    assertEquals(Color.Transparent, tonal.unfocusedIndicatorColor)
+                    val fill = inputTonalFill(tokens.surface, tokens.accent)
+                    assertEquals(tokens.accent.copy(alpha = 0.05f).compositeOver(fill), tonal.unfocusedIndicatorColor)
+                    assertNotEquals(fill, tonal.unfocusedIndicatorColor)
+                    assertEquals(Color.Magenta, native.unfocusedIndicatorColor)
                     assertEquals(Color.Cyan, tonal.disabledIndicatorColor)
                     assertEquals(Color.Red, tonal.errorIndicatorColor)
                     assertEquals(native.focusedIndicatorColor, tonal.focusedIndicatorColor)
                     assertEquals(native.cursorColor, tonal.cursorColor)
                     assertEquals(inputTonalFill(tokens.surface, tokens.accent), tonal.unfocusedContainerColor)
                     assertNotEquals(tokens.surface, tonal.unfocusedContainerColor)
-                    assertEquals(Color.Magenta, native.withTonalInputSurface(Color.Black, tokens.accent, borderless = true).unfocusedIndicatorColor)
+                    val black = native.withTonalInputSurface(Color.Black, tokens.accent)
+                    assertEquals(inputTonalOutline(black.unfocusedContainerColor, tokens.accent), black.unfocusedIndicatorColor)
                 }
                 NuvioOutlinedTextField("fixture", {}, Modifier.testTag("disabledTonal"), enabled = false, colors = tonal)
             }
         }
         compose.onNodeWithTag("disabledTonal").assertIsNotEnabled()
+    }
+
+    @Test
+    fun usenetChipsPaintOnlyNativeVisualBoundsAndKeepSelection() {
+        val selected = mutableStateOf(true)
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                Row(Modifier.background(Color.Black)) {
+                    Box(Modifier.testTag("usenet")) {
+                        UsenetChip("4", selected.value) { selected.value = false }
+                    }
+                    Box(Modifier.testTag("nativeChip")) {
+                        FilterChip(selected = true, onClick = {}, label = { Text("4") }, border = null)
+                    }
+                }
+            }
+        }
+        fun image(tag: String) = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+        val actual = image("usenet")
+        val native = image("nativeChip")
+        assertEquals(native.height, actual.height)
+        assertEquals(native.width, actual.width)
+        val nativeRows = (0 until native.height).filter { native[native.width / 7, it] != Color.Black }
+        val actualRows = (0 until actual.height).filter { actual[actual.width / 7, it] != Color.Black }
+        assertEquals(nativeRows, actualRows)
+        compose.onNode(androidx.compose.ui.test.hasText("4").and(
+            androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("usenet")),
+        )).assertIsSelected().performClick().assertIsNotSelected()
     }
 
     @Test
@@ -239,7 +271,7 @@ class SelectivePolishTest {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 0.6").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio Extra 0.7").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 }

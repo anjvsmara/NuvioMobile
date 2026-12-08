@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import kotlin.test.assertEquals
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -52,6 +53,9 @@ class SelectiveTonalContrastTest {
                     val fill = inputTonalFill(parent, colors.accent)
                     if (parent != Color.Black) assertTrue(fill.luminance() < parent.luminance(), "Input $theme")
                     assertTrue(contrast(colors.textPrimary, fill) >= 4.5f, "Input text $theme")
+                    val outline = inputTonalOutline(fill, colors.accent)
+                    assertEquals(colors.accent.copy(alpha = 0.05f).compositeOver(fill), outline)
+                    assertTrue(contrast(colors.textPrimary, outline) >= 4.5f, "Input outline $theme")
                 }
             }
         }

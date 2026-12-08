@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
@@ -213,28 +214,25 @@ internal fun NuvioAccentFilterChip(
     colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
 ) {
     val scheme = MaterialTheme.colorScheme
+    val tokens = MaterialTheme.nuvio
     val fill = colors.selectedContainerColor
-    val opaqueAccent = fill == scheme.primary
-    val brush = enhancedAccentBrush(
-        role = if (opaqueAccent) AccentRole.Fill else AccentRole.Wash,
-        active = enabled && selected && (opaqueAccent || fill == scheme.primaryContainer),
-        alpha = if (opaqueAccent) 1f else MaterialTheme.nuvio.opacity.selected,
-    )
-    val shape = FilterChipDefaults.shape
-    val decorated = when {
-        brush == null -> modifier
-        opaqueAccent -> modifier.background(brush, shape)
-        else -> modifier.background(fill, shape).background(brush, shape)
-    }
+    val themed = fill == scheme.primary || fill == scheme.primaryContainer || fill == tokens.colors.accent
+    // Material draws the chip inside its minimum interactive bounds. Never paint the
+    // outer modifier: that includes the extra touch-target padding.
+    val tonal = if (themed) colors.copy(
+        containerColor = lerp(tokens.colors.surface, Color.Black, 0.26f),
+        selectedContainerColor = lerp(tokens.colors.surface, tokens.colors.accent, 0.24f),
+        selectedLabelColor = tokens.colors.textPrimary,
+    ) else colors
     FilterChip(
         selected = selected,
         onClick = onClick,
         label = label,
-        modifier = decorated,
+        modifier = modifier,
         enabled = enabled,
-        shape = shape,
-        border = if (selected) FilterChipDefaults.filterChipBorder(enabled, selected) else null,
-        colors = if (brush == null) colors else colors.copy(selectedContainerColor = Color.Transparent),
+        shape = FilterChipDefaults.shape,
+        border = if (themed || !selected) null else FilterChipDefaults.filterChipBorder(enabled, selected),
+        colors = tonal,
     )
 }
 

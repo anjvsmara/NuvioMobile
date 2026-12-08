@@ -38,7 +38,7 @@ internal fun SettingsSecretTextField(
     modifier: Modifier = Modifier,
     isError: Boolean = false,
     enabled: Boolean = true,
-    shape: Shape = OutlinedTextFieldDefaults.shape,
+    shape: Shape = MaterialTheme.nuvio.shapes.button,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),

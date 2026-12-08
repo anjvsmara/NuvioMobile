@@ -673,7 +673,7 @@ private fun DebridTemplateDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent, borderless = true),
+            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent),
         )
         DialogButtons {
             DialogButton(
@@ -1114,7 +1114,7 @@ private fun DebridTextListDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent, borderless = true),
+            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent),
         )
         DialogButtons {
             DialogButton(
@@ -1640,7 +1640,7 @@ private fun DebridApiKeyDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent, borderless = true),
+            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent),
         )
         validationMessage?.let { message ->
             Text(

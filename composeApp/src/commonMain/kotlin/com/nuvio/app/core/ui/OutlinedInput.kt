@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -24,28 +25,28 @@ internal fun inputTonalFill(parent: Color, accent: Color): Color =
     if (parent == Color.Black) lerp(parent, accent.copy(alpha = 1f), 0.08f)
     else lerp(parent, Color.Black, 0.26f)
 
-/** Preserve caller text, cursor, focus, error and disabled colors. Only the field fill changes.
- * A resting outline can be omitted explicitly on a known, non-black contrasting parent.
+/** Five-percent theme accent over the actual fill, not over the page or card. */
+internal fun inputTonalOutline(fill: Color, accent: Color): Color =
+    accent.copy(alpha = 0.05f).compositeOver(fill)
+
+/** Shared settings/search input boundary. Preserve caller text, cursor, focus, error
+ * and disabled colors; the quiet resting outline supplements the tonal fill.
  */
 internal fun TextFieldColors.withTonalInputSurface(
     parent: Color,
     accent: Color,
-    borderless: Boolean = false,
 ): TextFieldColors {
     val fill = inputTonalFill(parent, accent)
-    val omitOutline = borderless && parent != Color.Black
     return copy(
         focusedContainerColor = fill,
         unfocusedContainerColor = fill,
         disabledContainerColor = fill,
         errorContainerColor = fill,
-        unfocusedIndicatorColor = if (omitOutline) Color.Transparent else unfocusedIndicatorColor,
+        unfocusedIndicatorColor = inputTonalOutline(fill, accent),
     )
 }
 
-/** Keep functional resting and disabled outlines unless the caller opts into a tonal boundary.
- * Labeled fields keep Material's focus notch.
- */
+/** Keep functional resting and disabled outlines. Labeled fields keep Material's focus notch. */
 @Composable
 internal fun NuvioOutlinedTextField(
     value: String,
@@ -67,7 +68,7 @@ internal fun NuvioOutlinedTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
-    shape: Shape = OutlinedTextFieldDefaults.shape,
+    shape: Shape = MaterialTheme.nuvio.shapes.button,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors().withTonalInputSurface(
         MaterialTheme.nuvio.colors.surface,
         MaterialTheme.nuvio.colors.accent,

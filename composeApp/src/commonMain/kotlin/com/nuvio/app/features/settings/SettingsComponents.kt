@@ -604,7 +604,7 @@ internal fun HomescreenCatalogRow(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = tokens.colors.borderFocus.copy(alpha = tokens.opacity.strong),
                         unfocusedBorderColor = tokens.colors.borderDefault.copy(alpha = tokens.opacity.medium),
-                    ).withTonalInputSurface(tokens.colors.surface, tokens.colors.accent, borderless = true),
+                    ).withTonalInputSurface(tokens.colors.surface, tokens.colors.accent),
                 )
             }
         }
