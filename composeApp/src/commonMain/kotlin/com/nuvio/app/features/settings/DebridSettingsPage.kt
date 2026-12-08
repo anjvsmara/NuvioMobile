@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.withTonalInputSurface
+import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -671,10 +673,7 @@ private fun DebridTemplateDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                disabledContainerColor = MaterialTheme.colorScheme.surface,
-            ),
+            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent, borderless = true),
         )
         DialogButtons {
             DialogButton(
@@ -1115,10 +1114,7 @@ private fun DebridTextListDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                disabledContainerColor = MaterialTheme.colorScheme.surface,
-            ),
+            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent, borderless = true),
         )
         DialogButtons {
             DialogButton(
@@ -1644,10 +1640,7 @@ private fun DebridApiKeyDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
                 unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                disabledContainerColor = MaterialTheme.colorScheme.surface,
-            ),
+            ).withTonalInputSurface(MaterialTheme.nuvio.colors.surfaceDialog, MaterialTheme.nuvio.colors.accent, borderless = true),
         )
         validationMessage?.let { message ->
             Text(

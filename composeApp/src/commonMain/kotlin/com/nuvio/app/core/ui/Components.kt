@@ -371,10 +371,8 @@ fun NuvioInputField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = tokens.colors.borderFocus,
             unfocusedBorderColor = tokens.colors.borderDefault,
-            focusedContainerColor = tokens.colors.surfaceCard,
-            unfocusedContainerColor = tokens.colors.surfaceCard,
             cursorColor = tokens.colors.accent,
-        ),
+        ).withTonalInputSurface(tokens.colors.surfaceCard, tokens.colors.accent),
     )
 }
 

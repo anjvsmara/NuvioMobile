@@ -1,5 +1,7 @@
 package com.nuvio.app.core.ui
 
+import kotlin.test.assertNotEquals
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
@@ -202,13 +204,42 @@ class SelectivePolishTest {
     }
 
     @Test
+    fun tonalPolicyPreservesCallerIndicatorsAndOnlyOptsOutOfRestingOutline() {
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                val tokens = MaterialTheme.nuvio.colors
+                val native = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = Color.Magenta,
+                    disabledBorderColor = Color.Cyan,
+                    errorBorderColor = Color.Red,
+                )
+                val outlined = native.withTonalInputSurface(tokens.surface, tokens.accent)
+                val tonal = native.withTonalInputSurface(tokens.surface, tokens.accent, borderless = true)
+                SideEffect {
+                    assertEquals(Color.Magenta, outlined.unfocusedIndicatorColor)
+                    assertEquals(Color.Transparent, tonal.unfocusedIndicatorColor)
+                    assertEquals(Color.Cyan, tonal.disabledIndicatorColor)
+                    assertEquals(Color.Red, tonal.errorIndicatorColor)
+                    assertEquals(native.focusedIndicatorColor, tonal.focusedIndicatorColor)
+                    assertEquals(native.cursorColor, tonal.cursorColor)
+                    assertEquals(inputTonalFill(tokens.surface, tokens.accent), tonal.unfocusedContainerColor)
+                    assertNotEquals(tokens.surface, tonal.unfocusedContainerColor)
+                    assertEquals(Color.Magenta, native.withTonalInputSurface(Color.Black, tokens.accent, borderless = true).unfocusedIndicatorColor)
+                }
+                NuvioOutlinedTextField("fixture", {}, Modifier.testTag("disabledTonal"), enabled = false, colors = tonal)
+            }
+        }
+        compose.onNodeWithTag("disabledTonal").assertIsNotEnabled()
+    }
+
+    @Test
     fun footerUsesCurrentExtraDisplayVersionWithoutUpstreamPrefix() {
         compose.setContent {
             NuvioTheme {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 0.5").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio Extra 0.6").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 }

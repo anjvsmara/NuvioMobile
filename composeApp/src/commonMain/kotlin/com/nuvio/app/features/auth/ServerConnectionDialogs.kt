@@ -1,5 +1,6 @@
 package com.nuvio.app.features.auth
 
+import com.nuvio.app.core.ui.withTonalInputSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -201,7 +202,7 @@ internal fun ServerConnectionSheet(
                     focusedLabelColor = tokens.colors.textSecondary,
                     unfocusedLabelColor = tokens.colors.textMuted,
                     cursorColor = tokens.colors.accent,
-                ),
+                ).withTonalInputSurface(tokens.colors.surfaceDialog, tokens.colors.accent),
             )
             if (error != null) {
                 Spacer(modifier = Modifier.height(NuvioTokens.Space.s10))

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.withTonalInputSurface
 import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,9 +52,7 @@ internal fun LibraryListEditor(
     val inputColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = tokens.colors.borderFocus,
         unfocusedBorderColor = tokens.colors.borderDefault,
-        focusedContainerColor = tokens.colors.surfaceCard,
-        unfocusedContainerColor = tokens.colors.surfaceCard,
-    )
+    ).withTonalInputSurface(tokens.colors.surfaceSheet, tokens.colors.accent)
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         OutlinedTextField(
             value = state.name,

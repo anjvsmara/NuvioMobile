@@ -1,5 +1,6 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -18,7 +19,33 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 
-/** Remove the resting decorative outline. Labeled fields keep Material's focus notch. */
+/** Derive the field fill from its local theme surface, not the active accent hue or fixed black. */
+internal fun inputTonalFill(parent: Color, accent: Color): Color =
+    if (parent == Color.Black) lerp(parent, accent.copy(alpha = 1f), 0.08f)
+    else lerp(parent, Color.Black, 0.26f)
+
+/** Preserve caller text, cursor, focus, error and disabled colors. Only the field fill changes.
+ * A resting outline can be omitted explicitly on a known, non-black contrasting parent.
+ */
+internal fun TextFieldColors.withTonalInputSurface(
+    parent: Color,
+    accent: Color,
+    borderless: Boolean = false,
+): TextFieldColors {
+    val fill = inputTonalFill(parent, accent)
+    val omitOutline = borderless && parent != Color.Black
+    return copy(
+        focusedContainerColor = fill,
+        unfocusedContainerColor = fill,
+        disabledContainerColor = fill,
+        errorContainerColor = fill,
+        unfocusedIndicatorColor = if (omitOutline) Color.Transparent else unfocusedIndicatorColor,
+    )
+}
+
+/** Keep functional resting and disabled outlines unless the caller opts into a tonal boundary.
+ * Labeled fields keep Material's focus notch.
+ */
 @Composable
 internal fun NuvioOutlinedTextField(
     value: String,
@@ -41,7 +68,10 @@ internal fun NuvioOutlinedTextField(
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = OutlinedTextFieldDefaults.shape,
-    colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
+    colors: TextFieldColors = OutlinedTextFieldDefaults.colors().withTonalInputSurface(
+        MaterialTheme.nuvio.colors.surface,
+        MaterialTheme.nuvio.colors.accent,
+    ),
 ) {
     val interactions = interactionSource ?: remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -75,8 +105,7 @@ internal fun NuvioOutlinedTextField(
         interactionSource = interactions,
         shape = shape,
         colors = colors.copy(
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = if (isError) colors.errorIndicatorColor else Color.Transparent,
+            disabledIndicatorColor = if (isError) colors.errorIndicatorColor else colors.disabledIndicatorColor,
             focusedIndicatorColor = if (brush == null) focus else Color.Transparent,
         ),
     )

@@ -43,6 +43,20 @@ class SelectiveTonalContrastTest {
         }
     }
 
+    @Test
+    fun inputFillFollowsThemeSurfaceAndRemainsReadable() {
+        for (theme in AppTheme.entries) {
+            for (amoled in listOf(false, true)) {
+                val colors = defaultNuvioThemeTokens(ThemeColors.getColorPalette(theme), amoled, null).colors
+                for (parent in listOf(colors.surface, colors.surfaceCard, colors.surfaceSheet, colors.surfaceDialog)) {
+                    val fill = inputTonalFill(parent, colors.accent)
+                    if (parent != Color.Black) assertTrue(fill.luminance() < parent.luminance(), "Input $theme")
+                    assertTrue(contrast(colors.textPrimary, fill) >= 4.5f, "Input text $theme")
+                }
+            }
+        }
+    }
+
     private fun contrast(a: Color, b: Color): Float {
         val first = a.luminance()
         val second = b.luminance()

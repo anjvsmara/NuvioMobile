@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.withTonalInputSurface
 import com.nuvio.app.core.ui.AccentRole
 import com.nuvio.app.core.ui.accentBackground
 import androidx.compose.animation.AnimatedVisibility
@@ -603,10 +604,7 @@ internal fun HomescreenCatalogRow(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = tokens.colors.borderFocus.copy(alpha = tokens.opacity.strong),
                         unfocusedBorderColor = tokens.colors.borderDefault.copy(alpha = tokens.opacity.medium),
-                        focusedContainerColor = tokens.colors.surface,
-                        unfocusedContainerColor = tokens.colors.surface,
-                        disabledContainerColor = tokens.colors.surface,
-                    ),
+                    ).withTonalInputSurface(tokens.colors.surface, tokens.colors.accent, borderless = true),
                 )
             }
         }

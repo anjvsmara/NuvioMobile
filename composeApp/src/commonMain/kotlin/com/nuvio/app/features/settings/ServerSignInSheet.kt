@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.withTonalInputSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -264,7 +265,7 @@ internal fun sheetFieldColors(): TextFieldColors {
         focusedLabelColor = colors.textSecondary,
         unfocusedLabelColor = colors.textMuted,
         cursorColor = colors.accent,
-    )
+    ).withTonalInputSurface(colors.surfaceSheet, colors.accent)
 }
 
 @Composable

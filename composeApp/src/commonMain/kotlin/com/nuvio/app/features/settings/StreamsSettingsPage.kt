@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.withTonalInputSurface
 import com.nuvio.app.core.ui.textButtonAccentIcon
 import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.layout.Arrangement
@@ -429,10 +430,7 @@ private fun BadgeUrlManagerDialog(
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = tokens.colors.borderFocus.copy(alpha = tokens.opacity.strong),
                 unfocusedBorderColor = tokens.colors.borderDefault.copy(alpha = tokens.opacity.medium),
-                focusedContainerColor = tokens.colors.surface,
-                unfocusedContainerColor = tokens.colors.surface,
-                disabledContainerColor = tokens.colors.surface,
-            ),
+            ).withTonalInputSurface(tokens.colors.surfaceDialog, tokens.colors.accent, borderless = true),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
