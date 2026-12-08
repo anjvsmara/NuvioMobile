@@ -1,6 +1,9 @@
 package com.nuvio.app.features.settings
 
-import com.nuvio.app.core.ui.AniListSyncFrost
+import com.nuvio.app.core.ui.aniListSyncGlass
+import com.nuvio.app.core.ui.selectiveFrostSource
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -357,12 +360,16 @@ internal fun TrackingProviderCard(
             .onFailure { browserError = true }
     }
 
+    val frostState = if (brand == TrackingBrand.ANILIST && expanded && frostedStatusMessage && !statusMessage.isNullOrBlank()) {
+        rememberHazeState()
+    } else null
     Box(
         modifier = modifier
             .clip(tokens.shapes.card)
-            .background(brand.cardBrush(), tokens.shapes.card),
+            .then(if (frostState == null) Modifier.background(brand.cardBrush(), tokens.shapes.card) else Modifier),
     ) {
-        Box(modifier = Modifier.matchParentSize()) {
+        Box(modifier = Modifier.matchParentSize().selectiveFrostSource(frostState)
+            .then(if (frostState != null) Modifier.background(brand.cardBrush(), tokens.shapes.card) else Modifier)) {
             TrackingBrandGlyph(
                 brand = brand,
                 contentDescription = null,
@@ -515,6 +522,7 @@ internal fun TrackingProviderCard(
                             text = message,
                             isError = false,
                             frosted = brand == TrackingBrand.ANILIST && frostedStatusMessage,
+                            hazeState = frostState,
                         )
                     }
                     errorMessage?.takeIf(String::isNotBlank)?.let { message ->
@@ -653,6 +661,7 @@ private fun TrackingBrandMessage(
     text: String,
     isError: Boolean,
     frosted: Boolean = false,
+    hazeState: HazeState? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -665,7 +674,7 @@ private fun TrackingBrandMessage(
     ) {
         Text(
             text = text,
-            modifier = (if (frosted) Modifier.background(AniListSyncFrost) else Modifier)
+            modifier = (if (frosted && !isError) Modifier.aniListSyncGlass(hazeState) else Modifier)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
             color = if (isError) TrackingErrorColor else Color.White.copy(alpha = 0.82f),

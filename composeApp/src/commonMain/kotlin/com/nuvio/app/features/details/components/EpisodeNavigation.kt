@@ -1,5 +1,6 @@
 package com.nuvio.app.features.details.components
 
+import com.nuvio.app.core.ui.NavigationGlassBlurRadius
 import com.nuvio.app.core.ui.UnairedEpisodeFrost
 import com.nuvio.app.core.ui.NuvioAccentText
 import com.nuvio.app.core.ui.accentBorder
@@ -432,15 +433,17 @@ internal fun EpisodeNavigationJumpSheet(
                                     Box(Modifier.fillMaxSize()) {
                                         if (artwork != null || custom != null) {
                                             val filter = if (unaired) UnairedArtworkFilter else null
+                                            val artworkModifier = Modifier.fillMaxSize()
+                                                .then(if (unaired) Modifier.blur(NavigationGlassBlurRadius) else Modifier)
                                             if (custom != null && posterPreference != null) {
-                                                ExtraPosterImage(posterPreference, custom, Modifier.fillMaxSize(), filter)
+                                                ExtraPosterImage(posterPreference, custom, artworkModifier, filter)
                                             } else if (artwork != null) {
                                                 AsyncImage(
                                                     model = artwork,
                                                     contentDescription = null,
                                                     contentScale = ContentScale.Crop,
                                                     colorFilter = filter,
-                                                    modifier = Modifier.fillMaxSize(),
+                                                    modifier = artworkModifier,
                                                 )
                                             }
                                             Box(

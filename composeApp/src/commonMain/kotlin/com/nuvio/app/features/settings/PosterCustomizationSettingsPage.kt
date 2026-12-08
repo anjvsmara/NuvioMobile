@@ -216,6 +216,7 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                         value = editingPattern,
                         onValueChange = { editingPattern = it },
                         modifier = Modifier.fillMaxWidth(),
+                        colors = tonalSettingsInputColors(),
                         placeholder = {
                             Text(
                                 text = stringResource(Res.string.settings_custom_poster_placeholder),

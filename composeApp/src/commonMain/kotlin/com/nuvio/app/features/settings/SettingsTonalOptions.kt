@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -17,6 +19,21 @@ import com.nuvio.app.core.ui.nuvio
 
 internal fun settingsTonalFill(parent: Color, accent: Color, selected: Boolean): Color =
     if (selected) lerp(parent, accent, 0.24f) else lerp(parent, Color.Black, 0.26f)
+
+// Only the four approved integration/poster inputs opt in. Native text-field
+// shape, notch, focus/error states, keyboard and accessibility remain intact.
+@Composable
+internal fun tonalSettingsInputColors(): TextFieldColors {
+    val tokens = MaterialTheme.nuvio
+    val fill = settingsTonalFill(tokens.colors.surface, tokens.colors.accent, selected = false)
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = fill,
+        unfocusedContainerColor = fill,
+        disabledContainerColor = fill,
+        errorContainerColor = fill,
+        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+    )
+}
 
 @Composable
 internal fun TonalDetailOption(label: String, selected: Boolean, onClick: () -> Unit) {

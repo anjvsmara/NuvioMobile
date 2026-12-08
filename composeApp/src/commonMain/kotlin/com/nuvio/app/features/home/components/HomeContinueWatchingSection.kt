@@ -1,6 +1,9 @@
 package com.nuvio.app.features.home.components
 
-import com.nuvio.app.core.ui.artworkStatusFrost
+import com.nuvio.app.core.ui.artworkStatusGlass
+import com.nuvio.app.core.ui.selectiveFrostSource
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -714,6 +717,7 @@ private fun ContinueWatchingCard(
     val badgeText = continueWatchingCardBadgeText(item = item, airDateText = airDateText)
     val backgroundColor = MaterialTheme.colorScheme.background
     val badgeBackground = continueWatchingBadgeBackground(item)
+    val frostState = if (item.progressFraction <= 0f && imageUrl != null) rememberHazeState() else null
 
     Box(
         modifier = Modifier
@@ -743,6 +747,7 @@ private fun ContinueWatchingCard(
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxSize()
+                    .selectiveFrostSource(frostState)
                     .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier)
                     .drawWithContent {
                         drawContent()
@@ -815,7 +820,7 @@ private fun ContinueWatchingCard(
                 .padding(cardMetrics.badgeInset)
                 .clip(ContinueWatchingStatusBadgeShape)
                 .then(
-                    if (item.progressFraction <= 0f) Modifier.background(remember(badgeBackground) { artworkStatusFrost(badgeBackground) })
+                    if (item.progressFraction <= 0f) Modifier.artworkStatusGlass(frostState, badgeBackground)
                     else Modifier.background(badgeBackground),
                 )
                 .padding(
@@ -1039,6 +1044,9 @@ private fun ContinueWatchingPosterCard(
 ) {
     val cornerRadius = rememberPosterCardStyleUiState().cornerRadiusDp.dp
     val imageUrl = item.continueWatchingPosterArtworkUrl(useEpisodeThumbnails)
+    val frostState = if (item.progressFraction <= 0f && item.seasonNumber != null && item.episodeNumber != null && imageUrl != null) {
+        rememberHazeState()
+    } else null
     Column(
         modifier = Modifier.width(layout.posterCardWidth),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1076,6 +1084,7 @@ private fun ContinueWatchingPosterCard(
                     contentDescription = item.title,
                     modifier = Modifier
                         .fillMaxSize()
+                        .selectiveFrostSource(frostState)
                         .then(if (shouldBlurArtwork) Modifier.blur(18.dp) else Modifier),
                     contentScale = if (item.isCloudLibraryItem()) ContentScale.Fit else ContentScale.Crop,
                 )
@@ -1102,7 +1111,7 @@ private fun ContinueWatchingPosterCard(
                                 ?: stringResource(Res.string.home_continue_watching_up_next)
                         }
                     }
-                    UpNextBadge(item = item, text = badgeText, compact = true, textSize = layout.posterBadgeTextSize)
+                    UpNextBadge(item = item, text = badgeText, compact = true, textSize = layout.posterBadgeTextSize, hazeState = frostState)
                 }
             }
             if (item.progressFraction > 0f) {
@@ -1213,12 +1222,13 @@ private fun UpNextBadge(
     text: String,
     compact: Boolean,
     textSize: androidx.compose.ui.unit.TextUnit,
+    hazeState: HazeState? = null,
 ) {
     val tint = continueWatchingBadgeBackground(item)
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(if (compact) 4.dp else 12.dp))
-            .background(remember(tint) { artworkStatusFrost(tint) })
+            .artworkStatusGlass(hazeState, tint)
             .padding(
                 horizontal = if (compact) 6.dp else 8.dp,
                 vertical = if (compact) 3.dp else 4.dp,

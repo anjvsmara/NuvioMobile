@@ -1,5 +1,11 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.performTextInput
+import com.nuvio.app.features.settings.tonalSettingsInputColors
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -171,13 +177,38 @@ class SelectivePolishTest {
     }
 
     @Test
+    fun tonalSettingsInputHasVisibleRestingFillAndStillAcceptsText() {
+        val value = mutableStateOf("")
+        var parentColor = Color.Unspecified
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                val parent = MaterialTheme.nuvio.colors.surface
+                SideEffect { parentColor = parent }
+                Box(Modifier.background(parent)) {
+                    NuvioOutlinedTextField(
+                        value = value.value,
+                        onValueChange = { value.value = it },
+                        modifier = Modifier.width(240.dp).testTag("tonalInput"),
+                        colors = tonalSettingsInputColors(),
+                    )
+                }
+            }
+        }
+        val input = compose.onNodeWithTag("tonalInput")
+        val pixels = input.captureToImage().toPixelMap()
+        assertTrue(pixels[pixels.width / 2, pixels.height / 2].luminance() < parentColor.luminance())
+        input.performClick().assertIsFocused().performTextInput("fixture")
+        compose.runOnIdle { assertEquals("fixture", value.value) }
+    }
+
+    @Test
     fun footerUsesCurrentExtraDisplayVersionWithoutUpstreamPrefix() {
         compose.setContent {
             NuvioTheme {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 0.4").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio Extra 0.5").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 }

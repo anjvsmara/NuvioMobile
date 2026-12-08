@@ -198,6 +198,7 @@ private fun MdbListApiKeyRow(
             },
             modifier = Modifier.fillMaxWidth(),
             label = stringResource(Res.string.settings_mdb_api_key_label),
+            colors = tonalSettingsInputColors(),
         )
 
         Row(modifier = Modifier.fillMaxWidth()) {

@@ -1,5 +1,8 @@
 package com.nuvio.app.features.home.components
 
+import com.nuvio.app.core.ui.selectiveFrostSource
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -177,6 +180,7 @@ fun HomeHeroSection(
                 }
             }
         }
+        val heroFrostState = rememberHazeState()
         val currentPage = pagerState.currentPage
         val visiblePages = listOf(
             currentPage,
@@ -221,70 +225,73 @@ fun HomeHeroSection(
             Box(
                 modifier = Modifier.fillMaxSize(),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(layout.heroHeight)
-                        .heroStretchZoom(stretchPx),
-                ) {
-                    visiblePages.forEach { layer ->
-                        key(layer.itemIndex) {
-                            val layerImageUrl = items[layer.itemIndex].banner ?: items[layer.itemIndex].poster
-                            val backdropFocus = rememberBackdropFocusState(layerImageUrl)
-                            AsyncImage(
-                                model = layerImageUrl,
-                                contentDescription = items[layer.itemIndex].name,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        val offset = scrollOffsetPx
-                                        val scrollScale = heroBackgroundScrollScale(offset)
-                                        alpha = layer.visibility * backdropFocus.revealAlpha
-                                        translationX = -layer.offset * heroWidthPx * HERO_BACKGROUND_PARALLAX
-                                        translationY = heroBackgroundScrollTranslationY(offset)
-                                        scaleX = HERO_BACKGROUND_SCALE * scrollScale
-                                        scaleY = HERO_BACKGROUND_SCALE * scrollScale
-                                    },
-                                alignment = backdropFocus.focusedAlignment(
-                                    if (layout.isTablet) Alignment.TopCenter else Alignment.Center,
-                                ),
-                                contentScale = ContentScale.Crop,
-                                onSuccess = { state -> backdropFocus.onImageLoaded(state.result.image) },
-                                onError = { backdropFocus.onImageFailed() },
-                            )
+                // Capture only the hero artwork and its existing scrims, never labels or actions.
+                Box(Modifier.fillMaxSize().selectiveFrostSource(heroFrostState)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(layout.heroHeight)
+                            .heroStretchZoom(stretchPx),
+                    ) {
+                        visiblePages.forEach { layer ->
+                            key(layer.itemIndex) {
+                                val layerImageUrl = items[layer.itemIndex].banner ?: items[layer.itemIndex].poster
+                                val backdropFocus = rememberBackdropFocusState(layerImageUrl)
+                                AsyncImage(
+                                    model = layerImageUrl,
+                                    contentDescription = items[layer.itemIndex].name,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            val offset = scrollOffsetPx
+                                            val scrollScale = heroBackgroundScrollScale(offset)
+                                            alpha = layer.visibility * backdropFocus.revealAlpha
+                                            translationX = -layer.offset * heroWidthPx * HERO_BACKGROUND_PARALLAX
+                                            translationY = heroBackgroundScrollTranslationY(offset)
+                                            scaleX = HERO_BACKGROUND_SCALE * scrollScale
+                                            scaleY = HERO_BACKGROUND_SCALE * scrollScale
+                                        },
+                                    alignment = backdropFocus.focusedAlignment(
+                                        if (layout.isTablet) Alignment.TopCenter else Alignment.Center,
+                                    ),
+                                    contentScale = ContentScale.Crop,
+                                    onSuccess = { state -> backdropFocus.onImageLoaded(state.result.image) },
+                                    onError = { backdropFocus.onImageFailed() },
+                                )
+                            }
                         }
                     }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.02f),
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.12f),
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.34f),
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                                    ),
+                                ),
+                            ),
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(layout.bottomFadeHeight)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        MaterialTheme.colorScheme.background.copy(alpha = 0f),
+                                        MaterialTheme.colorScheme.background,
+                                    ),
+                                ),
+                            ),
+                    )
                 }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.02f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.12f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.34f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
-                                ),
-                            ),
-                        ),
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(layout.bottomFadeHeight)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0f),
-                                    MaterialTheme.colorScheme.background,
-                                ),
-                            ),
-                        ),
-                )
 
                 Column(
                     modifier = Modifier
@@ -321,6 +328,7 @@ fun HomeHeroSection(
                                         showImdbRating = showImdbRating,
                                         showMdbListRatings = showMdbListRatings,
                                         onItemClick = onItemClick,
+                                        hazeState = heroFrostState,
                                     )
                                 }
                             }
@@ -440,6 +448,7 @@ private fun HeroContentBlock(
     showImdbRating: Boolean,
     showMdbListRatings: Boolean,
     onItemClick: ((MetaPreview) -> Unit)?,
+    hazeState: HazeState,
 ) {
     var logoLoadError by remember(item.type, item.id, item.logo) {
         mutableStateOf(false)
@@ -493,6 +502,7 @@ private fun HeroContentBlock(
             isTablet = layout.isTablet,
             showImdbRating = showImdbRating,
             showMdbListRatings = showMdbListRatings,
+            hazeState = hazeState,
         )
     }
 }

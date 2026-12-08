@@ -27,6 +27,22 @@ class SelectiveTonalContrastTest {
         }
     }
 
+    @Test
+    fun navigationGlassLabelAndSelectedFillRetainContrast() {
+        val whiteArtwork = Color.White
+        for (tint in listOf(Color.White, Color.Black, Color(0xFFB45309))) {
+            assertTrue(contrast(Color.White, artworkGlassTint(tint).compositeOver(whiteArtwork)) >= 4.5f)
+        }
+        for (theme in AppTheme.entries) {
+            for (amoled in listOf(false, true)) {
+                val colors = defaultNuvioThemeTokens(ThemeColors.getColorPalette(theme), amoled, null).colors
+                val fill = navigationGlassSelectedFill(colors.background, colors.accent)
+                assertTrue(contrast(Color.White, fill) >= 4.5f, "Glass label $theme")
+                assertTrue(contrast(colors.accent.withAccentLuminance(0.37f), fill) >= 3f, "Glass outline $theme")
+            }
+        }
+    }
+
     private fun contrast(a: Color, b: Color): Float {
         val first = a.luminance()
         val second = b.luminance()

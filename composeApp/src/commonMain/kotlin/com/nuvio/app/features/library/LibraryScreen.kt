@@ -1,8 +1,8 @@
 package com.nuvio.app.features.library
 
+import androidx.compose.ui.graphics.Color
+import com.nuvio.app.core.ui.navigationGlassSelectedFill
 import com.nuvio.app.core.ui.withAccentLuminance
-import com.nuvio.app.core.ui.accentBackground
-import com.nuvio.app.core.ui.AccentRole
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
@@ -914,7 +914,11 @@ private fun LibraryChip(
     Surface(
         modifier = Modifier.clip(shape).then(input),
         shape = shape,
-        color = if (selected && !frost) colorScheme.primaryContainer else colorScheme.surfaceContainerLow,
+        color = when {
+            frost -> navigationGlassSelectedFill(colorScheme.background, colorScheme.primary)
+            selected -> colorScheme.primaryContainer
+            else -> colorScheme.surfaceContainerLow
+        },
         border = when {
             frost -> themedBorderStroke(1.dp, colorScheme.primary.withAccentLuminance(0.37f))
             selected -> themedBorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f))
@@ -923,14 +927,13 @@ private fun LibraryChip(
     ) {
         Text(
             text = label,
-            modifier = (if (frost) {
-                Modifier.accentBackground(colorScheme.primary.copy(alpha = 0.16f), role = AccentRole.Wash)
-            } else Modifier)
+            modifier = Modifier
                 .padding(horizontal = 14.dp, vertical = 8.dp)
                 .shimmer(loading),
             style = MaterialTheme.typography.labelMedium,
             color = when {
                 error -> colorScheme.error
+                frost -> Color.White
                 selected -> colorScheme.onPrimaryContainer
                 else -> colorScheme.onSurfaceVariant
             },

@@ -1,7 +1,8 @@
 package com.nuvio.app.features.home.components
 
 import androidx.compose.ui.graphics.Color
-import com.nuvio.app.core.ui.artworkStatusFrost
+import com.nuvio.app.core.ui.artworkStatusGlass
+import dev.chrisbanes.haze.HazeState
 import com.nuvio.app.features.details.components.MetaBadgeShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,14 +39,13 @@ import org.jetbrains.compose.resources.stringResource
 
 private const val HERO_RATINGS_LIMIT = 3
 
-private val HomeHeroStatusFrost = artworkStatusFrost()
-
 @Composable
 internal fun HomeHeroMetaRows(
     item: MetaPreview,
     isTablet: Boolean,
     showImdbRating: Boolean,
     showMdbListRatings: Boolean,
+    hazeState: HazeState? = null,
 ) {
     val type = item.type.trim().lowercase()
     val isSeries = type == "series" || type == "tv"
@@ -111,8 +111,8 @@ internal fun HomeHeroMetaRows(
                     DetailHeroMetaBadge(
                         text = badges.first(),
                         secondaryText = badges.getOrNull(1),
-                        contentColor = if (status != null) Color.White else MaterialTheme.colorScheme.onBackground,
-                        modifier = if (status != null) Modifier.background(HomeHeroStatusFrost, MetaBadgeShape) else Modifier,
+                        contentColor = Color.White,
+                        modifier = Modifier.clip(MetaBadgeShape).artworkStatusGlass(hazeState),
                     )
                 }
                 secondaryImdbRating?.let {

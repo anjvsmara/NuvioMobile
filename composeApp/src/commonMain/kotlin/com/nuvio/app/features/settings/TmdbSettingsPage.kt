@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import com.nuvio.app.core.ui.NuvioAccentButton as Button
 import androidx.compose.material3.MaterialTheme
 import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -246,6 +245,7 @@ private fun TmdbApiKeyRow(
             onValueChange = { draft = it },
             modifier = Modifier.fillMaxWidth(),
             label = stringResource(Res.string.settings_tmdb_api_key_label),
+            colors = tonalSettingsInputColors(),
         )
         Button(
             onClick = {
@@ -300,13 +300,7 @@ private fun TmdbLanguageRow(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text(stringResource(Res.string.settings_tmdb_language_code_label)) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                disabledContainerColor = MaterialTheme.colorScheme.surface,
-            ),
+            colors = tonalSettingsInputColors(),
         )
 
         Row(modifier = Modifier.fillMaxWidth()) {
