@@ -96,6 +96,7 @@ import kotlin.math.roundToInt
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
+import com.nuvio.app.core.ui.accentGlyph
 
 // ---------------------------------------------------------------------------
 // Streams Screen
@@ -656,6 +657,7 @@ private fun EpisodeHeroBlock(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             ),
+            modifier = Modifier.accentGlyph(),
             color = MaterialTheme.colorScheme.primary,
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -937,7 +939,7 @@ private fun StreamSectionHeader(
         AnimatedVisibility(visible = isLoading, enter = fadeIn(), exit = fadeOut()) {
             Text(
                 text = fetchingText,
-                modifier = Modifier.shimmer(),
+                modifier = Modifier.shimmer().accentGlyph(),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -1097,7 +1099,7 @@ private fun LoadingStateBlock(
             text = findingStreamsText,
             modifier = Modifier
                 .padding(horizontal = 12.dp, vertical = 8.dp)
-                .shimmer(),
+                .shimmer().accentGlyph(),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
             color = MaterialTheme.colorScheme.primary,
         )
@@ -1178,7 +1180,7 @@ private fun FooterLoadingBlock(
     ) {
         Text(
             text = checkingMoreAddonsText,
-            modifier = Modifier.shimmer(),
+            modifier = Modifier.shimmer().accentGlyph(),
             style = MaterialTheme.typography.bodySmall.copy(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,

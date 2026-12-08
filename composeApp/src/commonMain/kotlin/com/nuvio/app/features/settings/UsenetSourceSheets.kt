@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -14,15 +15,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.nuvio.app.core.ui.NuvioAccentButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.nuvio.app.core.ui.NuvioAccentFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
+import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -114,6 +115,7 @@ import nuvio.composeapp.generated.resources.usenet_test_indexer
 import nuvio.composeapp.generated.resources.usenet_test_running
 import nuvio.composeapp.generated.resources.usenet_test_success
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 /** Which source an editor sheet shows: a new one, or the saved one with this id. */
 internal sealed interface UsenetSourceEditor {
@@ -258,6 +260,7 @@ internal fun UsenetProviderSheet(
                 Text(
                     text = providerTestMessage(result, anonymous),
                     style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.accentGlyph(active = result == UsenetProviderTestResult.SUCCESS),
                     color = if (result == UsenetProviderTestResult.SUCCESS) tokens.colors.accent else tokens.colors.danger,
                 )
             }
@@ -445,6 +448,7 @@ internal fun UsenetIndexerSheet(
                 Text(
                     text = stringResource(if (passed) Res.string.usenet_test_success else Res.string.usenet_test_failed),
                     style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.accentGlyph(active = passed),
                     color = if (passed) tokens.colors.accent else tokens.colors.danger,
                 )
             }
@@ -500,8 +504,8 @@ private fun SheetActions(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row {
-                TextButton(onClick = { onMove(-1) }) { Text(stringResource(Res.string.usenet_move_up)) }
-                TextButton(onClick = { onMove(1) }) { Text(stringResource(Res.string.usenet_move_down)) }
+                TextButton(onClick = { onMove(-1) }) { NuvioAccentText(stringResource(Res.string.usenet_move_up)) }
+                TextButton(onClick = { onMove(1) }) { NuvioAccentText(stringResource(Res.string.usenet_move_down)) }
             }
             TextButton(onClick = onDelete) {
                 Text(stringResource(Res.string.usenet_source_delete), color = tokens.colors.danger)

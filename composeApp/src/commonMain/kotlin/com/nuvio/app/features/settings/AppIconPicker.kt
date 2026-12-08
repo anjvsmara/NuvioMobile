@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -51,7 +52,6 @@ import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.core.ui.SurfaceEdge
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.features.membership.MemberAccessRepository
 import kotlinx.coroutines.launch
@@ -160,7 +160,6 @@ private fun AppIconPickerDialog(
                 .widthIn(max = tokens.components.dialogMaxWidth),
             shape = tokens.shapes.dialog,
             color = tokens.colors.surfaceDialog,
-            border = BorderStroke(tokens.borders.thin, SurfaceEdge),
         ) {
             AppIconPickerContent(
                 state = state,
@@ -260,10 +259,8 @@ private fun AppIconChoice(
         enabled = enabled,
         shape = tokens.shapes.compactCard,
         color = if (selected) tokens.colors.overlaySelected else tokens.colors.surfaceCard,
-        border = BorderStroke(
-            width = if (selected) tokens.borders.medium else tokens.borders.hairline,
-            color = if (selected) tokens.colors.borderSelected else tokens.colors.borderSubtle,
-        ),
+        border = if (selected && enabled) themedBorderStroke(tokens.borders.medium, tokens.colors.borderSelected)
+            else if (selected) BorderStroke(tokens.borders.medium, tokens.colors.borderSelected) else null,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
@@ -329,12 +326,7 @@ internal fun AppIconThumbnail(
         contentDescription = contentDescription,
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(cornerRadius))
-            .border(
-                width = tokens.borders.hairline,
-                color = tokens.colors.borderSubtle,
-                shape = RoundedCornerShape(cornerRadius),
-            ),
+            .clip(RoundedCornerShape(cornerRadius)),
         contentScale = ContentScale.Fit,
     )
 }

@@ -1,5 +1,8 @@
 package com.nuvio.app.features.profiles
 
+import com.nuvio.app.core.ui.accentGlyph
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -65,6 +68,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
 
 @Composable
 fun ProfileSelectionScreen(
@@ -246,15 +250,14 @@ fun ProfileSelectionScreen(
                 modifier = Modifier
                     .graphicsLayer { alpha = manageAlpha.value }
                     .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                        else Color.Transparent,
+                    .accentBackground(
+                        if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else Color.Transparent,
+                        active = isEditMode,
+                        role = AccentRole.Wash,
                     )
-                    .border(
-                        width = 1.dp,
-                        color = if (isEditMode) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                        shape = RoundedCornerShape(24.dp),
+                    .then(
+                        if (isEditMode) Modifier.accentBorder(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), RoundedCornerShape(24.dp))
+                        else Modifier,
                     )
                     .clickable(enabled = interactionEnabled) { isEditMode = !isEditMode }
                     .padding(horizontal = 24.dp, vertical = 10.dp),
@@ -266,6 +269,7 @@ fun ProfileSelectionScreen(
                         stringResource(Res.string.profile_manage_profiles)
                     },
                     style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.accentGlyph(active = isEditMode),
                     color = if (isEditMode) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -417,7 +421,7 @@ private fun ProfileAvatarCard(
                         .align(Alignment.BottomEnd)
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .accentBackground(MaterialTheme.colorScheme.primary)
                         .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -514,12 +518,7 @@ private fun AddProfileCard(
                 modifier = Modifier
                     .size(100.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .border(
-                        2.dp,
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
-                        CircleShape,
-                    ),
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

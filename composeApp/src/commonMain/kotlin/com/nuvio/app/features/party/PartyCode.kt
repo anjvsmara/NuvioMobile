@@ -1,5 +1,6 @@
 package com.nuvio.app.features.party
 
+import com.nuvio.app.core.ui.AccentRole
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.accentBackground
 
 @Composable
 internal fun CodeField(
@@ -171,7 +173,7 @@ private fun CodeSlot(
                 .fillMaxWidth()
                 .height(lineHeight)
                 .clip(CircleShape)
-                .background(lineColor),
+                .accentBackground(lineColor, active = active, role = AccentRole.Indicator),
         )
     }
 }
@@ -190,6 +192,6 @@ private fun Caret() {
             .width(2.dp)
             .height(26.dp)
             .alpha(alpha)
-            .background(tokens.colors.accent),
+            .accentBackground(tokens.colors.accent),
     )
 }

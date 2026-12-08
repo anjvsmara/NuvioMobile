@@ -27,13 +27,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.nuvio.app.core.ui.NuvioAccentFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Button
-import androidx.compose.material3.Switch
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
+import com.nuvio.app.core.ui.NuvioAccentButton as Button
+import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -145,6 +145,7 @@ import nuvio.composeapp.generated.resources.settings_custom_poster_screen_librar
 import nuvio.composeapp.generated.resources.settings_custom_poster_screen_search
 import nuvio.composeapp.generated.resources.settings_custom_poster_screen_details
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.posterCustomizationSettingsContent(
     isTablet: Boolean,
@@ -244,6 +245,7 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                         Text(
                             text = "✓ ${stringResource(Res.string.settings_custom_poster_active)}",
                             style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.accentGlyph(),
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -395,6 +397,7 @@ private fun CardDepthStyleControls(
                 Icon(
                     imageVector = Icons.Rounded.Tune,
                     contentDescription = null,
+                    modifier = Modifier.accentGlyph(),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }

@@ -53,6 +53,7 @@ import nuvio.composeapp.generated.resources.settings_playback_night_mode_off
 import nuvio.composeapp.generated.resources.settings_playback_night_mode_strong
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
+import com.nuvio.app.core.ui.accentBackground
 
 private const val AUDIO_DELAY_HOLD_STEP_MS = 50
 private const val AUDIO_DELAY_HOLD_FAST_STEP_MS = 100
@@ -479,7 +480,7 @@ private fun AudioTrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (isSelected) tokens.colors.accent else Color.Transparent)
+            .accentBackground(if (isSelected) tokens.colors.accent else Color.Transparent, active = isSelected)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

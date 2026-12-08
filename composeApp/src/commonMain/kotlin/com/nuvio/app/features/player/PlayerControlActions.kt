@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.accentGlyph
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -214,11 +215,12 @@ private fun PlayerAction(
     iconSize: Dp = 24.dp,
     tint: Color = Color.White,
 ) {
+    val decoration = Modifier.size(iconSize).accentGlyph(active = tint == MaterialTheme.colorScheme.primary)
     IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         if (painter != null) {
-            Icon(painter, description, tint = tint, modifier = Modifier.size(iconSize))
+            Icon(painter, description, tint = tint, modifier = decoration)
         } else if (icon != null) {
-            Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
+            Icon(icon, description, tint = tint, modifier = decoration)
         }
     }
 }

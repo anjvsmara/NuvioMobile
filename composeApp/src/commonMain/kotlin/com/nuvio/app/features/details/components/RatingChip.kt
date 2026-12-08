@@ -51,6 +51,7 @@ import nuvio.composeapp.generated.resources.rating_rate
 import nuvio.composeapp.generated.resources.rating_value
 import nuvio.composeapp.generated.resources.rating_your_rating
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 fun DetailRating(
@@ -125,7 +126,7 @@ fun RatingChip(
                     rotationZ = 144f * progress
                     scaleX = pop
                     scaleY = pop
-                },
+                }.accentGlyph(active = rated),
         )
         AnimatedContent(
             targetState = rating,

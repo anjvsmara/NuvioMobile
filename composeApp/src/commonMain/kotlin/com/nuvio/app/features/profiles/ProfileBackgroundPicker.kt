@@ -1,7 +1,7 @@
 package com.nuvio.app.features.profiles
 
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,11 +139,7 @@ private fun ProfileBackgroundItem(
                 .height(81.dp)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .border(
-                    width = if (isSelected) 3.dp else 1.dp,
-                    color = if (isSelected) palette.secondary else MaterialTheme.colorScheme.outline,
-                    shape = shape,
-                ),
+                .then(if (isSelected) Modifier.accentBorder(3.dp, palette.secondary, shape) else Modifier),
         ) {
             content()
             if (isSelected) {

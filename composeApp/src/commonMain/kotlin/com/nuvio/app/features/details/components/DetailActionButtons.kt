@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.nuvio.app.core.ui.accentOverlay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -118,6 +119,7 @@ fun DetailActionButtons(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .accentOverlay(active = playEnabled)
                         .combinedClickable(
                             enabled = playEnabled,
                             onClick = {
@@ -222,6 +224,7 @@ fun DetailActionButtons(
                     Box(
                         modifier = Modifier
                             .size(iconButtonSize)
+                            .accentOverlay(active = actionsExpanded)
                             .clickable(role = Role.Button) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 actionsExpanded = !actionsExpanded
@@ -331,6 +334,7 @@ private fun DetailIconAction(
         Box(
             modifier = Modifier
                 .size(size)
+                .accentOverlay(active = active)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = onLongClick,

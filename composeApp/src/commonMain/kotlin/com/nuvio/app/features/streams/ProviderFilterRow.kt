@@ -1,5 +1,6 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.core.ui.accentBackground
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -178,7 +179,7 @@ private fun FilterChip(
             }
             .height(36.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
+            .accentBackground(containerColor, active = isSelected)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

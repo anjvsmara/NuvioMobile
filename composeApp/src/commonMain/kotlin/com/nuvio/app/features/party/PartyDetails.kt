@@ -92,6 +92,8 @@ import nuvio.composeapp.generated.resources.party_share_description
 import nuvio.composeapp.generated.resources.party_share_title
 import nuvio.composeapp.generated.resources.party_you
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 internal fun PartyOverview(
@@ -179,6 +181,7 @@ private fun CodeSection(
                         Text(
                             text = stringResource(Res.string.party_reconnecting),
                             style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.accentGlyph(),
                             color = tokens.colors.accent,
                         )
                     }
@@ -306,6 +309,7 @@ private fun MemberRow(
                         text = stringResource(Res.string.party_host),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.accentGlyph(),
                         color = tokens.colors.accent,
                     )
                 }
@@ -390,7 +394,7 @@ private fun PulsingDot() {
             .size(8.dp)
             .alpha(alpha)
             .clip(CircleShape)
-            .background(tokens.colors.accent),
+            .accentBackground(tokens.colors.accent),
     )
 }
 

@@ -1,5 +1,8 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.usesEnhancedAccent
+import com.nuvio.app.core.ui.themePalette
+import com.nuvio.app.core.ui.appTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +44,8 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun NavigationBarPreview(style: NavBarStyle, isTablet: Boolean, glowEnabled: Boolean) {
     val tokens = MaterialTheme.nuvio
+    val palette = MaterialTheme.themePalette
+    val enhanced = MaterialTheme.appTheme.usesEnhancedAccent
     val hazeState = rememberHazeState()
     val barScrollState = remember(style, isTablet) {
         NuvioNavBarScrollState().apply {
@@ -72,10 +77,9 @@ internal fun NavigationBarPreview(style: NavBarStyle, isTablet: Boolean, glowEna
                                 Modifier.weight(1f).height(72.dp).clip(tokens.shapes.compactCard)
                                     .background(
                                         Brush.linearGradient(
-                                            listOf(
-                                                tokens.colors.accent.copy(alpha = 0.25f + (row + column) * 0.12f),
+                                            (if (enhanced) palette.accentGradient else listOf(tokens.colors.accent))
+                                                .map { it.copy(alpha = 0.25f + (row + column) * 0.12f) } +
                                                 tokens.colors.surfacePopover,
-                                            ),
                                         ),
                                     ),
                             )

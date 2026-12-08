@@ -1,5 +1,9 @@
 package com.nuvio.app.features.auth
 
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.accentBorder
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -889,12 +893,14 @@ private fun AuthTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val fieldInteraction = remember { MutableInteractionSource() }
+    val fieldFocused by fieldInteraction.collectIsFocusedAsState()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(metrics.fieldHeight)
             .background(metrics.fieldBackground, shape)
-            .border(1.dp, AuthFieldBorder, shape)
+            .then(if (fieldFocused) Modifier.accentBorder(1.dp, MaterialTheme.nuvio.colors.borderFocus, shape) else Modifier)
             .padding(horizontal = metrics.fieldHorizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -908,6 +914,7 @@ private fun AuthTextField(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
+            interactionSource = fieldInteraction,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),

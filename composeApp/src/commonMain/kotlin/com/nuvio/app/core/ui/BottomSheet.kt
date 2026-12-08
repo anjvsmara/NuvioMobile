@@ -1,8 +1,6 @@
 package com.nuvio.app.core.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,9 +33,6 @@ import androidx.compose.ui.text.style.TextOverflow
 
 private val SheetShape = RoundedCornerShape(NuvioTokens.Space.s28)
 
-@Composable
-internal fun nuvioModalSurfaceBorder(): BorderStroke = BorderStroke(MaterialTheme.nuvio.borders.thin, SurfaceEdge)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NuvioModalBottomSheet(
@@ -48,7 +43,6 @@ fun NuvioModalBottomSheet(
     contentColor: Color = MaterialTheme.nuvio.colors.textPrimary,
     showDragHandle: Boolean = true,
     fullHeight: Boolean = false,
-    showOuterBorder: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (usesNativeNuvioBottomSheet) {
@@ -77,8 +71,7 @@ fun NuvioModalBottomSheet(
                     modifier = modifier
                         .padding(NuvioTokens.Space.s10)
                         .clip(SheetShape)
-                        .background(containerColor)
-                        .then(if (showOuterBorder) Modifier.border(tokens.borders.thin, SurfaceEdge, SheetShape) else Modifier),
+                        .background(containerColor),
                 ) {
                     if (showDragHandle) {
                         NuvioBottomSheetDragHandle(Modifier.align(Alignment.CenterHorizontally))
@@ -118,7 +111,7 @@ fun NuvioBottomSheetActionRow(
             .padding(horizontal = NuvioTokens.Space.s8)
             .heightIn(min = NuvioTokens.Space.s56)
             .clip(tokens.shapes.compactCard)
-            .background(if (selected) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent)
+            .accentBackground(if (selected) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent, active = selected, role = AccentRole.Wash)
             .clickable(onClick = onClick)
             .padding(NuvioTokens.Space.s8),
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s14),
@@ -129,14 +122,14 @@ fun NuvioBottomSheetActionRow(
                 modifier = Modifier
                     .size(NuvioTokens.Space.s36)
                     .clip(tokens.shapes.compactCard)
-                    .background(tokens.colors.accent.copy(alpha = tokens.opacity.selected)),
+                    .accentBackground(tokens.colors.accent.copy(alpha = tokens.opacity.selected), role = AccentRole.Wash),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = tokens.colors.accent,
-                    modifier = Modifier.size(NuvioTokens.Icon.md),
+                    modifier = Modifier.size(NuvioTokens.Icon.md).accentGlyph(),
                 )
             }
         }

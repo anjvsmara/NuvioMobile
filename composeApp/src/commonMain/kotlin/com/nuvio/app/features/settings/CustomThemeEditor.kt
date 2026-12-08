@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.nuvio.app.core.ui.NuvioAccentFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -195,7 +196,7 @@ internal fun CustomThemeEditor(
                 horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
             ) {
                 TextButton(onClick = ::dismiss, modifier = Modifier.height(NuvioTokens.Space.s48 + NuvioTokens.Space.s4)) {
-                    Text(stringResource(Res.string.action_cancel))
+                    NuvioAccentText(stringResource(Res.string.action_cancel))
                 }
                 NuvioPrimaryButton(
                     text = stringResource(Res.string.custom_theme_save),

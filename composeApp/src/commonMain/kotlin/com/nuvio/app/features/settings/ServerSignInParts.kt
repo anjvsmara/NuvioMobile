@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -9,7 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material3.Button
+import com.nuvio.app.core.ui.NuvioAccentButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -187,6 +188,6 @@ internal fun SignInPrimaryButton(text: String, enabled: Boolean = true, loading:
 internal fun SignInTextButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
     Spacer(modifier = Modifier.height(NuvioTokens.Space.s8))
     TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-        Text(text = text, color = MaterialTheme.nuvio.colors.accent)
+        NuvioAccentText(text = text, color = MaterialTheme.nuvio.colors.accent, active = enabled)
     }
 }

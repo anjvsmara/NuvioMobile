@@ -301,9 +301,7 @@ internal fun DetailHeroMetaBadge(
 ) {
     val borderColor = contentColor.copy(alpha = 0.55f)
     Row(
-        modifier = Modifier
-            .border(BorderStroke(1.dp, borderColor), MetaBadgeShape)
-            .padding(MetaBadgePadding),
+        modifier = Modifier.padding(MetaBadgePadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

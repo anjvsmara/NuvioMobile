@@ -1,6 +1,5 @@
 package com.nuvio.app.core.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Button
+import com.nuvio.app.core.ui.NuvioAccentButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -61,7 +60,6 @@ fun DialogSurface(
             shape = tokens.shapes.dialog,
             color = tokens.colors.surfaceDialog,
             contentColor = tokens.colors.textPrimary,
-            border = BorderStroke(tokens.borders.thin, SurfaceEdge),
         ) {
             Column(
                 modifier = Modifier.padding(tokens.spacing.dialogPadding),
@@ -219,7 +217,7 @@ fun DialogOption(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = tokens.colors.accent,
-                modifier = Modifier.size(tokens.icons.md),
+                modifier = Modifier.size(tokens.icons.md).accentGlyph(),
             )
         }
     }

@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
+import com.nuvio.app.core.ui.accentGlyph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,6 +163,7 @@ fun EpisodeWatchedActionSheet(
                                             text = formatRating(rated),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.accentGlyph(),
                                             color = MaterialTheme.nuvio.colors.accent,
                                         )
                                     }

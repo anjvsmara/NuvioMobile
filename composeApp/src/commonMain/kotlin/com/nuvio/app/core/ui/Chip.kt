@@ -1,6 +1,7 @@
 package com.nuvio.app.core.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ fun Chip(
     enabled: Boolean = true,
 ) {
     val tokens = MaterialTheme.nuvio
+    val fill = enhancedAccentBrush(AccentRole.Wash, active = selected && enabled, alpha = tokens.opacity.selected)
     Surface(
         selected = selected,
         onClick = onClick,
@@ -32,18 +34,15 @@ fun Chip(
             selected -> tokens.colors.textPrimary
             else -> tokens.colors.textMuted
         },
-        border = BorderStroke(
-            width = tokens.borders.thin,
-            color = when {
-                selected -> tokens.colors.borderSelected
-                enabled -> tokens.colors.borderStrong
-                else -> tokens.colors.borderDefault
-            },
-        ),
+        border = when {
+            selected && enabled -> themedBorderStroke(tokens.borders.thin, tokens.colors.borderSelected)
+            selected -> BorderStroke(tokens.borders.thin, tokens.colors.borderSelected)
+            else -> null
+        },
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(
+            modifier = (if (fill != null) Modifier.background(fill) else Modifier).padding(
                 horizontal = NuvioTokens.Space.s12,
                 vertical = tokens.components.chipVerticalPadding,
             ),

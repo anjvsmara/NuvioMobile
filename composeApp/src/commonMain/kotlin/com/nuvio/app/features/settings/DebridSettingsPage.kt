@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +16,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.Checkbox
+import com.nuvio.app.core.ui.NuvioAccentCheckbox as Checkbox
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogButtonStyle
@@ -25,7 +26,7 @@ import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -207,6 +208,7 @@ import nuvio.composeapp.generated.resources.settings_debrid_rule_excluded_releas
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import kotlinx.coroutines.runBlocking
+import com.nuvio.app.core.ui.accentGlyph
 
 private const val CLOUD_SERVICES_FAQ_URL = "https://nuvio.tv/faq#common-cloud-library-and-connected-accounts"
 
@@ -571,7 +573,7 @@ private fun DebridLearnMoreFooter(
         contentAlignment = Alignment.Center,
     ) {
         TextButton(onClick = onClick) {
-            Text(stringResource(Res.string.settings_debrid_learn_more))
+            NuvioAccentText(stringResource(Res.string.settings_debrid_learn_more))
         }
     }
 }
@@ -733,6 +735,7 @@ private fun DebridPreferenceRow(
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.accentGlyph(active = enabled),
             color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Medium,
         )
@@ -1476,6 +1479,7 @@ private fun DebridDeviceAuthDialog(
                         Text(
                             text = activeSession.friendlyVerificationUrl,
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.accentGlyph(),
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }

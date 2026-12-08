@@ -67,6 +67,7 @@ import nuvio.composeapp.generated.resources.party_status_ready
 import nuvio.composeapp.generated.resources.party_unavailable
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
 
 internal enum class PartyPresenceState {
     Watching,
@@ -171,7 +172,7 @@ private fun PresenceDot(
                         alpha = 1f - pulse
                     }
                     .clip(CircleShape)
-                    .background(tokens.colors.accent),
+                    .accentBackground(tokens.colors.accent),
             )
         }
         Box(
@@ -186,7 +187,7 @@ private fun PresenceDot(
                 .clip(CircleShape)
                 .then(
                     when (state) {
-                        PartyPresenceState.Watching, PartyPresenceState.Busy -> Modifier.background(tokens.colors.accent)
+                        PartyPresenceState.Watching, PartyPresenceState.Busy -> Modifier.accentBackground(tokens.colors.accent)
                         PartyPresenceState.Away -> Modifier.background(tokens.colors.textMuted)
                         PartyPresenceState.Offline -> Modifier.border(1.5.dp, tokens.colors.textMuted, CircleShape)
                     },

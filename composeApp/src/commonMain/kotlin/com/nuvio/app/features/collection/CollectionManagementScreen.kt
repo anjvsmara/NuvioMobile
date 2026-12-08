@@ -27,7 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +64,7 @@ import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.nuvio.app.core.ui.accentGlyph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -342,7 +343,7 @@ private fun CollectionListItem(
                 Icon(
                     imageVector = Icons.Rounded.Edit,
                     contentDescription = stringResource(Res.string.action_edit),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp).accentGlyph(),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }

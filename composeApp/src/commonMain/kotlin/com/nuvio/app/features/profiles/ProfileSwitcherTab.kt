@@ -1,5 +1,6 @@
 package com.nuvio.app.features.profiles
 
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -82,6 +83,7 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.max
 import kotlin.math.min
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 fun ProfileSwitcherTab(
@@ -544,8 +546,7 @@ private fun PopupAddProfileBubble(
             modifier = Modifier
                 .size(tokens.components.avatarSize)
                 .clip(tokens.shapes.avatar)
-                .background(tokens.colors.surfaceCard)
-                .border(tokens.borders.thin + NuvioTokens.Space.hairline, tokens.colors.borderDefault.copy(alpha = tokens.opacity.medium), tokens.shapes.avatar),
+                .background(tokens.colors.surfaceCard),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -651,7 +652,7 @@ private fun PopupProfileBubble(
                     )
                     .then(
                         when {
-                            isSelected -> Modifier.border(
+                            isSelected -> Modifier.accentBorder(
                                 tokens.borders.medium + NuvioTokens.Space.hairline,
                                 tokens.colors.borderSelected,
                                 tokens.shapes.avatar,
@@ -728,7 +729,7 @@ private fun PopupProfileBubble(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(56.dp),
+            modifier = Modifier.width(56.dp).accentGlyph(active = isSelected),
         )
     }
 }
@@ -786,7 +787,7 @@ fun ActiveProfileMiniAvatar(
                     avatarColor.copy(alpha = 0.15f)
                 },
             )
-            .border(tokens.borders.thin + NuvioTokens.Space.hairline, borderColor, tokens.shapes.avatar),
+            .then(if (selected) Modifier.accentBorder(tokens.borders.thin + NuvioTokens.Space.hairline, borderColor, tokens.shapes.avatar) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (avatarImageUrl != null) {

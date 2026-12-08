@@ -60,6 +60,7 @@ import nuvio.composeapp.generated.resources.compose_player_subtitles
 import nuvio.composeapp.generated.resources.settings_playback_option_forced
 import nuvio.composeapp.generated.resources.subtitle_language_unknown
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
 
 @Composable
 fun SubtitleModal(
@@ -371,7 +372,7 @@ private fun SubtitleLanguageRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) tokens.colors.accent else Color.Transparent)
+            .accentBackground(if (selected) tokens.colors.accent else Color.Transparent, active = selected)
             .clickableIncludingFlingStop(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -391,9 +392,10 @@ private fun SubtitleLanguageRow(
                 modifier = Modifier
                     .padding(start = 6.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(
+                    .accentBackground(
                         if (selected) Color.White.copy(alpha = 0.18f)
                         else tokens.colors.accent.copy(alpha = 0.85f),
+                        active = !selected,
                     )
                     .padding(horizontal = 8.dp, vertical = 3.dp),
                 color = tokens.colors.onAccent,
@@ -443,7 +445,7 @@ private fun SubtitleOptionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) tokens.colors.accent else Color.Transparent)
+            .accentBackground(if (selected) tokens.colors.accent else Color.Transparent, active = selected)
             .clickableIncludingFlingStop(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 9.dp),
         horizontalArrangement = Arrangement.SpaceBetween,

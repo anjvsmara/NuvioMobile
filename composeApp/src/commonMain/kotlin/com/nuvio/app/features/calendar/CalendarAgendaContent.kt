@@ -33,6 +33,7 @@ import com.nuvio.app.core.ui.skeleton
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.calendar_today
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 private const val PAST_DAY_ALPHA = 0.55f
 private val DayPadding = 10.dp
@@ -168,6 +169,7 @@ private fun DateBadge(epochDay: Long, today: Long, modifier: Modifier = Modifier
         Text(
             text = weekday.uppercase(),
             style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.accentGlyph(active = isToday),
             color = if (isToday) colors.accent else colors.textMuted,
             maxLines = 1,
         )
@@ -175,6 +177,7 @@ private fun DateBadge(epochDay: Long, today: Long, modifier: Modifier = Modifier
             text = dayNumber,
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.accentGlyph(active = isToday),
             color = if (isToday) colors.accent else colors.textPrimary,
             maxLines = 1,
         )

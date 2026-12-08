@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentLinearProgressIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material3.Button
+import com.nuvio.app.core.ui.NuvioAccentButton as Button
 import com.nuvio.app.core.ui.DialogButton
 import com.nuvio.app.core.ui.DialogButtons
 import com.nuvio.app.core.ui.DialogButtonStyle
@@ -64,6 +65,7 @@ import kotlin.math.roundToInt
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 private enum class CommunityTab {
     Contributors,
@@ -549,6 +551,7 @@ private fun CommunityTabRow(
                             stringResource(Res.string.community_tab_supporters)
                         },
                         style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.accentGlyph(active = isSelected),
                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     )
@@ -663,6 +666,7 @@ private fun DonationProgressSection(
                 Text(
                     text = "$percent%",
                     style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.accentGlyph(),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -677,7 +681,7 @@ private fun DonationProgressSection(
                     .clip(RoundedCornerShape(999.dp)),
             )
         } else {
-            LinearProgressIndicator(
+            NuvioAccentLinearProgressIndicator(
                 progress = { progressFraction },
                 modifier = Modifier
                     .fillMaxWidth()

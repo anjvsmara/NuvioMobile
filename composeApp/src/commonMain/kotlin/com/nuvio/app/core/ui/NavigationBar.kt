@@ -242,7 +242,7 @@ private class NuvioNavigationBarScopeImpl(
                 modifier = modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(NuvioTokens.Radius.full))
-                    .background(selectedBgColor)
+                    .accentBackground(selectedBgColor, active = selectedBgColor.alpha > 0f, role = AccentRole.Wash)
                     .selectable(
                         selected = selected,
                         enabled = true,
@@ -255,7 +255,7 @@ private class NuvioNavigationBarScopeImpl(
                 Icon(
                     modifier = Modifier
                         .size(iconSize)
-                        .then(if (selected) Modifier.gradientMask(palette.accentBrush()) else Modifier),
+                        .then(if (selected) Modifier.gradientMask(enhancedAccentBrush(AccentRole.Indicator) ?: palette.accentBrush()) else Modifier),
                     imageVector = icon,
                     contentDescription = contentDescription,
                     tint = if (selected) Color.White else iconColor,
@@ -291,7 +291,7 @@ private class NuvioNavigationBarScopeImpl(
                 modifier = modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(NuvioTokens.Radius.full))
-                    .background(selectedBgColor)
+                    .accentBackground(selectedBgColor, active = selectedBgColor.alpha > 0f, role = AccentRole.Wash)
                     .selectable(
                         selected = selected,
                         enabled = true,
@@ -304,7 +304,7 @@ private class NuvioNavigationBarScopeImpl(
                 Icon(
                     modifier = Modifier
                         .size(iconSize)
-                        .then(if (selected) Modifier.gradientMask(palette.accentBrush()) else Modifier),
+                        .then(if (selected) Modifier.gradientMask(enhancedAccentBrush(AccentRole.Indicator) ?: palette.accentBrush()) else Modifier),
                     painter = painterResource(icon),
                     contentDescription = contentDescription,
                     tint = if (selected) Color.White else iconColor,
@@ -338,7 +338,7 @@ private class NuvioNavigationBarScopeImpl(
                 modifier = modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(NuvioTokens.Radius.full))
-                    .background(selectedBgColor)
+                    .accentBackground(selectedBgColor, active = selectedBgColor.alpha > 0f, role = AccentRole.Wash)
                     .selectable(
                         selected = selected,
                         enabled = true,
@@ -374,8 +374,9 @@ private fun NavItemLabel(
             .height(NuvioTokens.Space.s14 * labelFraction)
             .alpha(labelFraction),
     ) {
-        Text(
+        NuvioAccentText(
             text = label,
+            active = selected,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = NuvioTokens.Type.labelXs,
                 lineHeight = NuvioTokens.LineHeight.labelXs,
@@ -450,7 +451,7 @@ private class NuvioClassicNavigationBarScopeImpl(
                     )
                     .padding(NuvioTokens.Space.s10)
                     .size(tokens.components.navIconSize)
-                    .then(if (selected) Modifier.gradientMask(palette.accentBrush()) else Modifier),
+                    .then(if (selected) Modifier.gradientMask(enhancedAccentBrush(AccentRole.Indicator) ?: palette.accentBrush()) else Modifier),
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = if (selected) Color.White else iconColor,
@@ -488,7 +489,7 @@ private class NuvioClassicNavigationBarScopeImpl(
                     )
                     .padding(NuvioTokens.Space.s10)
                     .size(tokens.components.navIconSize)
-                    .then(if (selected) Modifier.gradientMask(palette.accentBrush()) else Modifier),
+                    .then(if (selected) Modifier.gradientMask(enhancedAccentBrush(AccentRole.Indicator) ?: palette.accentBrush()) else Modifier),
                 painter = painterResource(icon),
                 contentDescription = contentDescription,
                 tint = if (selected) Color.White else iconColor,

@@ -1,5 +1,9 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.themedBorderStroke
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -233,6 +237,8 @@ internal fun StreamAutoPlayRegexDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val inputInteraction = remember { MutableInteractionSource() }
+    val inputFocused by inputInteraction.collectIsFocusedAsState()
     var regex by remember(initialRegex) { mutableStateOf(initialRegex) }
     var regexError by remember { mutableStateOf<String?>(null) }
 
@@ -297,13 +303,14 @@ internal fun StreamAutoPlayRegexDialog(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            border = BorderStroke(
-                1.dp,
-                if (regexError != null) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-            ),
+            border = when {
+                regexError != null -> BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                inputFocused -> themedBorderStroke(2.dp, MaterialTheme.nuvio.colors.borderFocus)
+                else -> null
+            },
         ) {
             BasicTextField(
+                interactionSource = inputInteraction,
                 value = regex,
                 onValueChange = {
                     regex = it

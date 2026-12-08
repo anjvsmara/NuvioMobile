@@ -1,6 +1,5 @@
 package com.nuvio.app.features.settings
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,12 +30,12 @@ import com.nuvio.app.core.ui.NuvioBottomSheetDivider
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.core.ui.SurfaceEdge
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.cd_selected
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal data class TrackingPickerOption<T>(
     val value: T,
@@ -134,7 +133,6 @@ private fun <T> TrackingPickerDialog(
                 .widthIn(max = tokens.components.dialogMaxWidth),
             shape = tokens.shapes.dialog,
             color = tokens.colors.surfaceDialog,
-            border = BorderStroke(tokens.borders.thin, SurfaceEdge),
         ) {
             TrackingPickerContent(
                 title = title,
@@ -251,7 +249,7 @@ private fun <T> TrackingPickerOptionRow(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = stringResource(Res.string.cd_selected),
                     tint = tokens.colors.accent,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(24.dp).accentGlyph(),
                 )
             }
         },

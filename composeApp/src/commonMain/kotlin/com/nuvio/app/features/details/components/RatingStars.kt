@@ -1,5 +1,6 @@
 package com.nuvio.app.features.details.components
 
+import com.nuvio.app.core.ui.accentGlyph
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -168,6 +169,7 @@ private fun Star(
             tint = filledColor,
             modifier = Modifier
                 .fillMaxSize()
+                .accentGlyph()
                 .drawWithContent {
                     val width = this.size.width * fill
                     clipRect(

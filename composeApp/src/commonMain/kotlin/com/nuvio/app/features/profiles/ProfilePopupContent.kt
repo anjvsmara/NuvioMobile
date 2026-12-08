@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +61,8 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.AccentRole
 
 @Composable
 internal fun ProfilePopupContent(
@@ -121,7 +122,6 @@ internal fun ProfilePopupContent(
                             Modifier.background(tokens.colors.background)
                         },
                     )
-                    .border(0.5.dp, tokens.colors.borderDefault, shape)
                     .padding(12.dp),
             ) {
                 AnimatedContent(
@@ -174,7 +174,7 @@ internal fun ProfilePopupContent(
                                                         if (isActive || profile.pinEnabled) {
                                                             Box(
                                                                 Modifier.align(Alignment.BottomEnd).size(16.dp).clip(tokens.shapes.avatar)
-                                                                    .background(if (isActive) tokens.colors.accent else tokens.colors.surfacePopover),
+                                                                    .accentBackground(if (isActive) tokens.colors.accent else tokens.colors.surfacePopover, active = isActive),
                                                                 contentAlignment = Alignment.Center,
                                                             ) {
                                                                 Icon(
@@ -215,7 +215,7 @@ private fun ProfilePopupItem(
     Column(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(tokens.shapes.compactCard)
-            .background(if (isHovered) tokens.colors.accent.copy(alpha = 0.14f) else Color.Transparent)
+            .accentBackground(if (isHovered) tokens.colors.accent.copy(alpha = 0.14f) else Color.Transparent, active = isHovered, role = AccentRole.Wash)
             .selectable(selected = isActive, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

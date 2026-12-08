@@ -1,6 +1,9 @@
 package com.nuvio.app.features.player.skip
 
-import androidx.compose.foundation.BorderStroke
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.themedBorderStroke
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +67,7 @@ import nuvio.composeapp.generated.resources.submit_intro_start_time_label
 import nuvio.composeapp.generated.resources.submit_intro_title
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.floor
+import com.nuvio.app.core.ui.accentBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -195,7 +199,7 @@ fun SubmitIntroDialog(
                         .weight(2f)
                         .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primary)
+                        .accentBackground(MaterialTheme.colorScheme.primary)
                         .clickable(enabled = !isSubmitting) {
                             val start = parseTimeToSeconds(startTimeStr)
                             val end = parseTimeToSeconds(endTimeStr)
@@ -254,7 +258,7 @@ private fun SegmentTypeButton(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+            .accentBackground(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, active = selected)
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -301,12 +305,15 @@ private fun TimeInputRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.SemiBold,
             )
+            val inputInteraction = remember { MutableInteractionSource() }
+            val inputFocused by inputInteraction.collectIsFocusedAsState()
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+                border = if (inputFocused) themedBorderStroke(2.dp, MaterialTheme.nuvio.colors.borderFocus) else null,
             ) {
                 BasicTextField(
+                    interactionSource = inputInteraction,
                     value = value,
                     onValueChange = onValueChange,
                     modifier = Modifier

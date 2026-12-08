@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.textButtonAccentIcon
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Column
@@ -28,9 +30,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
+import com.nuvio.app.core.ui.NuvioAccentRadioButton as RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -605,10 +607,10 @@ private fun BadgeUrlRow(
                     Icon(
                         imageVector = Icons.Rounded.Visibility,
                         contentDescription = null,
-                        modifier = Modifier.size(tokens.icons.sm),
+                        modifier = Modifier.size(tokens.icons.sm).textButtonAccentIcon(),
                     )
                     Spacer(modifier = Modifier.width(NuvioTokens.Space.s4))
-                    Text(text = stringResource(Res.string.settings_fusion_badge_preview_action), maxLines = 1)
+                    NuvioAccentText(text = stringResource(Res.string.settings_fusion_badge_preview_action), maxLines = 1)
                 }
                 IconButton(
                     enabled = enabled,

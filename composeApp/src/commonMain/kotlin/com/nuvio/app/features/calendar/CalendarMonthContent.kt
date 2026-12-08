@@ -20,6 +20,7 @@ import nuvio.composeapp.generated.resources.calendar_next_airing
 import nuvio.composeapp.generated.resources.calendar_updating
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.calendarMonthContent(
     state: CalendarUiState,
@@ -81,6 +82,7 @@ private fun DayHeader(epochDay: Long, today: Long, count: Int, isRefreshing: Boo
         Text(
             text = relative?.let { "$it · $countText" } ?: countText,
             style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.accentGlyph(active = epochDay == today),
             color = if (epochDay == today) colors.accent else colors.textMuted,
             maxLines = 1,
         )

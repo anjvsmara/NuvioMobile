@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import nuvio.composeapp.generated.resources.player_video_settings_title
 import nuvio.composeapp.generated.resources.player_video_settings_tone_mapping
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 internal fun IosVideoSettingsModal(
@@ -212,7 +214,7 @@ private fun PictureSlider(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            Text(text = value.toString(), color = MaterialTheme.colorScheme.primary)
+            NuvioAccentText(text = value.toString(), color = MaterialTheme.colorScheme.primary)
         }
         Slider(
             value = value.toFloat(),
@@ -274,6 +276,7 @@ private fun <T> OptionGroup(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
+                                modifier = Modifier.accentGlyph(),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }

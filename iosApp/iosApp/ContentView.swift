@@ -392,7 +392,6 @@ private enum NuvioNativeTabIcon {
         let baseColor = avatarColor
             ?? UIColor(red: 30 / 255, green: 136 / 255, blue: 229 / 255, alpha: 1)
         let fillColor = backgroundColor ?? baseColor.withAlphaComponent(0.15)
-        let borderColor = selected ? accent : baseColor.withAlphaComponent(0.5)
         let initial = name?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .prefix(1)
@@ -426,10 +425,12 @@ private enum NuvioNativeTabIcon {
                     .draw(in: rect.insetBy(dx: 5.5, dy: 5.5))
             }
 
-            borderColor.setStroke()
-            let borderPath = UIBezierPath(ovalIn: rect.insetBy(dx: 0.75, dy: 0.75))
-            borderPath.lineWidth = 1.5
-            borderPath.stroke()
+            if selected {
+                accent.setStroke()
+                let borderPath = UIBezierPath(ovalIn: rect.insetBy(dx: 0.75, dy: 0.75))
+                borderPath.lineWidth = 1.5
+                borderPath.stroke()
+            }
         }.withRenderingMode(.alwaysOriginal)
     }
 
@@ -1172,10 +1173,9 @@ private struct NativeProfileAvatarView: View {
         }
         .clipShape(Circle())
         .overlay {
-            Circle().strokeBorder(
-                Color(uiColor: profile.avatarColor).opacity(profile.active ? 1 : 0.45),
-                lineWidth: profile.active ? 2.5 : 1.5
-            )
+            if profile.active {
+                Circle().strokeBorder(Color(uiColor: profile.avatarColor), lineWidth: 2.5)
+            }
         }
     }
 

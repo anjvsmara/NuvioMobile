@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -155,7 +156,7 @@ internal fun SubtitleAppearanceSettings(
             )
         }
         TextButton(onClick = { onStyleChanged(style.resetAppearance()) }, enabled = enabled) {
-            Text(stringResource(Res.string.subtitle_reset_appearance))
+            NuvioAccentText(stringResource(Res.string.subtitle_reset_appearance))
         }
     }
     if (showFonts) {

@@ -1,8 +1,9 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.NuvioAccentLinearProgressIndicator
+import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -38,7 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -101,6 +102,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 fun LibraryScreen(
@@ -902,7 +904,7 @@ private fun LibraryChip(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainerLow,
-        border = if (selected) BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)) else null,
+        border = if (selected) themedBorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)) else null,
     ) {
         Text(
             text = label,
@@ -985,7 +987,7 @@ private fun CloudLibraryRow(
                 }
             }
             item.progressFraction?.takeIf { it in 0f..0.999f }?.let { progress ->
-                LinearProgressIndicator(
+                NuvioAccentLinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primary,
@@ -1099,7 +1101,7 @@ private fun CloudLibraryFileRow(
                 Icon(
                     modifier = Modifier
                         .padding(top = 2.dp)
-                        .size(18.dp),
+                        .size(18.dp).accentGlyph(),
                     imageVector = Icons.AutoMirrored.Filled.InsertDriveFile,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
@@ -1127,6 +1129,7 @@ private fun CloudLibraryFileRow(
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(Res.string.cloud_library_play_file),
+                    modifier = Modifier.accentGlyph(),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }

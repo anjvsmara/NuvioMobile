@@ -1,5 +1,7 @@
 package com.nuvio.app.features.details.components
 
+import com.nuvio.app.core.ui.NuvioAccentText
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.animation.AnimatedContent
@@ -14,7 +16,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
@@ -79,6 +80,8 @@ import com.nuvio.app.features.watching.domain.isReleasedBy
 import com.nuvio.app.features.watchprogress.CurrentDateProvider
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.accentGlyph
 
 internal const val EPISODE_NAV_PAGE_SIZE = 25
 internal const val EPISODE_NAV_TOOLBAR_KEY = "extra-episode-toolbar"
@@ -256,7 +259,7 @@ internal fun EpisodeNavigationJumpSheet(
     NuvioModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        showOuterBorder = false,
+
     ) {
         val tokens = MaterialTheme.nuvio
         val upNextLabel = stringResource(Res.string.settings_playback_page_up_next)
@@ -464,7 +467,7 @@ internal fun EpisodeNavigationJumpSheet(
                                             modifier = Modifier.align(Alignment.TopStart)
                                                 .padding(NuvioTokens.Space.s4)
                                                 .then(
-                                                    if (activeSelection) Modifier.clip(RoundedCornerShape(50)).background(tokens.colors.accent)
+                                                    if (activeSelection) Modifier.clip(RoundedCornerShape(50)).accentBackground(tokens.colors.accent)
                                                     else Modifier
                                                 )
                                                 .padding(horizontal = if (activeSelection) NuvioTokens.Space.s5 else NuvioTokens.Space.s2),
@@ -483,7 +486,7 @@ internal fun EpisodeNavigationJumpSheet(
                                         if (highlighted) {
                                             Box(
                                                 Modifier.matchParentSize()
-                                                    .border(
+                                                    .accentBorder(
                                                         NuvioTokens.Border.medium,
                                                         if (unaired) tokens.colors.accent.copy(alpha = tokens.opacity.muted) else tokens.colors.accent,
                                                         shape,
@@ -547,7 +550,7 @@ private fun EpisodePageButton(label: String, enabled: Boolean, onClick: () -> Un
             disabledContentColor = tokens.colors.textDisabled,
         ),
     ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        NuvioAccentText(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, active = enabled)
     }
 }
 
@@ -609,7 +612,7 @@ private fun EpisodeSeasonDropdown(
                     },
                     trailingContent = {
                         if (season == selectedSeason) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, tint = tokens.colors.accent, modifier = Modifier.size(tokens.icons.md))
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = tokens.colors.accent, modifier = Modifier.size(tokens.icons.md).accentGlyph())
                         }
                     },
                 )

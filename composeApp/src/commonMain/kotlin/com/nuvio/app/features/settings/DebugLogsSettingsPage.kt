@@ -1,7 +1,7 @@
 // Adapted from luqmanfadlli/NuvioMobile-Enhanced, GPL-3.0, commit ce591d05ae3486dd5fef1cd750d29ebadb7dc690.
 package com.nuvio.app.features.settings
 
-import androidx.compose.foundation.BorderStroke
+import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -248,10 +248,7 @@ private fun DebugLogFilterChip(
         color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceVariant.copy(alpha = 0.45f),
         contentColor = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(
-            1.dp,
-            if (selected) colorScheme.primary.copy(alpha = 0.55f) else colorScheme.outlineVariant,
-        ),
+        border = if (selected) themedBorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.55f)) else null,
         modifier = Modifier.clickable(onClick = onClick),
     ) {
         Text(

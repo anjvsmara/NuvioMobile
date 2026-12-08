@@ -6,7 +6,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Button
+import com.nuvio.app.core.ui.NuvioAccentButton as Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,6 +77,8 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.navigation.LocalUseNativeNavigation
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.AccentRole
 
 private sealed interface PersonDetailUiState {
     data object Loading : PersonDetailUiState
@@ -506,7 +507,6 @@ private fun PersonIdentitySidebar(
                     .then(avatarSharedElementModifier)
                     .size(148.dp)
                     .clip(CircleShape)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.40f), CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
@@ -980,13 +980,12 @@ private fun WidePersonDetailSkeleton(
                     modifier = Modifier
                         .matchParentSize()
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        .accentBackground(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), role = AccentRole.Wash),
                 )
                 Box(
                     modifier = Modifier
                         .then(avatarSharedElementModifier)
                         .size(148.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.40f), CircleShape)
                         .skeleton(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {

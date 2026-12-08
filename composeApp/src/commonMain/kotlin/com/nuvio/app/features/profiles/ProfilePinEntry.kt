@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 internal fun InlinePinEntry(
@@ -169,7 +170,7 @@ internal fun InlinePinEntry(
             modifier = Modifier
                 .clip(tokens.shapes.compactCard)
                 .clickable(onClick = onCancel)
-                .padding(horizontal = tokens.spacing.cardPadding, vertical = NuvioTokens.Space.s6),
+                .padding(horizontal = tokens.spacing.cardPadding, vertical = NuvioTokens.Space.s6).accentGlyph(),
         )
     }
 }

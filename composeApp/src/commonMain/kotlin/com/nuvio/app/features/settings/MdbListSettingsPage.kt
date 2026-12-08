@@ -44,6 +44,7 @@ import nuvio.composeapp.generated.resources.source_tmdb
 import nuvio.composeapp.generated.resources.source_trakt
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.mdbListSettingsContent(
     isTablet: Boolean,
@@ -185,6 +186,7 @@ private fun MdbListApiKeyRow(
             Text(
                 text = stringResource(Res.string.settings_mdb_ratings_connected_account),
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.accentGlyph(),
                 color = MaterialTheme.colorScheme.primary,
             )
         }

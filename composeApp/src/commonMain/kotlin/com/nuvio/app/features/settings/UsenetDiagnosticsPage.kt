@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.accentGlyph
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -246,6 +247,7 @@ private fun DiagnosticRow(label: String, value: String, valueColor: Color = Mate
         )
         Text(
             text = value,
+            modifier = Modifier.accentGlyph(active = valueColor == MaterialTheme.nuvio.colors.accent),
             style = MaterialTheme.typography.bodyMedium,
             color = valueColor,
             fontWeight = FontWeight.Medium,

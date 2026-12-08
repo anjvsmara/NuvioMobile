@@ -1,6 +1,5 @@
 package com.nuvio.app.core.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +48,6 @@ fun Menu(
         containerColor = tokens.colors.surfacePopover,
         tonalElevation = tokens.elevation.flat,
         shadowElevation = tokens.elevation.overlay,
-        border = BorderStroke(tokens.borders.thin, SurfaceEdge),
         content = content,
     )
 }
@@ -68,7 +66,7 @@ fun MenuItem(
             .fillMaxWidth()
             .padding(horizontal = NuvioTokens.Space.s8)
             .clip(tokens.shapes.compactCard)
-            .background(if (selected) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent)
+            .accentBackground(if (selected) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent, active = selected, role = AccentRole.Wash)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(NuvioTokens.Space.s12),
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
@@ -88,7 +86,7 @@ fun MenuItem(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = tokens.colors.accent,
-                modifier = Modifier.size(tokens.icons.md),
+                modifier = Modifier.size(tokens.icons.md).accentGlyph(),
             )
         }
     }

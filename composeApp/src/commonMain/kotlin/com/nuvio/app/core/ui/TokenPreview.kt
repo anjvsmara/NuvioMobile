@@ -1,7 +1,6 @@
 package com.nuvio.app.core.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +45,6 @@ private fun TokenPreviewThemeSection(theme: AppTheme) {
             .fillMaxWidth()
             .clip(tokens.shapes.card)
             .background(tokens.colors.surface)
-            .border(tokens.borders.thin, tokens.colors.borderSubtle, tokens.shapes.card)
             .padding(tokens.spacing.cardPadding),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.listGap),
     ) {
@@ -69,8 +67,7 @@ private fun TokenPreviewThemeSection(theme: AppTheme) {
                     modifier = Modifier
                         .size(NuvioTokens.Icon.xl)
                         .clip(RoundedCornerShape(NuvioTokens.Radius.sm))
-                        .background(color)
-                        .border(tokens.borders.hairline, tokens.colors.borderDefault, RoundedCornerShape(NuvioTokens.Radius.sm)),
+                        .background(color),
                 )
             }
         }
@@ -79,7 +76,7 @@ private fun TokenPreviewThemeSection(theme: AppTheme) {
                 .fillMaxWidth()
                 .height(NuvioTokens.Space.s8)
                 .clip(tokens.shapes.chip)
-                .background(tokens.colors.accent),
+                .accentBackground(tokens.colors.accent),
         )
     }
 }

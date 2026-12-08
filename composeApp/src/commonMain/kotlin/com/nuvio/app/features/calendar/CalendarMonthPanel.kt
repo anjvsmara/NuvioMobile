@@ -1,7 +1,7 @@
 package com.nuvio.app.features.calendar
 
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +52,7 @@ import nuvio.composeapp.generated.resources.calendar_today
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.nuvio.app.core.ui.accentBackground
 
 private val GridGap = 4.dp
 private const val CELL_ASPECT = 0.72f
@@ -230,7 +231,7 @@ private fun MonthCell(cell: CalendarMonthCell, entry: CalendarEntry?, selected: 
         modifier = Modifier
             .clip(shape)
             .background(if (cell.inMonth) colors.surfaceCard else Color.Transparent)
-            .then(if (selected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
+            .then(if (selected) Modifier.accentBorder(2.dp, colors.accent, shape) else Modifier)
             .clickable(onClick = onClick),
     ) {
         if (cell.artwork != null || custom != null) {
@@ -263,7 +264,7 @@ private fun MonthCell(cell: CalendarMonthCell, entry: CalendarEntry?, selected: 
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(4.dp)
-                .then(if (cell.isToday) Modifier.clip(RoundedCornerShape(50)).background(colors.accent) else Modifier)
+                .then(if (cell.isToday) Modifier.clip(RoundedCornerShape(50)).accentBackground(colors.accent) else Modifier)
                 .padding(horizontal = if (cell.isToday) 5.dp else 2.dp),
         )
         if (cell.overflow > 0) {

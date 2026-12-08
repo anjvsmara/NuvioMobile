@@ -61,7 +61,7 @@ fun Slider(
             Box(
                 Modifier
                     .size(20.dp)
-                    .background(thumbColor, CircleShape)
+                    .accentBackground(thumbColor, CircleShape, active = enabled && trackBrush == null, role = AccentRole.Indicator)
                     .indication(interactionSource, ripple(bounded = false, radius = 20.dp)),
             )
         },
@@ -92,7 +92,7 @@ fun Slider(
                             Modifier
                                 .fillMaxWidth(sliderState.coercedValueAsFraction)
                                 .fillMaxHeight()
-                                .background(activeColor),
+                                .accentBackground(activeColor, active = enabled, role = AccentRole.Indicator),
                         )
                     }
                 }

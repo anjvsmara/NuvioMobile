@@ -1,5 +1,7 @@
 package com.nuvio.app.features.streams
 
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -8,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +45,8 @@ import coil3.compose.AsyncImage
 import com.nuvio.app.core.ui.SkeletonBlock
 import com.nuvio.app.features.debrid.DebridProviders
 import com.nuvio.app.features.usenet.isLabelBadge
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.accentGlyph
 
 internal val LocalStreamHighlight = staticCompositionLocalOf<(StreamItem) -> String?> { { null } }
 
@@ -86,18 +89,17 @@ internal fun StreamCard(
                 spotColor = Color.Black.copy(alpha = 0.04f),
             )
             .clip(cardShape)
-            .background(
-                if (isCurrent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                } else {
-                    Color.White.copy(alpha = 0.05f)
-                },
+            .accentBackground(
+                fallback = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    else Color.White.copy(alpha = 0.05f),
+                active = isCurrent,
+                role = AccentRole.Wash,
             )
             .then(
                 if (isCurrent || outlined) {
-                    Modifier.border(
+                    Modifier.accentBorder(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
+                        fallback = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
                         shape = cardShape,
                     )
                 } else {
@@ -135,6 +137,7 @@ internal fun StreamCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = partyLabel,
+                        modifier = Modifier.accentGlyph(),
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -299,7 +302,7 @@ private fun CurrentStreamBadge(label: String) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.primary)
+            .accentBackground(MaterialTheme.colorScheme.primary)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(

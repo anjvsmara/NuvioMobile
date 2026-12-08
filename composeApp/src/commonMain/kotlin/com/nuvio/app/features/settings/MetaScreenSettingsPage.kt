@@ -31,7 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -121,6 +121,9 @@ import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.metaScreenSettingsContent(
     isTablet: Boolean,
@@ -352,6 +355,7 @@ private fun MetaSectionRow(
                         Text(
                             text = stringResource(Res.string.settings_meta_tab_group_format, item.tabGroup ?: 0),
                             style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.accentGlyph(),
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium,
                         )
@@ -513,13 +517,14 @@ private fun MetaEpisodeCardStyleOption(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.align(Alignment.TopEnd).size(if (isTablet) 24.dp else 18.dp),
+                        modifier = Modifier.align(Alignment.TopEnd).size(if (isTablet) 24.dp else 18.dp).accentGlyph(),
                     )
                 }
             }
             Text(
                 text = stringResource(style.labelRes),
                 style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.accentGlyph(active = selected),
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -660,7 +665,7 @@ private fun MetaEpisodeCardStylePreview(
                                 .fillMaxWidth()
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                                .accentBackground(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), role = AccentRole.Wash),
                         )
                     }
                 }

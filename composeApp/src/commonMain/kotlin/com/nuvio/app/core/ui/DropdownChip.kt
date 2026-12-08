@@ -155,7 +155,7 @@ internal fun NuvioDropdownOptionsSheet(
                                     imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
                                     tint = tokens.colors.accent,
-                                    modifier = Modifier.size(tokens.icons.md),
+                                    modifier = Modifier.size(tokens.icons.md).accentGlyph(),
                                 )
                             }
                         },

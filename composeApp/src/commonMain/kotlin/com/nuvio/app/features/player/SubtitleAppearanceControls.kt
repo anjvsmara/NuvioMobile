@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.accentBackground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -159,7 +160,7 @@ private fun SubtitleToggleControl(title: String, checked: Boolean, onCheckedChan
     SubtitleStyleSection(title) {
         Box(
             Modifier.clip(RoundedCornerShape(12.dp))
-                .background(if (checked) tokens.colors.accent else Color.White.copy(alpha = 0.08f))
+                .accentBackground(if (checked) tokens.colors.accent else Color.White.copy(alpha = 0.08f), active = checked)
                 .semantics { contentDescription = title }
                 .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
                 .padding(horizontal = 16.dp, vertical = 10.dp),

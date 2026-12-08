@@ -1,7 +1,8 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentBackground
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,10 +29,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +45,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
@@ -76,6 +76,7 @@ import nuvio.composeapp.generated.resources.settings_homescreen_reorder
 import nuvio.composeapp.generated.resources.settings_homescreen_visible
 import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 private fun SettingsCard(
@@ -88,10 +89,6 @@ private fun SettingsCard(
         modifier = modifier.fillMaxWidth(),
         color = tokens.colors.surface,
         shape = tokens.shapes.card,
-        border = BorderStroke(
-            tokens.borders.hairline,
-            tokens.colors.borderSubtle,
-        ),
     ) {
         Column(content = content)
     }
@@ -121,8 +118,6 @@ internal fun Modifier.settingsCardSegment(
     val gap = LocalNuvioListItemSpacing.current ?: tokens.spacing.listGap
     val radius = NuvioTokens.Radius.card
     val surfaceColor = tokens.colors.surface
-    val borderColor = tokens.colors.borderSubtle
-    val borderWidth = tokens.borders.hairline
     val roundTop = isFirst || isLifted
     val roundBottom = isLast || isLifted
     val shape = RoundedCornerShape(
@@ -149,20 +144,12 @@ internal fun Modifier.settingsCardSegment(
             val cornerRadius = radius.toPx()
             val top = if (roundTop) 0f else -2 * cornerRadius
             val bottom = if (roundBottom) size.height else size.height + 2 * cornerRadius
-            val stroke = borderWidth.toPx()
             clipRect {
                 drawRoundRect(
                     color = surfaceColor,
                     topLeft = Offset(0f, top),
                     size = Size(size.width, bottom - top),
                     cornerRadius = CornerRadius(cornerRadius),
-                )
-                drawRoundRect(
-                    color = borderColor,
-                    topLeft = Offset(stroke / 2, top + stroke / 2),
-                    size = Size(size.width - stroke, bottom - top - stroke),
-                    cornerRadius = CornerRadius(cornerRadius),
-                    style = Stroke(stroke),
                 )
             }
         }
@@ -238,7 +225,7 @@ internal fun SettingsSidebarItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = tokens.spacing.listGap, vertical = NuvioTokens.Space.s2)
-            .background(background, RoundedCornerShape(NuvioTokens.Space.s10))
+            .accentBackground(background, RoundedCornerShape(NuvioTokens.Space.s10), active = selected, role = AccentRole.Wash)
             .clickable(onClick = onClick)
             .padding(horizontal = tokens.spacing.screenHorizontal, vertical = tokens.spacing.listGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -249,7 +236,7 @@ internal fun SettingsSidebarItem(
             shape = RoundedCornerShape(NuvioTokens.Radius.md),
         ) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().accentBackground(iconChip, active = selected, role = AccentRole.Wash),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -352,6 +339,7 @@ internal fun SettingsNavigationRow(
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
+                                modifier = Modifier.accentGlyph(),
                                 tint = tokens.colors.accent,
                             )
                         }

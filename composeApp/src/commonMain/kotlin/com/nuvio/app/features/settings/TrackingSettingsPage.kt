@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -124,6 +125,7 @@ import nuvio.composeapp.generated.resources.trakt_watch_progress_source_trakt
 import nuvio.composeapp.generated.resources.trakt_watch_progress_subtitle
 import nuvio.composeapp.generated.resources.trakt_watch_progress_title
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.trackingSettingsContent(
     isTablet: Boolean,
@@ -456,6 +458,7 @@ private fun TrackingPreferenceActionRow(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.accentGlyph(),
                     color = tokens.colors.accent,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
@@ -491,7 +494,7 @@ private fun TrackingInlineErrorRow(
             color = tokens.colors.danger,
         )
         TextButton(onClick = onRetry) {
-            Text(stringResource(Res.string.action_retry))
+            NuvioAccentText(stringResource(Res.string.action_retry))
         }
     }
 }

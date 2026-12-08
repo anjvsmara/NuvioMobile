@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.accentGlyph
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -240,7 +241,7 @@ private fun AccountInfoRow(
         )
         Text(
             text = value,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).accentGlyph(active = valueColor == MaterialTheme.colorScheme.primary),
             style = MaterialTheme.typography.bodyLarge,
             color = valueColor,
             fontWeight = FontWeight.Medium,

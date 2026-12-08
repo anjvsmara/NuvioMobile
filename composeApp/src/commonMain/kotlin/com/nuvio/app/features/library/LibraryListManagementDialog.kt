@@ -1,5 +1,6 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -147,7 +148,7 @@ fun LibraryListManagementDialog(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         if (creating) {
                             TextButton(onClick = back, enabled = !state.isPending) {
-                                Text(stringResource(Res.string.library_manage_lists))
+                                NuvioAccentText(stringResource(Res.string.library_manage_lists))
                             }
                         } else if (editing != null) {
                             TextButton(onClick = { keyboard?.hide(); onDelete(editing) }, enabled = !state.isPending) {
@@ -162,7 +163,7 @@ fun LibraryListManagementDialog(
                     Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(tokens.spacing.controlGap),
                 ) {
                     TextButton(onClick = back, enabled = !state.isPending, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(Res.string.action_cancel))
+                        NuvioAccentText(stringResource(Res.string.action_cancel))
                     }
                     Button(
                         onClick = submit,

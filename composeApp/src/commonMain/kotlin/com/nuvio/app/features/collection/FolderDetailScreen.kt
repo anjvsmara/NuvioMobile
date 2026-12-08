@@ -1,5 +1,6 @@
 package com.nuvio.app.features.collection
 
+import com.nuvio.app.core.ui.accentGlyph
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.LocalRippleConfiguration
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -242,6 +245,11 @@ private fun TabbedGridContent(
                     containerColor = MaterialTheme.colorScheme.background,
                     contentColor = MaterialTheme.colorScheme.onBackground,
                     divider = {},
+                    indicator = { positions ->
+                        positions.getOrNull(uiState.selectedTabIndex)?.let { position ->
+                            TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(position).accentGlyph())
+                        }
+                    },
                 ) {
                     uiState.tabs.forEachIndexed { index, tab ->
                         Tab(

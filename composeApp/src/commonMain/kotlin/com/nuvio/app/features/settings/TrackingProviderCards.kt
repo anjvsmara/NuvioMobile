@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material3.Button
+import com.nuvio.app.core.ui.NuvioAccentButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -125,6 +125,7 @@ import nuvio.composeapp.generated.resources.settings_trakt_save_actions_descript
 import nuvio.composeapp.generated.resources.settings_trakt_sign_in_description
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal enum class TrackingBrand(val displayName: String) {
     NUVIO("Nuvio"),
@@ -357,12 +358,7 @@ internal fun TrackingProviderCard(
     Box(
         modifier = modifier
             .clip(tokens.shapes.card)
-            .background(brand.cardBrush(), tokens.shapes.card)
-            .border(
-                width = tokens.borders.hairline,
-                color = Color.White.copy(alpha = 0.2f),
-                shape = tokens.shapes.card,
-            ),
+            .background(brand.cardBrush(), tokens.shapes.card),
     ) {
         Box(modifier = Modifier.matchParentSize()) {
             TrackingBrandGlyph(
@@ -442,6 +438,7 @@ internal fun TrackingProviderCard(
                             )
                             if (syncLabel != null && onSyncRequested != null) {
                                 TrackingBrandPrimaryButton(
+                                    brand = brand,
                                     label = syncLabel,
                                     loading = isSyncing,
                                     enabled = !isLoading && !isSyncing,
@@ -467,6 +464,7 @@ internal fun TrackingProviderCard(
                                 Text(code, style = MaterialTheme.typography.headlineSmall, color = Color.White)
                             }
                             TrackingBrandPrimaryButton(
+                                brand = brand,
                                 label = openLoginLabel,
                                 loading = isLoading,
                                 enabled = !isLoading,
@@ -495,6 +493,7 @@ internal fun TrackingProviderCard(
                                 color = Color.White.copy(alpha = 0.82f),
                             )
                             TrackingBrandPrimaryButton(
+                                brand = brand,
                                 label = connectLabel,
                                 loading = isLoading,
                                 enabled = credentialsConfigured && !isLoading,
@@ -603,22 +602,24 @@ internal fun TrackingProviderCard(
 }
 
 @Composable
-private fun TrackingBrandPrimaryButton(
+internal fun TrackingBrandPrimaryButton(
+    brand: TrackingBrand,
     label: String,
     loading: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
     showSyncIcon: Boolean = false,
 ) {
-    Button(
+    val themed = brand == TrackingBrand.ANILIST || brand == TrackingBrand.SIMKL
+    NuvioAccentButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color.White,
-            contentColor = Color(0xFF171717),
+            containerColor = if (themed) MaterialTheme.colorScheme.primary else Color.White,
+            contentColor = if (themed) MaterialTheme.colorScheme.onPrimary else Color(0xFF171717),
             disabledContainerColor = Color.White.copy(alpha = 0.34f),
             disabledContentColor = Color.White.copy(alpha = 0.7f),
         ),
@@ -744,7 +745,7 @@ internal fun TrackingBrandGlyph(
         TrackingBrand.NUVIO -> Icon(
             imageVector = Icons.Rounded.Sync,
             contentDescription = contentDescription,
-            modifier = modifier,
+            modifier = modifier.accentGlyph(),
             tint = MaterialTheme.nuvio.colors.accent,
         )
     }

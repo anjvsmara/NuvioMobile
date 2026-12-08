@@ -1,5 +1,7 @@
 package com.nuvio.app.features.shuffle
 
+import com.nuvio.app.core.ui.textButtonAccentIcon
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,7 +118,7 @@ internal fun EpisodeShuffleSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (preview != null) {
                     TextButton(enabled = !starting, onClick = { selected = null }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.action_back), modifier = Modifier.textButtonAccentIcon())
                     }
                 }
                 Column {
@@ -172,6 +175,7 @@ internal fun EpisodeShuffleSheet(
                 Text(stringResource(if (includeWatched) Res.string.random_episode_include_watched else Res.string.random_episode_unwatched),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(Res.string.shuffle_preview_title), style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.accentGlyph(),
                     color = MaterialTheme.colorScheme.primary)
                 Text(localizedSeasonEpisodeCode(preview.season, preview.episode).orEmpty(),
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -201,11 +205,11 @@ internal fun EpisodeShuffleSheet(
                 } else Text(stringResource(Res.string.shuffle_only_episode), style = MaterialTheme.typography.bodySmall)
                 if (onPlayManually != null && availability.canStream(meta.type, preview.id)) {
                     TextButton(enabled = !starting, onClick = { play(onPlayManually) }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(Res.string.play_manually))
+                        NuvioAccentText(stringResource(Res.string.play_manually))
                     }
                 }
                 if (resume) TextButton(enabled = !starting && canPlay, onClick = { play(onStartFromBeginning) }, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(Res.string.cw_action_start_from_beginning))
+                    NuvioAccentText(stringResource(Res.string.cw_action_start_from_beginning))
                 }
             }
         }

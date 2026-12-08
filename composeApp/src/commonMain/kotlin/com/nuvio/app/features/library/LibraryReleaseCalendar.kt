@@ -1,7 +1,9 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.NuvioAccentText
 // Calendar UI and date/event helpers adapted from NuvioMobile-Enhanced (luqmanfadlli).
 // https://github.com/luqmanfadlli/NuvioMobile-Enhanced/blob/enhanced/composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt
+import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
@@ -13,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.Crossfade
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.core.ui.nuvioModalSurfaceBorder
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
@@ -31,7 +32,6 @@ import kotlinx.serialization.json.Json
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,6 +107,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 // Calendar-only persistent cache, loaded on demand. Never stores account credentials
 // or mutates the original library, tracking, and metadata caches.
@@ -450,7 +451,6 @@ private fun LibraryReleaseCalendarPanel(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(28.dp),
                 shadowElevation = 18.dp,
-                border = nuvioModalSurfaceBorder(),
             ) {
                 Column(
                     modifier = Modifier
@@ -745,7 +745,7 @@ private fun LibraryCalendarFailureBanner(
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onRetry) {
-                Text(
+                NuvioAccentText(
                     text = stringResource(Res.string.library_calendar_retry),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -850,7 +850,6 @@ private fun LibraryCalendarEmptyState() {
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -901,10 +900,6 @@ private fun LibraryCalendarCard(
         modifier = swipeModifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(28.dp),
-        border = BorderStroke(
-            MaterialTheme.nuvio.borders.hairline,
-            MaterialTheme.nuvio.colors.borderDefault,
-        ),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 16.dp),
@@ -1092,7 +1087,7 @@ private fun LibraryCalendarMonthGrid(
                                     .then(
                                         if (!isSelected && isToday) {
                                             Modifier.border(
-                                                BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
+                                                themedBorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
                                                 RoundedCornerShape(13.dp),
                                             )
                                         } else {
@@ -1191,10 +1186,6 @@ private fun LibraryCalendarNoDayEvents() {
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-        ),
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -1289,6 +1280,7 @@ private fun LibraryCalendarEventRow(
                         },
                     ),
                     style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.accentGlyph(),
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )

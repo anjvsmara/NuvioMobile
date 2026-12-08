@@ -36,6 +36,7 @@ import nuvio.composeapp.generated.resources.party_companion_seat_left
 import nuvio.composeapp.generated.resources.party_error_ended
 import nuvio.composeapp.generated.resources.party_reconnecting
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 @Composable
 internal fun PartyCompanionScreen(onBack: () -> Unit) {
@@ -78,6 +79,7 @@ private fun LinkedChat(link: PartyCompanionLink) {
                 Text(
                     text = if (link.reconnecting) stringResource(Res.string.party_reconnecting) else link.media.displayTitle(),
                     style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.accentGlyph(active = link.reconnecting),
                     color = if (link.reconnecting) tokens.colors.accent else tokens.colors.textMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

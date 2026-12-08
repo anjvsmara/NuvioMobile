@@ -1,7 +1,7 @@
 package com.nuvio.app.features.profiles
 
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,11 +71,7 @@ private fun AvatarChoiceItem(
                 avatar.bgColor?.let(::parseHexColor)
                     ?: MaterialTheme.colorScheme.surfaceVariant,
             )
-            .border(
-                width = if (isSelected) 3.dp else 1.dp,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                shape = CircleShape,
-            )
+            .then(if (isSelected) Modifier.accentBorder(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

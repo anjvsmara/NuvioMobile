@@ -1,7 +1,11 @@
 package com.nuvio.app.features.collection
 
+import com.nuvio.app.core.ui.textButtonAccentIcon
+import com.nuvio.app.core.ui.NuvioAccentText
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,7 +44,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,6 +79,7 @@ import org.jetbrains.compose.resources.stringResource
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import com.nuvio.app.core.ui.accentGlyph
 
 enum class CollectionEditorPage {
     Root,
@@ -407,10 +412,10 @@ fun CollectionEditorScreen(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(18.dp).textButtonAccentIcon(),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(Res.string.collections_editor_add_folder))
+                        NuvioAccentText(stringResource(Res.string.collections_editor_add_folder))
                     }
                 }
             }
@@ -608,7 +613,7 @@ private fun FolderListItem(
                 Icon(
                     imageVector = Icons.Rounded.Edit,
                     contentDescription = stringResource(Res.string.action_edit),
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(20.dp).accentGlyph(),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -814,10 +819,10 @@ private fun FolderEditorPage(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(18.dp).textButtonAccentIcon(),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(Res.string.source_tmdb))
+                                NuvioAccentText(stringResource(Res.string.source_tmdb))
                             }
                             TextButton(
                                 onClick = {
@@ -831,10 +836,10 @@ private fun FolderEditorPage(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(18.dp).textButtonAccentIcon(),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(Res.string.collections_editor_add_trakt_source))
+                                NuvioAccentText(stringResource(Res.string.collections_editor_add_trakt_source))
                             }
                             TextButton(
                                 onClick = {
@@ -848,10 +853,10 @@ private fun FolderEditorPage(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(18.dp).textButtonAccentIcon(),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(Res.string.collections_editor_add_catalog))
+                                NuvioAccentText(stringResource(Res.string.collections_editor_add_catalog))
                             }
                         }
                     },
@@ -968,6 +973,7 @@ private fun CatalogPickerScreen(
                         text = stringResource(Res.string.collections_editor_selected_count, selectedSources.size),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.accentGlyph(),
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -1614,10 +1620,10 @@ private fun TmdbSourcePickerScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(18.dp).textButtonAccentIcon(),
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(Res.string.collections_editor_tmdb_search))
+                            NuvioAccentText(stringResource(Res.string.collections_editor_tmdb_search))
                         }
                     }
                     NuvioPrimaryButton(
@@ -1796,10 +1802,10 @@ private fun TraktSourcePickerScreen(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(18.dp).textButtonAccentIcon(),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(Res.string.collections_editor_tmdb_search))
+                    NuvioAccentText(stringResource(Res.string.collections_editor_tmdb_search))
                 }
                 NuvioPrimaryButton(
                     text = if (state.editingTraktSourceIndex != null) {
@@ -1914,7 +1920,7 @@ private fun PickerOptionRow(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = stringResource(Res.string.cd_selected),
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp).accentGlyph(),
             )
         }
     }
@@ -2262,7 +2268,7 @@ private fun FolderTraktSourceCard(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = stringResource(Res.string.action_edit),
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(20.dp).accentGlyph(),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -2374,7 +2380,7 @@ private fun FolderCatalogSourceCard(
                         )
                     }
                     TextButton(onClick = onOpenGenrePicker) {
-                        Text(stringResource(Res.string.collections_editor_choose_genre))
+                        NuvioAccentText(stringResource(Res.string.collections_editor_choose_genre))
                     }
                 }
             }
@@ -2575,18 +2581,15 @@ private fun GenrePickerOptionRow(
     } else {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
     }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(10.dp))
+            .accentBackground(bgColor, active = selected, role = AccentRole.Wash)
+            .then(
+                if (selected) Modifier.accentBorder(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                else Modifier,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2603,7 +2606,7 @@ private fun GenrePickerOptionRow(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(20.dp).accentGlyph(),
             )
         }
     }

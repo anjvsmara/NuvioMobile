@@ -45,6 +45,7 @@ import nuvio.composeapp.generated.resources.settings_appearance_section_display
 import nuvio.composeapp.generated.resources.settings_appearance_section_theme
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.appearanceSettingsContent(
     isTablet: Boolean,
@@ -212,6 +213,7 @@ private fun AppearanceLanguageBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = stringResource(Res.string.cd_selected),
+                                modifier = Modifier.accentGlyph(),
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }

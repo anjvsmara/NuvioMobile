@@ -1,7 +1,6 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -335,7 +334,6 @@ private fun Tile(
         modifier = modifier
             .clip(TileShape)
             .background(background)
-            .border(NuvioTokens.Border.thin, TileBorder, TileShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
         content = content,
@@ -526,7 +524,6 @@ private fun LevelTile(
             .fillMaxHeight()
             .clip(TileShape)
             .background(TileColor)
-            .border(NuvioTokens.Border.thin, TileBorder, TileShape)
             .drawBehind {
                 clipRect(top = size.height * (1f - fraction)) {
                     drawRect(brush = accent, alpha = 0.5f)

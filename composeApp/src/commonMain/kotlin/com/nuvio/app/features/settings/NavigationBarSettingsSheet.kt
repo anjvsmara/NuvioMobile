@@ -30,6 +30,7 @@ import com.nuvio.app.core.ui.floatingNavigationGlowSupported
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,7 +71,7 @@ internal fun NavigationBarSettingsSheet(
                             },
                             trailingContent = {
                                 if (style == selectedStyle) {
-                                    Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Default.Check, null, modifier = Modifier.accentGlyph(), tint = MaterialTheme.colorScheme.primary)
                                 }
                             },
                         )

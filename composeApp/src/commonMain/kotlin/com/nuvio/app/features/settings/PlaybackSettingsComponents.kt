@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.Slider
 import nuvio.composeapp.generated.resources.*
 import kotlin.math.roundToInt
+import com.nuvio.app.core.ui.accentGlyph
 
 fun snapToStep(value: Float, step: Float): Float {
     return (value / step).roundToInt() * step
@@ -55,6 +56,7 @@ fun ValueBox(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.accentGlyph(),
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
         )

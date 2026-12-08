@@ -1,7 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -300,11 +300,6 @@ private fun EpisodeSeasonChip(
         modifier = Modifier
             .clip(shape)
             .background(if (isSelected) Color(0xFFF5F5F5) else tokens.colors.surfaceCard)
-            .border(
-                1.dp,
-                if (isSelected) Color.Transparent else tokens.colors.borderDefault,
-                shape,
-            )
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
@@ -348,7 +343,7 @@ private fun EpisodeRow(
             .background(tokens.colors.surfaceCard)
             .then(
                 if (isCurrent) {
-                    Modifier.border(width = 2.dp, color = tokens.colors.focusRing, shape = cardShape)
+                    Modifier.accentBorder(width = 2.dp, fallback = tokens.colors.focusRing, shape = cardShape)
                 } else {
                     Modifier
                 },

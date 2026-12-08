@@ -97,6 +97,7 @@ import nuvio.composeapp.generated.resources.party_chat_send
 import nuvio.composeapp.generated.resources.party_tab_chat
 import nuvio.composeapp.generated.resources.party_tab_party
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
 
 internal data class PartyChatRow(
     val message: PartyChatMessage,
@@ -301,7 +302,7 @@ private fun Bubble(
             .widthIn(max = maxWidth)
             .graphicsLayer { this.alpha = alpha }
             .clip(shape)
-            .background(if (message.mine) tokens.colors.accent else tokens.colors.surfaceCard)
+            .accentBackground(if (message.mine) tokens.colors.accent else tokens.colors.surfaceCard, active = message.mine)
             .padding(horizontal = 14.dp, vertical = 9.dp),
         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
         color = if (message.mine) tokens.colors.onAccent else tokens.colors.textPrimary,
@@ -325,7 +326,7 @@ private fun NewMessagesButton(
         Row(
             modifier = Modifier
                 .clip(CircleShape)
-                .background(tokens.colors.accent)
+                .accentBackground(tokens.colors.accent)
                 .clickable(onClick = onClick)
                 .padding(start = 12.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -577,7 +578,7 @@ internal fun UnreadBadge(
                 .heightIn(min = 18.dp)
                 .widthIn(min = 18.dp)
                 .clip(CircleShape)
-                .background(tokens.colors.accent)
+                .accentBackground(tokens.colors.accent)
                 .padding(horizontal = if (icon) 7.dp else 5.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,

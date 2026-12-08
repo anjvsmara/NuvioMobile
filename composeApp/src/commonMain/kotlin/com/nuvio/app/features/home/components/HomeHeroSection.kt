@@ -42,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.accentOverlay
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -337,7 +340,9 @@ fun HomeHeroSection(
                         ) {
                             Text(
                                 text = stringResource(Res.string.home_view_details),
-                                modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+                                modifier = Modifier
+                                    .accentOverlay(active = onItemClick != null)
+                                    .padding(horizontal = 28.dp, vertical = 12.dp),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -364,7 +369,11 @@ fun HomeHeroSection(
                                             }
                                         }
                                         .clip(CircleShape)
-                                        .background(lerp(MaterialTheme.colorScheme.onBackground, MaterialTheme.colorScheme.primary, activeFraction))
+                                        .accentBackground(
+                                            lerp(MaterialTheme.colorScheme.onBackground, MaterialTheme.colorScheme.primary, activeFraction),
+                                            active = activeFraction > 0f,
+                                            role = AccentRole.Indicator,
+                                        )
                                         .graphicsLayer {
                                             alpha = 0.35f + (0.57f * activeFraction)
                                         }

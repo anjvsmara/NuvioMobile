@@ -1,7 +1,9 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,7 +123,7 @@ private fun ChapterRow(
             .fillMaxWidth()
             .clip(shape)
             .background(tokens.colors.surfaceCard)
-            .then(if (isCurrent) Modifier.border(2.dp, tokens.colors.focusRing, shape) else Modifier)
+            .then(if (isCurrent) Modifier.accentBorder(2.dp, tokens.colors.focusRing, shape) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -177,7 +179,7 @@ private fun ChapterRow(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(progress)
-                            .background(accent),
+                            .accentBackground(accent, role = AccentRole.Indicator),
                     )
                 }
                 Text(

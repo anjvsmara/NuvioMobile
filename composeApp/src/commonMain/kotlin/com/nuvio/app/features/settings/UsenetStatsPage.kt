@@ -95,6 +95,7 @@ import nuvio.composeapp.generated.resources.usenet_stats_with_results
 import nuvio.composeapp.generated.resources.usenet_stats_with_today
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentBackground
 
 /** One of the statistics page's choice dialogs. */
 private enum class StatsChoice { PERIOD, CONTENT }
@@ -363,7 +364,7 @@ private fun BarRow(bar: StatsBar) {
             modifier = Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(5.dp))
                 .background(colors.textMuted.copy(alpha = 0.25f)),
         ) {
-            if (bar.fraction > 0f) Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(bar.fraction).background(colors.accent))
+            if (bar.fraction > 0f) Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(bar.fraction).accentBackground(colors.accent))
         }
         Spacer(modifier = Modifier.width(10.dp))
         Text(

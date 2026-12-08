@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,8 +23,8 @@ import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
+import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -155,6 +156,7 @@ import nuvio.composeapp.generated.resources.usenet_ranking_value
 import nuvio.composeapp.generated.resources.usenet_ranking_values_hint
 import nuvio.composeapp.generated.resources.usenet_save
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 /** A choice dialog of the sorting editor. */
 private sealed interface SortingChoice {
@@ -230,6 +232,7 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
                         dirty -> Text(
                             stringResource(Res.string.usenet_ranking_draft),
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.accentGlyph(),
                             color = MaterialTheme.nuvio.colors.accent,
                         )
                     }
@@ -240,7 +243,7 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
                             dirty = false
                             error = null
                             preview = null
-                        }) { Text(stringResource(Res.string.usenet_ranking_discard)) }
+                        }) { NuvioAccentText(stringResource(Res.string.usenet_ranking_discard)) }
                     }
                     EditorField(draft.name, { value -> edit { it.copy(name = value) } }, stringResource(Res.string.usenet_ranking_name),
                         capitalization = KeyboardCapitalization.Sentences)
@@ -439,7 +442,7 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
                         TextButton(onClick = {
                             clipboard.setText(AnnotatedString(StreamRankingEditing.exportJson(draft)))
                             NuvioToastController.show(copiedText)
-                        }) { Text(stringResource(Res.string.usenet_ranking_export)) }
+                        }) { NuvioAccentText(stringResource(Res.string.usenet_ranking_export)) }
                         TextButton(onClick = {
                             val text = clipboard.getText()?.text
                             if (text.isNullOrBlank()) {
@@ -453,7 +456,7 @@ internal fun LazyListScope.usenetSortingContent(isTablet: Boolean) {
                                     }
                                     .onFailure { error = it.message ?: invalidText }
                             }
-                        }) { Text(stringResource(Res.string.usenet_ranking_import)) }
+                        }) { NuvioAccentText(stringResource(Res.string.usenet_ranking_import)) }
                     }
                 }
             }
@@ -597,7 +600,7 @@ private fun RuleEditor(
             TextButton(onClick = { onRule(StreamRankingEditing::addCondition) }) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(Res.string.usenet_ranking_add_condition))
+                NuvioAccentText(stringResource(Res.string.usenet_ranking_add_condition))
             }
         }
         ItemActions(index, count, onMove = onMove, onRemove = onRemove)
@@ -619,7 +622,7 @@ private fun ConditionEditor(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(Res.string.usenet_ranking_condition, (position + 1).toString()) + " · " + fieldLabel(condition.field),
-                modifier = Modifier.weight(1f).clickable(onClick = onField).padding(vertical = 8.dp),
+                modifier = Modifier.weight(1f).clickable(onClick = onField).padding(vertical = 8.dp).accentGlyph(),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.nuvio.colors.accent,
                 fontWeight = FontWeight.Medium,
@@ -754,8 +757,8 @@ private fun MoveIcons(index: Int, count: Int, onMove: (Int) -> Unit) {
 @Composable
 private fun ItemActions(index: Int, count: Int, onMove: (Int) -> Unit, onRemove: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = { onMove(-1) }, enabled = index > 0) { Text(stringResource(Res.string.usenet_ranking_up)) }
-        TextButton(onClick = { onMove(1) }, enabled = index < count - 1) { Text(stringResource(Res.string.usenet_ranking_down)) }
+        TextButton(onClick = { onMove(-1) }, enabled = index > 0) { NuvioAccentText(stringResource(Res.string.usenet_ranking_up)) }
+        TextButton(onClick = { onMove(1) }, enabled = index < count - 1) { NuvioAccentText(stringResource(Res.string.usenet_ranking_down)) }
         Spacer(modifier = Modifier.weight(1f))
         TextButton(onClick = onRemove) {
             Text(stringResource(Res.string.usenet_ranking_remove), color = MaterialTheme.nuvio.colors.danger)
@@ -768,7 +771,7 @@ private fun AddButton(text: String, isTablet: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.padding(horizontal = if (isTablet) 12.dp else 8.dp, vertical = 4.dp)) {
         Icon(Icons.Rounded.Add, contentDescription = null)
         Spacer(modifier = Modifier.width(6.dp))
-        Text(text)
+        NuvioAccentText(text)
     }
 }
 

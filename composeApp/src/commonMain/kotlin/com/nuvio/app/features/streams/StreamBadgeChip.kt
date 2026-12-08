@@ -199,7 +199,6 @@ internal fun StreamFileSizeBadge(stream: StreamItem) {
             .height(StreamBadgeChipSize.STREAM.containerHeight)
             .clip(badgeShape)
             .background(tokens.colors.surfacePopover)
-            .border(tokens.borders.thin, tokens.colors.borderSubtle, badgeShape)
             .padding(horizontal = StreamBadgeChipDefaults.fileSizeHorizontalPadding),
         contentAlignment = Alignment.Center,
     ) {

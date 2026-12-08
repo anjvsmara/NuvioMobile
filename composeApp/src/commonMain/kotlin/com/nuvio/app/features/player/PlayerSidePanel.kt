@@ -1,5 +1,6 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.accentBackground
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -262,11 +263,10 @@ private fun AddonFilterChip(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(containerColor)
-            .border(
-                1.dp,
-                if (hasError) tokens.colors.danger.copy(alpha = 0.7f) else tokens.colors.borderDefault,
-                RoundedCornerShape(20.dp),
+            .accentBackground(containerColor, active = isSelected && !hasError)
+            .then(
+                if (hasError) Modifier.border(1.dp, tokens.colors.danger.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                else Modifier,
             )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),

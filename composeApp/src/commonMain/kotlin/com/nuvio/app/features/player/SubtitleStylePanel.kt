@@ -51,6 +51,7 @@ import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.nuvio.app.core.ui.accentGlyph
 
 private const val STEPPER_HOLD_START_MS = 500L
 private const val STEPPER_HOLD_REPEAT_MS = 100L
@@ -316,6 +317,7 @@ private fun SubtitleAutoSyncSection(
             ) {
                 Text(
                     text = formatCueTimestamp(cue.startTimeMs),
+                    modifier = Modifier.accentGlyph(),
                     color = tokens.colors.accent,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,

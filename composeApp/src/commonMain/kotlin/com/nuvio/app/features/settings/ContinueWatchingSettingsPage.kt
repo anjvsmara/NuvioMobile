@@ -79,6 +79,7 @@ import nuvio.composeapp.generated.resources.settings_continue_watching_use_episo
 import nuvio.composeapp.generated.resources.settings_continue_watching_use_episode_thumbnails_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.continueWatchingSettingsContent(
     isTablet: Boolean,
@@ -306,7 +307,7 @@ private fun ContinueWatchingStyleOption(
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(if (isTablet) 24.dp else 18.dp)
-                        .alpha(if (selected) 1f else 0f),
+                        .alpha(if (selected) 1f else 0f).accentGlyph(),
                 )
             }
             Box(
@@ -323,6 +324,7 @@ private fun ContinueWatchingStyleOption(
             Text(
                 text = stringResource(style.labelRes),
                 style = if (isTablet) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
+                modifier = Modifier.accentGlyph(active = selected),
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

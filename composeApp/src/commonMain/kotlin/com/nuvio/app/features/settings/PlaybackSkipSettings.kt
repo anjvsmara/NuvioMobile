@@ -1,6 +1,9 @@
 package com.nuvio.app.features.settings
 
-import androidx.compose.foundation.BorderStroke
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.themedBorderStroke
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -137,6 +140,8 @@ private fun AnimeSkipClientIdDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val inputInteraction = remember { MutableInteractionSource() }
+    val inputFocused by inputInteraction.collectIsFocusedAsState()
     var value by remember { mutableStateOf(initialValue) }
 
     DialogSurface(
@@ -151,9 +156,10 @@ private fun AnimeSkipClientIdDialog(
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)),
+            border = if (inputFocused) themedBorderStroke(2.dp, MaterialTheme.nuvio.colors.borderFocus) else null,
         ) {
             BasicTextField(
+                interactionSource = inputInteraction,
                 value = value,
                 onValueChange = { value = it },
                 modifier = Modifier

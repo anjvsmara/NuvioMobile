@@ -1,7 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -130,7 +130,7 @@ private fun ThemeChip(
     ) {
         Box(
             modifier = Modifier.size(NuvioTokens.Space.s56).then(
-                if (isSelected) Modifier.border(tokens.borders.medium, palette.focusRing, CircleShape)
+                if (isSelected) Modifier.accentBorder(tokens.borders.medium, palette.focusRing, CircleShape)
                 else Modifier,
             ),
             contentAlignment = Alignment.Center,

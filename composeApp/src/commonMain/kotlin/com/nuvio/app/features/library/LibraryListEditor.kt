@@ -1,6 +1,6 @@
 package com.nuvio.app.features.library
 
-import androidx.compose.foundation.BorderStroke
+import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +20,7 @@ import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -96,7 +96,7 @@ internal fun LibraryListEditor(
                                     selected -> tokens.colors.accent
                                     else -> tokens.colors.textMuted
                                 },
-                                border = BorderStroke(1.dp, if (selected) tokens.colors.accent.copy(alpha = 0.5f) else tokens.colors.borderSubtle),
+                                border = if (selected) themedBorderStroke(1.dp, tokens.colors.accent.copy(alpha = 0.5f)) else null,
                             ) {
                                 Row(
                                     modifier = Modifier.selectable(selected, enabled = !state.isPending, role = Role.RadioButton) {
