@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.AniListSyncFrost
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -317,6 +318,7 @@ internal fun TrackingProviderCard(
     isSyncing: Boolean = false,
     authorizationCode: String? = null,
     statusMessage: String? = null,
+    frostedStatusMessage: Boolean = false,
     errorMessage: String? = null,
     websiteLabel: String? = null,
     websiteUrl: String? = null,
@@ -509,7 +511,11 @@ internal fun TrackingProviderCard(
                     }
 
                     statusMessage?.takeIf(String::isNotBlank)?.let { message ->
-                        TrackingBrandMessage(text = message, isError = false)
+                        TrackingBrandMessage(
+                            text = message,
+                            isError = false,
+                            frosted = brand == TrackingBrand.ANILIST && frostedStatusMessage,
+                        )
                     }
                     errorMessage?.takeIf(String::isNotBlank)?.let { message ->
                         TrackingBrandMessage(text = message, isError = true)
@@ -646,15 +652,21 @@ internal fun TrackingBrandPrimaryButton(
 private fun TrackingBrandMessage(
     text: String,
     isError: Boolean,
+    frosted: Boolean = false,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = if (isError) TrackingErrorColor.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.1f),
+        color = when {
+            isError -> TrackingErrorColor.copy(alpha = 0.14f)
+            frosted -> Color.Transparent
+            else -> Color.White.copy(alpha = 0.1f)
+        },
         shape = RoundedCornerShape(NuvioTokens.Radius.md),
     ) {
         Text(
             text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = (if (frosted) Modifier.background(AniListSyncFrost) else Modifier)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
             color = if (isError) TrackingErrorColor else Color.White.copy(alpha = 0.82f),
         )

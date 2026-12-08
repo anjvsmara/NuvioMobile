@@ -1,5 +1,11 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.withAccentLuminance
+import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.AccentRole
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
 import com.nuvio.app.core.ui.NuvioAccentLinearProgressIndicator
 import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.animation.Crossfade
@@ -768,24 +774,26 @@ private fun LazyListScope.cloudLibrarySkeletonItems() {
 }
 
 @Composable
-private fun LibrarySourceSwitch(
+internal fun LibrarySourceSwitch(
     selectedMode: LibraryViewMode,
     showServers: Boolean,
     onModeSelected: (LibraryViewMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         LibraryChip(
             label = stringResource(Res.string.library_source_saved),
             selected = selectedMode == LibraryViewMode.Saved,
+            frostedTab = true,
             onClick = { onModeSelected(LibraryViewMode.Saved) },
         )
         LibraryChip(
             label = stringResource(Res.string.library_source_cloud),
             selected = selectedMode == LibraryViewMode.Cloud,
+            frostedTab = true,
             onClick = { onModeSelected(LibraryViewMode.Cloud) },
         )
         if (showServers) {
@@ -895,20 +903,29 @@ private fun LibraryChip(
     selected: Boolean,
     loading: Boolean = false,
     error: Boolean = false,
+    frostedTab: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val frost = frostedTab && selected
+    val shape = RoundedCornerShape(18.dp)
+    val input = if (frostedTab) Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
+    else Modifier.clickable(onClick = onClick)
     Surface(
-        modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceContainerLow,
-        border = if (selected) themedBorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f)) else null,
+        modifier = Modifier.clip(shape).then(input),
+        shape = shape,
+        color = if (selected && !frost) colorScheme.primaryContainer else colorScheme.surfaceContainerLow,
+        border = when {
+            frost -> themedBorderStroke(1.dp, colorScheme.primary.withAccentLuminance(0.37f))
+            selected -> themedBorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f))
+            else -> null
+        },
     ) {
         Text(
             text = label,
-            modifier = Modifier
+            modifier = (if (frost) {
+                Modifier.accentBackground(colorScheme.primary.copy(alpha = 0.16f), role = AccentRole.Wash)
+            } else Modifier)
                 .padding(horizontal = 14.dp, vertical = 8.dp)
                 .shimmer(loading),
             style = MaterialTheme.typography.labelMedium,
@@ -1256,7 +1273,7 @@ private fun CloudLibrarySkeletonRow(
     }
 }
 
-private enum class LibraryViewMode {
+internal enum class LibraryViewMode {
     Saved,
     Cloud,
     Servers,

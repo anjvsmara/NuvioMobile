@@ -298,10 +298,11 @@ internal fun DetailHeroMetaBadge(
     text: String,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     secondaryText: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     val borderColor = contentColor.copy(alpha = 0.55f)
     Row(
-        modifier = Modifier.padding(MetaBadgePadding),
+        modifier = modifier.padding(MetaBadgePadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

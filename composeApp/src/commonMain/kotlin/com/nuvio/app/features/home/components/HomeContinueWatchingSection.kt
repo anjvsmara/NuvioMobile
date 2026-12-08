@@ -1,5 +1,6 @@
 package com.nuvio.app.features.home.components
 
+import com.nuvio.app.core.ui.artworkStatusFrost
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -813,7 +814,10 @@ private fun ContinueWatchingCard(
                 .align(Alignment.TopEnd)
                 .padding(cardMetrics.badgeInset)
                 .clip(ContinueWatchingStatusBadgeShape)
-                .background(badgeBackground)
+                .then(
+                    if (item.progressFraction <= 0f) Modifier.background(remember(badgeBackground) { artworkStatusFrost(badgeBackground) })
+                    else Modifier.background(badgeBackground),
+                )
                 .padding(
                     horizontal = cardMetrics.badgeHorizontalPadding,
                     vertical = cardMetrics.badgeVerticalPadding,
@@ -1210,10 +1214,11 @@ private fun UpNextBadge(
     compact: Boolean,
     textSize: androidx.compose.ui.unit.TextUnit,
 ) {
+    val tint = continueWatchingBadgeBackground(item)
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(if (compact) 4.dp else 12.dp))
-            .background(continueWatchingBadgeBackground(item))
+            .background(remember(tint) { artworkStatusFrost(tint) })
             .padding(
                 horizontal = if (compact) 6.dp else 8.dp,
                 vertical = if (compact) 3.dp else 4.dp,

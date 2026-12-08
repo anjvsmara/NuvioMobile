@@ -1,7 +1,6 @@
 package com.nuvio.app.features.settings
 
 import androidx.compose.runtime.Composable
-import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.features.details.EpisodeRatingsVisibility
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsUiState
@@ -38,7 +37,7 @@ internal fun RatingsSettings(
         isTablet = isTablet,
     ) {
         EpisodeRatingsVisibility.entries.forEach { visibility ->
-            Chip(
+            TonalDetailOption(
                 label = stringResource(
                     when (visibility) {
                         EpisodeRatingsVisibility.SHOW_ALL -> Res.string.layout_ratings_show

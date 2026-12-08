@@ -1,5 +1,6 @@
 package com.nuvio.app.features.details.components
 
+import com.nuvio.app.core.ui.UnairedEpisodeFrost
 import com.nuvio.app.core.ui.NuvioAccentText
 import com.nuvio.app.core.ui.accentBorder
 import androidx.compose.ui.graphics.ColorFilter
@@ -204,6 +205,12 @@ private fun EpisodeNavigationGlyph(description: String) {
     }
 }
 
+private val UnairedArtworkFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.72f) })
+private val ReleasedArtworkScrim = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.65f),
+    0.55f to Color.Transparent,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EpisodeNavigationJumpSheet(
@@ -239,7 +246,6 @@ internal fun EpisodeNavigationJumpSheet(
     var searchExpanded by remember { mutableStateOf(false) }
     val target = input.toIntOrNull()?.let { n -> ordered.firstOrNull { it.episode == n } }
     val targetAvailable = target?.let { isReleasedBy(todayIsoDate = todayIsoDate, releasedDate = it.released, available = it.available) } == true
-    val visible = ordered.drop(page * EPISODE_NAV_PAGE_SIZE).take(EPISODE_NAV_PAGE_SIZE)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -425,7 +431,7 @@ internal fun EpisodeNavigationJumpSheet(
                                 ) {
                                     Box(Modifier.fillMaxSize()) {
                                         if (artwork != null || custom != null) {
-                                            val filter = if (unaired) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null
+                                            val filter = if (unaired) UnairedArtworkFilter else null
                                             if (custom != null && posterPreference != null) {
                                                 ExtraPosterImage(posterPreference, custom, Modifier.fillMaxSize(), filter)
                                             } else if (artwork != null) {
@@ -437,16 +443,10 @@ internal fun EpisodeNavigationJumpSheet(
                                                     modifier = Modifier.fillMaxSize(),
                                                 )
                                             }
-                                            if (unaired) {
-                                                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)))
-                                            }
                                             Box(
                                                 Modifier.fillMaxSize().background(
-                                                    Brush.verticalGradient(
-                                                        0f to Color.Black.copy(alpha = 0.65f),
-                                                        0.55f to Color.Transparent,
-                                                    )
-                                                )
+                                                    if (unaired) UnairedEpisodeFrost else ReleasedArtworkScrim,
+                                                ),
                                             )
                                         }
                                         Text(
@@ -458,7 +458,7 @@ internal fun EpisodeNavigationJumpSheet(
                                                 else -> FontWeight.SemiBold
                                             },
                                             color = when {
-                                                unaired && artwork != null -> Color.White.copy(alpha = 0.78f)
+                                                unaired && (artwork != null || custom != null) -> Color.White
                                                 unaired -> tokens.colors.textMuted
                                                 activeSelection -> tokens.colors.onAccent
                                                 artwork != null -> Color.White
@@ -509,10 +509,8 @@ internal fun EpisodeNavigationJumpSheet(
                         onClick = { pageDirection = -1; page-- },
                     )
                 }
-                val range = if (visible.isEmpty()) "—" else "${visible.first().episode}–${visible.last().episode}"
-                val pageLabel = stringResource(Res.string.extra_episode_page, page + 1, pageCount)
                 Text(
-                    "$range · $pageLabel",
+                    stringResource(Res.string.extra_episode_page, page + 1, pageCount),
                     style = MaterialTheme.typography.labelMedium,
                     color = tokens.colors.textSecondary,
                     maxLines = 1,

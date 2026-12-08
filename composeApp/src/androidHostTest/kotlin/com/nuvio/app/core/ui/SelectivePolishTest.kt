@@ -1,0 +1,183 @@
+package com.nuvio.app.core.ui
+
+import android.app.Application
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.nuvio.app.features.details.MetaVideo
+import com.nuvio.app.features.details.components.EpisodeNavigationJumpSheet
+import com.nuvio.app.features.library.LibrarySourceSwitch
+import com.nuvio.app.features.library.LibraryViewMode
+import com.nuvio.app.features.settings.TonalDetailOption
+import com.nuvio.app.features.settings.TonalPosterOption
+import com.nuvio.app.features.settings.settingsFooterContent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "en-rUS-w390dp-h844dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SelectivePolishTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun posterOptionsKeepNativeHeightAndVisualFillWhileSelectionRemainsClickable() {
+        val selected = mutableStateOf(true)
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.AMETHYST) {
+                Row(Modifier.background(Color.Black)) {
+                    Box(Modifier.testTag("tonal")) {
+                        TonalPosterOption("Preset", selected.value) { selected.value = false }
+                    }
+                    Box(Modifier.testTag("native")) {
+                        FilterChip(selected = true, onClick = {}, label = { Text("Preset") }, border = null)
+                    }
+                }
+            }
+        }
+        fun image(tag: String) = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+        val native = image("native")
+        val tonal = image("tonal")
+        assertEquals(native.height, tonal.height)
+        assertEquals(native.width, tonal.width)
+        val nativeRows = (0 until native.height).filter { native[native.width / 7, it] != Color.Black }
+        val tonalRows = (0 until tonal.height).filter { tonal[tonal.width / 7, it] != Color.Black }
+        assertEquals(nativeRows, tonalRows)
+        compose.onNode(androidx.compose.ui.test.hasText("Preset").and(
+            androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.hasTestTag("tonal")),
+        )).assertIsSelected().performClick().assertIsNotSelected()
+    }
+
+    @Test
+    fun modeOptionsAndLibraryTabsPreserveSelectionAndCallbacksAcrossThemeChange() {
+        val mode = mutableStateOf(LibraryViewMode.Saved)
+        val dark = mutableStateOf(false)
+        val theme = mutableStateOf(AppTheme.MESSENGER)
+        val events = mutableListOf<LibraryViewMode>()
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value) {
+                Column {
+                    LibrarySourceSwitch(mode.value, showServers = true, onModeSelected = {
+                        events += it
+                        mode.value = it
+                    })
+                    TonalDetailOption("Normal fixture", !dark.value) { dark.value = false }
+                    TonalDetailOption("Cinematic fixture", dark.value) { dark.value = true }
+                }
+            }
+        }
+        compose.onNodeWithText("Saved").assertIsSelected()
+        compose.onNodeWithText("Cloud").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText("Cinematic fixture").performClick().assertIsSelected()
+        compose.runOnIdle { theme.value = AppTheme.OCEAN }
+        compose.onNodeWithText("Cloud").assertIsSelected()
+        compose.onNodeWithText("Saved").performClick().assertIsSelected()
+        compose.onNodeWithText("Normal fixture").assertIsNotSelected()
+        compose.runOnIdle {
+            theme.value = AppTheme.MESSENGER
+            assertEquals(listOf(LibraryViewMode.Cloud, LibraryViewMode.Saved), events)
+        }
+        compose.onNodeWithText("Saved").assertIsSelected()
+    }
+
+    @Test
+    fun jumpPageLabelHasOnlyPageNumbersAndUnairedTileIsStillSelectable() {
+        val episodes = (1..26).map { number ->
+            MetaVideo("fixture-$number", "Episode $number", available = number != 26, season = 1, episode = number)
+        }
+        val calls = mutableListOf<Pair<Int, String>>()
+        compose.setContent {
+            NuvioTheme {
+                EpisodeNavigationJumpSheet(
+                    episodesBySeason = mapOf(1 to episodes),
+                    seasonPosters = emptyMap(),
+                    seriesPoster = null,
+                    seasons = listOf(1),
+                    initialSeason = 1,
+                    lastJumpBySeason = emptyMap(),
+                    upNextSeason = 1,
+                    upNextEpisode = 1,
+                    watched = { false },
+                    onSelect = { season, episode -> calls += season to episode.id },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Page 1 of 2").assertExists()
+        compose.onNodeWithText("1–25", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Prev").assertIsNotEnabled()
+        compose.onNodeWithText("1").assertIsSelected().assertIsEnabled()
+        compose.onNodeWithText("Next").performClick()
+        compose.onNodeWithText("Page 2 of 2").assertExists()
+        compose.onNodeWithText("Next").assertIsNotEnabled()
+        compose.onNodeWithText("26").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(1 to "fixture-26"), calls) }
+    }
+
+    @Test
+    fun glassFallbackKeepsArtworkAndReadableWhiteOnBrightBackground() {
+        compose.setContent {
+            Column {
+                Box(Modifier.size(80.dp).background(Color.White)
+                    .background(artworkStatusFrost(Color(0xFFB45309))).testTag("home"))
+                Box(Modifier.size(80.dp).background(Color.White).background(UnairedEpisodeFrost).testTag("episode"))
+                Box(Modifier.size(80.dp).background(Color(0xFF152232))) {
+                    Box(Modifier.size(40.dp, 80.dp).background(Color.White.copy(alpha = 0.08f)))
+                    Box(Modifier.size(80.dp).background(AniListSyncFrost).testTag("sync"))
+                }
+            }
+        }
+        fun pixels(tag: String) = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+        val badge = pixels("home")
+        for (y in 1 until badge.height - 1) {
+            val bg = badge[badge.width / 2, y].luminance()
+            assertTrue(1.05f / (bg + 0.05f) >= 4.5f)
+        }
+        val poster = pixels("episode")
+        val numberBackdrop = poster[poster.width / 2, poster.height / 4].luminance()
+        assertTrue(1.05f / (numberBackdrop + 0.05f) >= 4.5f)
+        assertTrue(poster[poster.width / 2, poster.height * 3 / 4].luminance() > numberBackdrop)
+        val strip = pixels("sync")
+        val y = strip.height / 2
+        assertTrue(strip[strip.width / 4, y].luminance() > strip[strip.width * 3 / 4, y].luminance())
+    }
+
+    @Test
+    fun footerUsesCurrentExtraDisplayVersionWithoutUpstreamPrefix() {
+        compose.setContent {
+            NuvioTheme {
+                LazyColumn { settingsFooterContent(isTablet = false) }
+            }
+        }
+        compose.onNodeWithText("Nuvio Extra 0.4").assertIsDisplayed()
+        compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
+    }
+}

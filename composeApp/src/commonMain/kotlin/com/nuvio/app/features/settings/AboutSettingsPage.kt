@@ -96,12 +96,11 @@ internal fun LazyListScope.aboutSettingsContent(
             }
         }
     }
-    settingsFooterContent(isTablet, showPinnedUpstream = true)
+    settingsFooterContent(isTablet)
 }
 
 internal fun LazyListScope.settingsFooterContent(
     isTablet: Boolean,
-    showPinnedUpstream: Boolean = false,
 ) {
     item {
         androidx.compose.foundation.layout.Column(
@@ -124,8 +123,7 @@ internal fun LazyListScope.settingsFooterContent(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = if (showPinnedUpstream) "Upstream 1.1.0-beta.5 • Nuvio Extra 0.3"
-                else "Nuvio Extra 0.3",
+                text = "Nuvio Extra 0.4",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

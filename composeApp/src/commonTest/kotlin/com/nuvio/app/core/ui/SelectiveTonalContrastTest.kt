@@ -1,0 +1,35 @@
+package com.nuvio.app.core.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import com.nuvio.app.features.settings.settingsTonalFill
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+class SelectiveTonalContrastTest {
+    @Test
+    fun tonalOptionsKeepTextReadableOnEveryThemeAndAmoled() {
+        for (theme in AppTheme.entries) {
+            val palette = ThemeColors.getColorPalette(theme)
+            for (amoled in listOf(false, true)) {
+                val colors = defaultNuvioThemeTokens(palette, amoled, null).colors
+                val inactive = settingsTonalFill(colors.surface, colors.accent, selected = false)
+                val active = settingsTonalFill(colors.surface, colors.accent, selected = true)
+                assertTrue(inactive.luminance() < colors.surface.luminance(), "Inactive $theme")
+                assertTrue(contrast(colors.textMuted, inactive) >= 4.5f, "Inactive label $theme")
+                assertTrue(contrast(colors.textPrimary, active) >= 4.5f, "Selected label $theme")
+                val washedSurface = colors.accent.copy(alpha = 0.16f).compositeOver(colors.surfaceCard)
+                assertTrue(contrast(colors.textPrimary, washedSurface) >= 4.5f, "Library label $theme")
+                val indicator = colors.accent.withAccentLuminance(0.37f)
+                assertTrue(contrast(indicator, washedSurface) >= 3f, "Library outline $theme")
+            }
+        }
+    }
+
+    private fun contrast(a: Color, b: Color): Float {
+        val first = a.luminance()
+        val second = b.luminance()
+        return (maxOf(first, second) + 0.05f) / (minOf(first, second) + 0.05f)
+    }
+}

@@ -55,6 +55,8 @@ internal fun AniListProviderCard(modifier: Modifier = Modifier) {
             )
             else -> null
         },
+        frostedStatusMessage = auth.isAuthenticated && syncStatus?.isLoading != true &&
+            syncStatus?.snapshot?.checkedAtEpochMs != null,
         errorMessage = aniListAccountError(auth.error, syncStatus?.error),
         websiteLabel = stringResource(Res.string.settings_anilist_visit),
         websiteUrl = AniListConfig.WEBSITE_URL,

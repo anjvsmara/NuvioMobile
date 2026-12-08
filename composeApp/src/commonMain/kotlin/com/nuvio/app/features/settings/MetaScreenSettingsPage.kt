@@ -144,7 +144,7 @@ internal fun LazyListScope.metaScreenSettingsContent(
                     footer = stringResource(uiState.backgroundMode.descriptionRes),
                 ) {
                     MetaScreenBackgroundMode.entries.forEach { mode ->
-                        Chip(
+                        TonalDetailOption(
                             label = stringResource(mode.labelRes),
                             selected = uiState.backgroundMode == mode,
                             onClick = { MetaScreenSettingsRepository.setBackgroundMode(mode) },

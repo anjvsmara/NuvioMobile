@@ -788,12 +788,14 @@ private fun PosterCardStyleControls(
             selectedValue = widthDp,
             options = widthOptions,
             onSelected = onWidthSelected,
+            tonal = true,
         )
         PosterStyleOptionRow(
             title = stringResource(Res.string.settings_poster_card_radius),
             selectedValue = cornerRadiusDp,
             options = radiusOptions,
             onSelected = onCornerRadiusSelected,
+            tonal = true,
         )
         PosterLandscapeModeToggleRow(
             checked = catalogLandscapeModeEnabled,
@@ -953,6 +955,7 @@ private fun PosterStyleOptionRow(
     selectedValue: Int,
     options: List<PresetOption>,
     onSelected: (Int) -> Unit,
+    tonal: Boolean = false,
 ) {
     val selectedLabel = options.firstOrNull { it.value == selectedValue }?.label
         ?: stringResource(Res.string.settings_poster_custom)
@@ -972,15 +975,23 @@ private fun PosterStyleOptionRow(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             options.forEach { option ->
-                FilterChip(
-                    selected = option.value == selectedValue,
-                    onClick = { onSelected(option.value) },
-                    label = { Text(option.label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
+                if (tonal) {
+                    TonalPosterOption(
+                        label = option.label,
+                        selected = option.value == selectedValue,
+                        onClick = { onSelected(option.value) },
+                    )
+                } else {
+                    FilterChip(
+                        selected = option.value == selectedValue,
+                        onClick = { onSelected(option.value) },
+                        label = { Text(option.label) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        ),
+                    )
+                }
             }
         }
     }
