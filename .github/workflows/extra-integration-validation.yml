@@ -31,27 +31,35 @@ jobs:
           GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
             git -C "$audit_repo" fetch --no-tags origin refs/heads/integration:refs/heads/integration refs/heads/upstream-beta:refs/heads/upstream-beta
           unset auth READ_TOKEN
-      - name: Audit pinned Beta 5 merge without changing branches
+          git -C "$audit_repo" fetch --no-tags https://github.com/NuvioMedia/NuvioMobile.git refs/tags/1.1.0-beta.6:refs/tags/audit-beta6
+      - name: Audit pinned Beta 6 merge without changing branches
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/extra-merge-audit.git"
-          beta=4b8a33433630b175edabd3825e264a61dfb03d5a
-          expected_base="$beta"
-          test "$(git rev-parse refs/heads/upstream-beta)" = "$beta"
+          extra=6f8bb888e8cf86130e3146f3642a4a7c7a10d64d
+          beta=30f3990fe1dd0edccc4d067780153c6fcf323bbb
+          expected_base=4b8a33433630b175edabd3825e264a61dfb03d5a
           test "$(git rev-parse refs/heads/integration)" = "$GITHUB_SHA"
-          test "$(git merge-base "$GITHUB_SHA" "$beta")" = "$expected_base"
-          echo "Extra head: $GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$extra"
+          test "$(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA")" = '.github/workflows/extra-integration-validation.yml'
+          test "$(git rev-parse 'refs/tags/audit-beta6^{commit}')" = "$beta"
+          test "$(git rev-parse refs/heads/upstream-beta)" = "$expected_base"
+          test "$(git rev-parse "$extra^{commit}")" = "$extra"
+          test "$(git rev-parse "$beta^{commit}")" = "$beta"
+          test "$(git merge-base "$extra" "$beta")" = "$expected_base"
+          echo "Extra head: $extra"
           echo "Upstream head: $beta"
           echo "Merge base: $expected_base"
           result=0
-          git merge-tree --write-tree --name-only "$GITHUB_SHA" "$beta" || result=$?
-          echo "merge-tree exit code: $result"
+          git merge-tree --write-tree --name-only --no-messages "$extra" "$beta" || result=$?
           case "$result" in
-            0) echo "Clean simulation; no branch was changed." ;;
+            0) echo "Clean textual simulation; semantic review still required." ;;
             1) echo "Conflicts found; resolve and review before merging." ;;
             *) exit "$result" ;;
           esac
+          echo "merge-tree exit code: $result"
+
   validate:
     if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/integration' && contains(github.event.head_commit.message, '[extra-validate]')
     runs-on: ubuntu-latest
