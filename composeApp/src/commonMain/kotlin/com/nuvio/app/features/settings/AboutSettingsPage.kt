@@ -123,7 +123,7 @@ internal fun LazyListScope.settingsFooterContent(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "Nuvio Extra 0.9",
+                text = "Nuvio Extra 1.0",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
