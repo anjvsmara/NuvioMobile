@@ -2609,4 +2609,52 @@
     <string name="subtitle_reset_appearance">Megjelenés visszaállítása</string>
     <string name="player_android_libmpv_output_gpu_next_desc">Modern libmpv renderer jobb minőségű feldolgozással.</string>
     <string name="player_android_libmpv_output_gpu_desc">Kompatibilitási renderer a GPU next-tel problémázó eszközökhöz.</string>
+    <string name="settings_appearance_app_icon_gold">Arany</string>
+    <string name="settings_homescreen_follow_addons_order">Kiegészítők sorrendjének követése</string>
+    <string name="settings_homescreen_follow_addons_order_description">A katalógusok a kiegészítők sorrendjét és az egyes kiegészítők manifestjét követik. A gyűjtemények továbbra is áthelyezhetők a kiegészítők között.</string>
+    <plurals name="settings_homescreen_addon_catalog_count">
+        <item quantity="one">%1$d katalógus</item>
+        <item quantity="other">%1$d katalógus</item>
+    </plurals>
+    <string name="settings_continue_watching_blur_calendar_title">Nem látottak elhomályosítása a Naptárban</string>
+    <string name="settings_continue_watching_calendar_only_description">A poszterkártyák nem mutatnak epizód-bélyegképet, ezért ez csak az epizódnaptárra vonatkozik.</string>
+    <string name="settings_continue_watching_show_premieres_title">Premierek megjelenítése a Nézés folytatásában</string>
+    <string name="settings_continue_watching_show_premieres_description">A könyvtáradban lévő új sorozatok első epizódjának megjelenítése a Nézés folytatása sorban.</string>
+    <string name="settings_continue_watching_use_episode_thumbnails_calendar_title">Epizód-bélyegképek előnyben részesítése a Naptárban</string>
+    <string name="settings_meta_hero_trailer_playback_description_direct_only">Előzetesek automatikus lejátszása a fejlécben, ha elérhető előzetes. Olyan metaadat-kiegészítő kell hozzá, amely közvetlen előzetes-streameket ad vissza, a YouTube-előzeteseket ez a verzió nem támogatja.</string>
+    <string name="settings_playback_still_watching">Még nézed?</string>
+    <string name="settings_playback_still_watching_description">Rákérdez, ha egymás után több epizód indult el automatikusan.</string>
+    <string name="settings_playback_still_watching_threshold">Epizódok száma a rákérdezésig</string>
+    <string name="settings_playback_subtitle_show_preferred_only_needs_language">Előbb válassz előnyben részesített vagy másodlagos feliratnyelvet.</string>
+    <string name="player_still_watching_title">Még nézed?</string>
+    <string name="player_still_watching_countdown">Leállítás %1$d mp múlva</string>
+    <string name="player_still_watching_exit">Kilépés</string>
+    <string name="cw_premiere">Premier</string>
+    <string name="cw_premiere_date">Premier: %1$s</string>
+    <string name="cw_premiere_today">Ma lesz a premier</string>
+    <string name="cw_premiere_tomorrow">Holnap lesz a premier</string>
+    <plurals name="cw_premiere_in_days">
+        <item quantity="one">%1$d nap múlva lesz a premier</item>
+        <item quantity="other">%1$d nap múlva lesz a premier</item>
+    </plurals>
+    <string name="calendar_title">Naptár</string>
+    <string name="calendar_today">Ma</string>
+    <string name="calendar_tomorrow">Holnap</string>
+    <string name="calendar_yesterday">Tegnap</string>
+    <string name="calendar_updating">Frissítés...</string>
+    <string name="calendar_empty_title">Nincsenek közelgő epizódok</string>
+    <string name="calendar_empty_subtitle">A könyvtáradban lévő és az általad nézett sorozatok új epizódjai itt jelennek meg</string>
+    <string name="calendar_view_month">Hónap</string>
+    <string name="calendar_view_agenda">Napirend</string>
+    <string name="calendar_previous_month">Előző hónap</string>
+    <string name="calendar_next_month">Következő hónap</string>
+    <string name="calendar_day_empty">Nincs adásba kerülő epizód</string>
+    <string name="calendar_aired">Leadva</string>
+    <string name="calendar_upcoming">Közelgő</string>
+    <string name="calendar_premiere">Premier</string>
+    <string name="calendar_next_airing">Következő: %1$s</string>
+    <plurals name="calendar_episode_count">
+        <item quantity="one">%1$d epizód</item>
+        <item quantity="other">%1$d epizód</item>
+    </plurals>
 </resources>
