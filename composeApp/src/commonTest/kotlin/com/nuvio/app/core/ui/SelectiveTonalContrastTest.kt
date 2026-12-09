@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.nuvio.app.features.settings.settingsTonalFill
+import com.nuvio.app.features.settings.episodeCardStyleFill
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -59,6 +60,22 @@ class SelectiveTonalContrastTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun episodeCardInactiveFillFollowsTheActualSettingsSurface() {
+        for (theme in AppTheme.entries) {
+            for (amoled in listOf(false, true)) {
+                val colors = defaultNuvioThemeTokens(ThemeColors.getColorPalette(theme), amoled, null).colors
+                val inactive = episodeCardStyleFill(colors.surface, colors.accent, false)
+                assertEquals(settingsTonalFill(colors.surface, colors.accent, false), inactive)
+                assertTrue(inactive.luminance() < colors.surface.luminance())
+                assertTrue(contrast(colors.textPrimary, inactive) >= 4.5f)
+                assertTrue(contrast(colors.textMuted, inactive) >= 4.5f)
+                assertEquals(colors.accent.copy(alpha = 0.08f), episodeCardStyleFill(colors.surface, colors.accent, true))
+            }
+        }
+        assertTrue(episodeCardStyleFill(Color.Black, Color.Black, false) != Color.Black)
     }
 
     private fun contrast(a: Color, b: Color): Float {

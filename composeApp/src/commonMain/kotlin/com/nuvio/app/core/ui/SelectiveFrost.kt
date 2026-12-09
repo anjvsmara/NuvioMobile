@@ -29,7 +29,7 @@ private fun Modifier.navigationGlassBackdrop(state: HazeState): Modifier = hazeE
 }
 
 internal fun artworkGlassTint(tint: Color): Color =
-    lerp(FrostBase, tint.copy(alpha = 1f), 0.12f).copy(alpha = 0.70f)
+    readableArtworkTint(lerp(FrostBase, tint.copy(alpha = 1f), 0.12f), 0.65f)
 
 // Small white labels need a stronger tint than the bar's 55% fill for bright posters.
 // Do not apply blur to the label or use an extra image request.
@@ -39,13 +39,17 @@ internal fun Modifier.artworkStatusGlass(state: HazeState?, tint: Color = FrostB
 
 // New Episode only: preserve the accent hue while keeping white text readable
 // even over a white poster. A small contrast margin covers channel rounding.
-internal fun artworkAccentGlassTint(accent: Color): Color {
-    val mixed = lerp(FrostBase, accent.copy(alpha = 1f), 0.85f)
+internal fun artworkAccentGlassTint(accent: Color): Color =
+    readableArtworkTint(lerp(FrostBase, accent.copy(alpha = 1f), 0.85f), 0.75f)
+
+// Keep a contrast margin against the brightest possible sRGB artwork.
+// Darken only when necessary; do not increase the requested opacity.
+private fun readableArtworkTint(mixed: Color, opacity: Float): Color {
     fun scaled(scale: Float) = Color(
         red = mixed.red * scale,
         green = mixed.green * scale,
         blue = mixed.blue * scale,
-        alpha = 0.84f,
+        alpha = opacity,
     )
     fun readable(fill: Color) = fill.compositeOver(Color.White).luminance() <= 0.17f
     if (readable(scaled(1f))) return scaled(1f)
@@ -59,7 +63,7 @@ internal fun artworkAccentGlassTint(accent: Color): Color {
 }
 
 internal fun artworkAccentGlassFallbackStops(fill: Color): List<Color> =
-    listOf(fill, fill.copy(alpha = 0.92f))
+    listOf(fill, fill.copy(alpha = 0.83f))
 
 internal fun Modifier.artworkAccentStatusGlass(state: HazeState?, fill: Color): Modifier =
     if (state?.blurEnabled == true) navigationGlassBackdrop(state).background(fill)
@@ -74,10 +78,13 @@ internal fun navigationGlassSelectedFill(parent: Color, accent: Color): Color =
     accent.copy(alpha = NuvioTokens.Opacity.selected)
         .compositeOver(FrostBase.copy(alpha = 0.82f).compositeOver(parent))
 
-internal fun artworkStatusFrost(tint: Color = FrostBase): Brush {
-    val glass = lerp(FrostBase, tint.copy(alpha = 1f), 0.12f)
-    return Brush.verticalGradient(listOf(glass.copy(alpha = 0.78f), glass.copy(alpha = 0.88f)))
+internal fun artworkStatusFallbackStops(tint: Color): List<Color> {
+    val glass = artworkGlassTint(tint)
+    return listOf(glass.copy(alpha = 0.70f), glass.copy(alpha = 0.80f))
 }
+
+internal fun artworkStatusFrost(tint: Color = FrostBase): Brush =
+    Brush.verticalGradient(artworkStatusFallbackStops(tint))
 
 internal val AniListSyncFrost = Brush.verticalGradient(
     listOf(FrostBase.copy(alpha = 0.28f), Color(0xFF101418).copy(alpha = 0.42f)),

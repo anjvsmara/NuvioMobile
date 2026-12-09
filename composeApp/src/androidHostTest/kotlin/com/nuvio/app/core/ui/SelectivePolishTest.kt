@@ -43,6 +43,9 @@ import com.nuvio.app.features.library.LibraryViewMode
 import com.nuvio.app.features.settings.TonalDetailOption
 import com.nuvio.app.features.settings.TonalPosterOption
 import com.nuvio.app.features.settings.settingsFooterContent
+import com.nuvio.app.features.settings.MetaEpisodeCardStyleOption
+import com.nuvio.app.features.details.MetaEpisodeCardStyle
+import com.nuvio.app.features.settings.SettingsGroup
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -265,13 +268,34 @@ class SelectivePolishTest {
     }
 
     @Test
+    fun episodeCardOptionsRemainSelectableInBothDirections() {
+        val selected = mutableStateOf(MetaEpisodeCardStyle.List)
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                SettingsGroup(isTablet = false) {
+                    Row {
+                        for (style in MetaEpisodeCardStyle.entries) {
+                            Box(Modifier.weight(1f)) {
+                                MetaEpisodeCardStyleOption(style, selected.value == style, false) { selected.value = style }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Horizontal").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText("List").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText("Horizontal").assertIsNotSelected()
+    }
+
+    @Test
     fun footerUsesCurrentExtraDisplayVersionWithoutUpstreamPrefix() {
         compose.setContent {
             NuvioTheme {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 0.8").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio Extra 0.9").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 }

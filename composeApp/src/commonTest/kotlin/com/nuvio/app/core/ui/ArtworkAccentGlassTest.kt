@@ -16,11 +16,29 @@ class ArtworkAccentGlassTest {
             val fill = artworkAccentGlassTint(accent)
             val fallback = artworkAccentGlassFallbackStops(fill)
             assertEquals(fill, fallback.first())
-            assertTrue(fill.alpha in 0.83f..0.85f)
+            assertTrue(fill.alpha in 0.74f..0.76f)
+            assertTrue(fallback.last().alpha in 0.82f..0.84f)
             for (background in listOf(Color.Black, Color.White, Color.Red, Color.Green, Color.Blue)) {
                 for (tint in listOf(fill) + fallback) {
                     val composite = tint.compositeOver(background)
                     assertTrue(1.05 / (composite.luminance() + 0.05) >= 4.5, "$accent on $background")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun neutralGlassAndFallbackRemainReadableWithMoreTransparency() {
+        val tints = listOf(Color.White, Color.Black, Color.Red, Color.Green, Color.Blue, Color(0xFFB45309), Color(0xFF1C1C1E))
+        for (tint in tints) {
+            val fill = artworkGlassTint(tint)
+            val fallback = artworkStatusFallbackStops(tint)
+            assertTrue(fill.alpha in 0.64f..0.66f)
+            assertTrue(fallback.first().alpha in 0.69f..0.71f)
+            assertTrue(fallback.last().alpha in 0.79f..0.81f)
+            for (background in listOf(Color.White, Color.Black, Color.Red, Color.Green, Color.Blue)) {
+                for (stop in listOf(fill) + fallback) {
+                    assertTrue(1.05 / (stop.compositeOver(background).luminance() + 0.05) >= 4.5, "$tint on $background")
                 }
             }
         }

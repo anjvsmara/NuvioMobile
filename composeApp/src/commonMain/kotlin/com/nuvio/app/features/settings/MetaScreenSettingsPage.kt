@@ -57,6 +57,9 @@ import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.build.TrailerPlaybackMode
 import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.NuvioActionLabel
+import com.nuvio.app.core.ui.nuvio
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.nuvio.app.features.details.MetaEpisodeCardStyle
 import com.nuvio.app.features.details.MetaScreenBackgroundMode
 import com.nuvio.app.features.details.MetaScreenSectionItem
@@ -480,8 +483,13 @@ private fun MetaEpisodeCardStyleSelector(
     }
 }
 
+internal fun episodeCardStyleFill(parent: Color, accent: Color, selected: Boolean): Color =
+    if (selected) accent.copy(alpha = 0.08f)
+    else if (parent == Color.Black) lerp(parent, Color.White, 0.08f)
+    else settingsTonalFill(parent, accent, selected = false)
+
 @Composable
-private fun MetaEpisodeCardStyleOption(
+internal fun MetaEpisodeCardStyleOption(
     style: MetaEpisodeCardStyle,
     selected: Boolean,
     isTablet: Boolean,
@@ -491,11 +499,11 @@ private fun MetaEpisodeCardStyleOption(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+        color = episodeCardStyleFill(
+            parent = MaterialTheme.nuvio.colors.surface,
+            accent = MaterialTheme.colorScheme.primary,
+            selected = selected,
+        ),
         shape = RoundedCornerShape(12.dp),
     ) {
         Column(
