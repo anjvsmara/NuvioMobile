@@ -28,6 +28,7 @@ internal data class StreamRankingFacts(
     }
     companion object {
         fun parse(title: String): StreamRankingFacts = StreamReleaseParser.parse(title)
+        fun sortResolution(title: String): Int = StreamReleaseParser.sortResolution(title)
         /** The languages [text] names, as codes such as en, ja or multi. */
         fun languagesOf(text: String): Set<String> = StreamReleaseParser.languages(text)
     }
@@ -84,11 +85,15 @@ private object StreamReleaseParser {
     )
     private fun NativePattern.has(text: String) = matcher(text).find()
     fun languages(title: String): Set<String> = languagePatterns.filterValues { it.has(title) }.keys.toSet()
+    private fun resolutionIn(text: String): Int {
+        val match = resolution.matcher(text)
+        return if (match.find()) match.group(1).toInt() else if (uhd.has(text)) 2160 else 0
+    }
+    fun sortResolution(title: String): Int = resolutionIn(extension.matcher(title.take(2048)).replaceFirst(""))
     fun parse(title: String): StreamRankingFacts {
         // Bound custom/indexer input before applying even linear-time matchers.
         val text = extension.matcher(title.take(2048)).replaceFirst("")
-        val match = resolution.matcher(text)
-        val pixels = if (match.find()) match.group(1).toInt() else if (uhd.has(text)) 2160 else 0
+        val pixels = resolutionIn(text)
         val quality = when {
             cam.has(text) -> StreamReleaseQuality.CAM
             remux.has(text) -> StreamReleaseQuality.REMUX

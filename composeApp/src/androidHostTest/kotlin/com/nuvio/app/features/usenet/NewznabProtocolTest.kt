@@ -55,7 +55,8 @@ class NewznabProtocolTest {
     }
 
     @Test fun `the result limit never cuts a release ranked first`() {
-        val releases = (1..5).map { UsenetRelease("Movie.2020.2160p-G$it", "https://a/$it", size = it.toLong(), indexerId = "one") } +
+        // Distinct displayed sizes keep this test focused on reliability before the limit.
+        val releases = (1..5).map { UsenetRelease("Movie.2020.2160p-G$it", "https://a/$it", size = it * (1L shl 30), indexerId = "one") } +
             UsenetRelease("Movie.2020.720p-OK", "https://a/ok", indexerId = "one")
         val config = UsenetSourceConfiguration(indexers = listOf(indexer), maxResults = 3)
         // Best resolution first would cut the 720p release; ranked first, it stays and leads.
@@ -623,4 +624,54 @@ class NewznabProtocolTest {
         assertFalse(NewznabProtocol.sameName("Suits LA", "Suits"))
         assertFalse(NewznabProtocol.sameName(null, "Suits"))
     }
+    @Test fun `plain sorting matches its editable profile across all modes`() {
+        val gb = 1L shl 30
+        val now = 1800000000000L
+        val second = indexer.copy(id = "second")
+        val lower = indexer.copy(id = "lower", priority = 2)
+        val releases = listOf(
+            UsenetRelease("Film.Alpha.1080p", "https://test/a", 25 * gb, now, indexer.id),
+            UsenetRelease("Film.beta.1080p", "https://test/b", 25 * gb + 4096, now, second.id),
+            UsenetRelease("film.alpha.1080p", "https://test/0", 25 * gb, now, second.id),
+            UsenetRelease("Film.S01.1080p", "https://test/pack", 90 * gb, now, indexer.id),
+            UsenetRelease("Film.Missing.1080p", "https://test/missing", 0, 0, indexer.id),
+            UsenetRelease("Film.UHD", "https://test/uhd", 5 * gb, now - 1, lower.id),
+            UsenetRelease("Film.1440p", "https://test/1440", gb, -1, second.id),
+            UsenetRelease("Film.576p", "https://test/576", 1, 0, indexer.id),
+            UsenetRelease("Film.failed.2160p", "https://test/failed", 100 * gb, now, indexer.id)
+        )
+        val rank: (UsenetRelease) -> Int = { if (it.nzbUrl.endsWith("/failed")) 2 else 0 }
+        val config = UsenetSourceConfiguration(indexers = listOf(indexer, second, lower),
+            minResolution = 0, maxSizeGb = 0, maxAgeDays = 0)
+        for (sort in UsenetSort.entries) {
+            val plain = config.copy(sort = sort)
+            val custom = plain.copy(ranking = StreamRankingSettings(
+                preset = StreamRankingPreset.CUSTOM, custom = StreamRankingEditing.original(sort)))
+            for (counts in listOf(null, mapOf(1 to 3))) {
+                for (limit in listOf(3, 50)) {
+                    val expected = NewznabProtocol.arrange(releases, custom.copy(maxResults = limit), now, counts, true, rank)
+                    for (input in listOf(releases, releases.reversed(), releases + releases.first())) {
+                        assertEquals("sort=$sort counts=$counts limit=$limit", expected,
+                            NewznabProtocol.arrange(input, plain.copy(maxResults = limit), now, counts, true, rank))
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun `unknown episode size sorts last without changing raw size filters`() {
+        val gb = 1L shl 30
+        val pack = UsenetRelease("Show.S01.1080p", "https://test/pack", 10 * gb, indexerId = indexer.id)
+        val episode = UsenetRelease("Show.S01E01.1080p", "https://test/ep", 5 * gb, indexerId = indexer.id)
+        val unknown = UsenetRelease("Show.S01E02.1080p", "https://test/unknown", indexerId = indexer.id)
+        val config = UsenetSourceConfiguration(indexers = listOf(indexer), minResolution = 0, maxSizeGb = 0)
+        for (sort in listOf(UsenetSort.QUALITY, UsenetSort.LARGEST, UsenetSort.SMALLEST)) {
+            val sorted = config.copy(sort = sort)
+            assertEquals(episode, NewznabProtocol.arrange(listOf(pack, unknown, episode), sorted).first())
+            assertEquals(listOf(episode), NewznabProtocol.arrange(listOf(pack, unknown, episode), sorted.copy(maxSizeGb = 5)))
+        }
+        assertEquals(listOf(pack, episode), NewznabProtocol.arrange(listOf(pack, episode),
+            config.copy(sort = UsenetSort.SMALLEST), seasonEpisodes = mapOf(1 to 2)))
+    }
+
 }

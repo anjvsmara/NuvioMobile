@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/beta6-merge' && contains(github.event.head_commit.message, '[extra-checkpoint-validate]')
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/beta6-merge' && (contains(github.event.head_commit.message, '[extra-checkpoint-test]') || contains(github.event.head_commit.message, '[extra-checkpoint-validate]'))
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -62,6 +62,7 @@ jobs:
       - name: Run all Android host tests
         run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Validate Android packaging (local debug key only)
+        if: ${{ success() && contains(github.event.head_commit.message, '[extra-checkpoint-validate]') }}
         run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Upload test reports only
         if: always()

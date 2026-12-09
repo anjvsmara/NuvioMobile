@@ -701,20 +701,32 @@ internal object NewznabProtocol {
             }
             return StreamRankingEngines.get(profile).rank(candidates, now).take(config.resultLimit).map { it.candidate.value }
         }
-        fun shownSize(release: UsenetRelease) = StreamRankingEngine.sizeAsShown(release.episodeSize(seasonEpisodes))
-        val primary = when (config.sort) {
-            // Within a resolution the larger release first, as with Largest first; indexer priority only breaks ties.
-            UsenetSort.QUALITY -> compareByDescending<UsenetRelease> { it.resolution }.thenByDescending(::shownSize)
-            UsenetSort.LARGEST -> compareByDescending(::shownSize)
-            UsenetSort.SMALLEST -> compareBy<UsenetRelease> {
-                if (it.episodeSize(seasonEpisodes) > 0) shownSize(it) else Long.MAX_VALUE
-            }
-            UsenetSort.NEWEST -> compareByDescending<UsenetRelease> { it.publishedAt }
-            UsenetSort.INDEXER -> compareBy<UsenetRelease> { priority[it.indexerId] ?: Int.MAX_VALUE }
+        // Match the editor's original(sort) keys, without parsing full ranking facts for plain sorting.
+        data class SortEntry(val release: UsenetRelease, val reliability: Int, val priority: Int,
+            val resolution: Int?, val size: Long?, val publishedAt: Long?, val title: String)
+        val entries = filtered.map { release ->
+            val perEpisodeKnown = release.packSeasons.isEmpty() ||
+                release.packSeasons.all { (seasonEpisodes?.get(it) ?: 0) > 0 }
+            SortEntry(release, rank(release), priority[release.indexerId] ?: Int.MAX_VALUE,
+                StreamRankingFacts.sortResolution(release.title).takeIf { it > 0 },
+                release.episodeSize(seasonEpisodes).takeIf { it > 0 && perEpisodeKnown }?.let(StreamRankingEngine::sizeAsShown),
+                release.publishedAt.takeIf { it > 0 }, release.title.take(2048))
         }
-        return filtered.sortedWith(compareBy(rank).then(primary).thenBy { priority[it.indexerId] ?: Int.MAX_VALUE }
-            .thenByDescending { it.resolution }.thenByDescending { it.episodeSize(seasonEpisodes) }.thenBy { it.title }.thenBy { it.nzbUrl })
-            .distinctBy { it.nzbUrl }.take(config.resultLimit)
+        val byPriority = compareBy<SortEntry> { it.priority }
+        val byResolution = compareBy<SortEntry, Int?>(nullsLast(reverseOrder<Int>())) { it.resolution }
+        val byLargest = compareBy<SortEntry, Long?>(nullsLast(reverseOrder<Long>())) { it.size }
+        val bySmallest = compareBy<SortEntry, Long?>(nullsLast(naturalOrder<Long>())) { it.size }
+        val byNewest = compareBy<SortEntry, Long?>(nullsLast(reverseOrder<Long>())) { it.publishedAt }
+        val order = when (config.sort) {
+            UsenetSort.QUALITY -> byResolution.then(byLargest).then(byPriority)
+            UsenetSort.LARGEST -> byLargest.then(byPriority).then(byResolution)
+            UsenetSort.SMALLEST -> bySmallest.then(byPriority).then(byResolution)
+            UsenetSort.NEWEST -> byNewest.then(byPriority).then(byResolution).then(byLargest)
+            UsenetSort.INDEXER -> byPriority.then(byResolution).then(byLargest)
+        }
+        return entries.sortedWith(compareBy<SortEntry> { it.reliability }.then(order)
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.release.nzbUrl })
+            .map { it.release }.distinctBy { it.nzbUrl }.take(config.resultLimit)
     }
 
     private fun document(xml: String): Element {
