@@ -1,6 +1,9 @@
 package com.nuvio.app.features.home.components
 
 import com.nuvio.app.core.ui.artworkStatusGlass
+import com.nuvio.app.core.ui.artworkAccentGlassTint
+import com.nuvio.app.core.ui.artworkAccentStatusGlass
+import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.core.ui.selectiveFrostSource
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.rememberHazeState
@@ -820,7 +823,7 @@ private fun ContinueWatchingCard(
                 .padding(cardMetrics.badgeInset)
                 .clip(ContinueWatchingStatusBadgeShape)
                 .then(
-                    if (item.progressFraction <= 0f) Modifier.artworkStatusGlass(frostState, badgeBackground)
+                    if (item.progressFraction <= 0f) Modifier.continueWatchingArtworkStatusGlass(item, frostState, badgeBackground)
                     else Modifier.background(badgeBackground),
                 )
                 .padding(
@@ -1216,6 +1219,22 @@ private fun continueWatchingBadgeBackground(item: ContinueWatchingItem): Color =
     else -> MaterialTheme.colorScheme.background.copy(alpha = 0.80f)
 }
 
+// Presentation only; keep premiere/new-season precedence and progress badges.
+internal fun ContinueWatchingItem.usesNewEpisodeAccentGlass(): Boolean =
+    progressFraction <= 0f && isReleaseAlert && !isPremiere && !isNewSeasonRelease
+
+@Composable
+private fun Modifier.continueWatchingArtworkStatusGlass(
+    item: ContinueWatchingItem,
+    state: HazeState?,
+    tint: Color,
+): Modifier {
+    if (!item.usesNewEpisodeAccentGlass()) return artworkStatusGlass(state, tint)
+    val accent = MaterialTheme.themePalette.secondary
+    val fill = remember(accent) { artworkAccentGlassTint(accent) }
+    return artworkAccentStatusGlass(state, fill)
+}
+
 @Composable
 private fun UpNextBadge(
     item: ContinueWatchingItem,
@@ -1228,7 +1247,7 @@ private fun UpNextBadge(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(if (compact) 4.dp else 12.dp))
-            .artworkStatusGlass(hazeState, tint)
+            .continueWatchingArtworkStatusGlass(item, hazeState, tint)
             .padding(
                 horizontal = if (compact) 6.dp else 8.dp,
                 vertical = if (compact) 3.dp else 4.dp,

@@ -11,6 +11,7 @@ import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 // Same blur radius, base tint and noise-free Haze treatment as the floating navigation bar.
 // Keep each source local to the existing artwork; the bar itself remains unchanged.
@@ -35,6 +36,34 @@ internal fun artworkGlassTint(tint: Color): Color =
 internal fun Modifier.artworkStatusGlass(state: HazeState?, tint: Color = FrostBase): Modifier =
     if (state?.blurEnabled == true) navigationGlassBackdrop(state).background(artworkGlassTint(tint))
     else background(artworkStatusFrost(tint))
+
+// New Episode only: preserve the accent hue while keeping white text readable
+// even over a white poster. A small contrast margin covers channel rounding.
+internal fun artworkAccentGlassTint(accent: Color): Color {
+    val mixed = lerp(FrostBase, accent.copy(alpha = 1f), 0.85f)
+    fun scaled(scale: Float) = Color(
+        red = mixed.red * scale,
+        green = mixed.green * scale,
+        blue = mixed.blue * scale,
+        alpha = 0.84f,
+    )
+    fun readable(fill: Color) = fill.compositeOver(Color.White).luminance() <= 0.17f
+    if (readable(scaled(1f))) return scaled(1f)
+    var lower = 0f
+    var upper = 1f
+    repeat(12) {
+        val middle = (lower + upper) / 2f
+        if (readable(scaled(middle))) lower = middle else upper = middle
+    }
+    return scaled(lower)
+}
+
+internal fun artworkAccentGlassFallbackStops(fill: Color): List<Color> =
+    listOf(fill, fill.copy(alpha = 0.92f))
+
+internal fun Modifier.artworkAccentStatusGlass(state: HazeState?, fill: Color): Modifier =
+    if (state?.blurEnabled == true) navigationGlassBackdrop(state).background(fill)
+    else background(Brush.verticalGradient(artworkAccentGlassFallbackStops(fill)))
 
 internal fun Modifier.aniListSyncGlass(state: HazeState?): Modifier =
     (if (state?.blurEnabled == true) navigationGlassBackdrop(state) else this).background(AniListSyncFrost)

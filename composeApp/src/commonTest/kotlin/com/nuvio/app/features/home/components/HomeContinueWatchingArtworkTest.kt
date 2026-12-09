@@ -66,6 +66,16 @@ class HomeContinueWatchingArtworkTest {
         )
     }
 
+    @Test
+    fun newEpisodeAccentOnlyAppliesToTheUnstartedReleaseAlert() {
+        val release = item(progressFraction = 0f).copy(isReleaseAlert = true)
+        assertTrue(release.usesNewEpisodeAccentGlass())
+        assertFalse(release.copy(isPremiere = true).usesNewEpisodeAccentGlass())
+        assertFalse(release.copy(isNewSeasonRelease = true).usesNewEpisodeAccentGlass())
+        assertFalse(release.copy(isReleaseAlert = false, isNextUp = true).usesNewEpisodeAccentGlass())
+        assertFalse(release.copy(progressFraction = 0.5f).usesNewEpisodeAccentGlass())
+    }
+
     private fun item(progressFraction: Float, thumbnail: String = "thumb.jpg") = ContinueWatchingItem(
         parentMetaId = "show",
         parentMetaType = "series",
