@@ -59,8 +59,29 @@ class CalendarDaysTest {
         val cell = buildMonthGrid(CalendarMonth(2026, 11), 1, today, mapOf(today to day)).single { it.isToday }
 
         assertEquals("two", cell.artwork)
+        assertEquals("two", cell.poster)
+        assertNull(cell.background)
         assertEquals(1, cell.overflow)
         assertEquals(listOf("tt2", "tt2", "tt1"), day.entries.map { it.contentId })
+    }
+
+    @Test
+    fun gridKeepsPortraitFallbackAndExposesBothLeadArtworkUrls() {
+        val lead = entry("tt1", episode(1, "2026-11-30")).copy(poster = "portrait", background = "landscape")
+        val other = entry("tt2", episode(1, "2026-11-30")).copy(poster = "other")
+        for (candidate in listOf(lead, lead.copy(poster = null), lead.copy(background = null), lead.copy(poster = null, background = null))) {
+            val day = CalendarDay(today, listOf(candidate, candidate, other))
+            val grid = buildMonthGrid(CalendarMonth(2026, 11), 1, today, mapOf(today to day))
+            val cell = grid.single { it.isToday }
+            assertEquals(candidate.poster ?: candidate.background, cell.artwork)
+            assertEquals(candidate.poster, cell.poster)
+            assertEquals(candidate.background, cell.background)
+            assertEquals(1, cell.overflow)
+            val empty = grid.first { it.epochDay != today }
+            assertNull(empty.artwork)
+            assertNull(empty.poster)
+            assertNull(empty.background)
+        }
     }
 
     @Test
