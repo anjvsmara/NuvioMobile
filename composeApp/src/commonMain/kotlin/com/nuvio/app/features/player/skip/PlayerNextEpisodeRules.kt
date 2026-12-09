@@ -110,6 +110,21 @@ object PlayerNextEpisodeRules {
         }
     }
 
+    fun postCreditsSkipStartMs(
+        skipIntervals: List<SkipInterval>,
+        durationMs: Long,
+    ): Long? {
+        if (durationMs <= 0L) return null
+        return skipIntervals
+            .filter {
+                it.startTime.isFinite() && it.startTime >= 0.0 &&
+                    it.endTime.isFinite() && it.endTime > it.startTime &&
+                    it.startTime < durationMs / 1_000.0 &&
+                    it.internalSkipAction(skipIntervals, durationMs)?.skipsToPostCredits == true
+            }
+            .minOfOrNull { (it.startTime * 1_000.0).toLong() }
+    }
+
     fun hasEpisodeAired(raw: String?): Boolean {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return true
         val dateStr = when {
