@@ -125,7 +125,12 @@ internal fun CalendarEpisodeRow(
 }
 
 @Composable
-private fun EpisodeStatus(entry: CalendarEntry, todayIso: String) {
+internal fun EpisodeStatus(
+    entry: CalendarEntry,
+    todayIso: String,
+    modifier: Modifier = Modifier,
+    showAired: Boolean = true,
+) {
     val colors = MaterialTheme.nuvio.colors
     val hasAired = entry.releasedAt <= EpisodeReleaseDatePlatform.nowEpochMs()
     val (text, background, content) = when {
@@ -148,14 +153,15 @@ private fun EpisodeStatus(entry: CalendarEntry, todayIso: String) {
             colors.surfaceCard,
             colors.textPrimary,
         )
-        else -> Triple(stringResource(Res.string.calendar_aired), Color.Transparent, colors.textMuted)
+        showAired -> Triple(stringResource(Res.string.calendar_aired), Color.Transparent, colors.textMuted)
+        else -> return
     }
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
         color = content,
         maxLines = 1,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .padding(horizontal = if (background == Color.Transparent) 0.dp else 6.dp, vertical = 2.dp),

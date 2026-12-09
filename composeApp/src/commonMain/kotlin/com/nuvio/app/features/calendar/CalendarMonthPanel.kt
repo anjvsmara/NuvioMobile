@@ -75,13 +75,12 @@ internal fun MonthPanel(
     }
     Column(modifier = Modifier.testTag("calendar_month_panel").fillMaxWidth().padding(top = 12.dp, bottom = 20.dp)) {
         MonthNavigation(
+            state = state,
             month = month,
-            canGoBack = month > state.firstMonth,
-            canGoForward = month < state.lastMonth,
-            showToday = selectedDay != state.today,
-            onPrevious = { onMonthChange(month.plus(-1)) },
-            onNext = { onMonthChange(month.plus(1)) },
-            onToday = { onDaySelected(state.today) },
+            selectedDay = selectedDay,
+            onMonthChange = onMonthChange,
+            onDaySelected = onDaySelected,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
         )
         WeekdayRow(firstDayOfWeek)
         Spacer(modifier = Modifier.height(GridGap))
@@ -98,17 +97,18 @@ internal fun MonthPanel(
 }
 
 @Composable
-private fun MonthNavigation(
+internal fun MonthNavigation(
+    state: CalendarUiState,
     month: CalendarMonth,
-    canGoBack: Boolean,
-    canGoForward: Boolean,
-    showToday: Boolean,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onToday: () -> Unit,
+    selectedDay: Long,
+    onMonthChange: (CalendarMonth) -> Unit,
+    onDaySelected: (Long) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val canGoBack = month > state.firstMonth
+    val canGoForward = month < state.lastMonth
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 20.dp),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -119,21 +119,21 @@ private fun MonthNavigation(
             maxLines = 1,
             modifier = Modifier.weight(1f),
         )
-        if (showToday) {
+        if (selectedDay != state.today) {
             Chip(
                 label = stringResource(Res.string.calendar_today),
                 selected = false,
-                onClick = onToday,
+                onClick = { onDaySelected(state.today) },
             )
         }
-        IconButton(onClick = onPrevious, enabled = canGoBack) {
+        IconButton(onClick = { onMonthChange(month.plus(-1)) }, enabled = canGoBack) {
             Icon(
                 imageVector = Icons.Rounded.ChevronLeft,
                 contentDescription = stringResource(Res.string.calendar_previous_month),
                 tint = navigationTint(canGoBack),
             )
         }
-        IconButton(onClick = onNext, enabled = canGoForward) {
+        IconButton(onClick = { onMonthChange(month.plus(1)) }, enabled = canGoForward) {
             Icon(
                 imageVector = Icons.Rounded.ChevronRight,
                 contentDescription = stringResource(Res.string.calendar_next_month),
