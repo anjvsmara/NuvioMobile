@@ -11,6 +11,8 @@ import com.nuvio.app.features.streams.StreamBadge
 import com.nuvio.app.features.streams.StreamBehaviorHints
 import com.nuvio.app.features.streams.StreamItem
 import java.text.DateFormat
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
@@ -18,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.coroutineScope
@@ -38,6 +41,9 @@ internal interface UsenetMetadataSource {
 
     /** A series' TMDB id and details, read once for its metadata and its seasons' episode counts. */
     suspend fun series(tmdbId: String?, videoId: String): UsenetSeriesDetails?
+
+    /** Episode [season]x[episode] of series [tmdbId]; null when it has none or TMDB did not answer. */
+    suspend fun episode(tmdbId: String, season: Int, episode: Int): UsenetEpisodeSummary? = null
 }
 
 internal object TmdbUsenetMetadataSource : UsenetMetadataSource {
@@ -45,6 +51,8 @@ internal object TmdbUsenetMetadataSource : UsenetMetadataSource {
         details: UsenetSeriesDetails?) = UsenetMetadata.title(imdbId, tmdbId, videoId, series, details)
 
     override suspend fun series(tmdbId: String?, videoId: String) = UsenetMetadata.series(tmdbId, videoId)
+
+    override suspend fun episode(tmdbId: String, season: Int, episode: Int) = UsenetMetadata.episode(tmdbId, season, episode)
 }
 
 /** The metas and Simkl mapping that give an anime catalog's ids their IMDb equivalent; tests replace them. */
@@ -150,16 +158,21 @@ internal class BuiltInUsenetService(
                 catch (_: Exception) { null }
             }
             // Results are checked against the title's names and year, asked for alongside the indexers.
+            val namesakeCandidates = AtomicReference<List<UsenetTitledSeries>?>(null)
             val titleLookup = async {
                 try {
                     val details = seriesLookup?.await()
                     metadata.title(request.imdbId, request.tmdbId, lookupId, series, details).let { found ->
+                        val others = found.title?.let { title ->
+                            namesakes(found.sameTitleSeries, title, found.tmdbId)
+                        }
+                        namesakeCandidates.set(others)
                         request.copy(imdbId = found.imdbId, tmdbId = found.tmdbId, tvdbId = found.tvdbId,
                             title = found.title, originalTitle = found.originalTitle,
                             otherTitles = found.otherTitles, year = found.year,
                             seasonYear = details?.seasonYear(request.season), lastYear = found.lastYear,
                             countries = found.countries, votes = found.votes,
-                            namesakes = found.title?.let { title -> namesakes(found.sameTitleSeries, title, found.tmdbId) })
+                            namesakes = others?.map { UsenetNamesake(it.year, it.countries, it.votes) })
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null }
@@ -169,7 +182,12 @@ internal class BuiltInUsenetService(
             // arranged again when it comes.
             val seriesFacts = AtomicReference<UsenetSearchRequest?>(null)
             val factsLookup = if (!series) null else launch {
-                withTimeoutOrNull(ID_CHECK_WAIT_MS) { titleLookup.await() }?.let { seriesFacts.set(it) }
+                withTimeoutOrNull(ID_CHECK_WAIT_MS) {
+                    val baseFacts = titleLookup.await() ?: return@withTimeoutOrNull
+                    seriesFacts.set(baseFacts)
+                    // Optional episode enrichment must not delay title-only searches or discard base facts.
+                    namesakeEpisodeFacts(baseFacts, namesakeCandidates.get())?.let { seriesFacts.set(it) }
+                }
             }
             val releases = mutableListOf<UsenetRelease>()
             val servers = config.servers()
@@ -389,14 +407,46 @@ internal class BuiltInUsenetService(
         }
     }
 
-    /**
-     * The other series of [title] among those TMDB found by it ([found]), its own TMDB [id] left out;
-     * null when TMDB did not answer.
-     */
-    private fun namesakes(found: List<UsenetTitledSeries>?, title: String, id: String?): List<UsenetNamesake>? =
-        found?.filter {
-            it.tmdbId != id && (NewznabProtocol.sameName(it.name, title) || NewznabProtocol.sameName(it.originalName, title))
-        }?.map { UsenetNamesake(it.year, it.countries, it.votes) }
+    /** Namesakes and optional episode facts are local to the search; never query the same TMDB id twice. */
+    private fun String.validTmdbId(): String? = toIntOrNull()?.takeIf { it > 0 }?.toString()
+
+    private fun namesakes(found: List<UsenetTitledSeries>?, title: String, id: String?): List<UsenetTitledSeries>? {
+        val own = id?.validTmdbId()
+        return found?.filter {
+            it.tmdbId != id && (own == null || it.tmdbId.validTmdbId() != own) &&
+                (NewznabProtocol.sameName(it.name, title) || NewznabProtocol.sameName(it.originalName, title))
+        }
+    }
+
+    private suspend fun namesakeEpisodeFacts(request: UsenetSearchRequest, candidates: List<UsenetTitledSeries>?): UsenetSearchRequest? = coroutineScope {
+        val own = request.tmdbId?.validTmdbId() ?: return@coroutineScope null
+        val season = request.season?.takeIf { it >= 0 } ?: return@coroutineScope null
+        val episode = request.episode?.takeIf { it > 0 } ?: return@coroutineScope null
+        val others = candidates.orEmpty()
+        val known = others.filter { it.votes >= NewznabProtocol.MIN_NAMESAKE_VOTES }
+            .sortedByDescending { it.votes }.mapNotNull { it.tmdbId.validTmdbId() }
+            .filter { it != own }.distinct().take(MAX_NAMESAKE_EPISODES)
+        if (known.isEmpty()) return@coroutineScope null
+        val episodes = withTimeoutOrNull(NAMESAKE_EPISODE_WAIT_MS) {
+            (known + own).map { show -> async { show to episodeFacts(show, season, episode) } }.awaitAll().toMap()
+        } ?: return@coroutineScope null
+        val ownFacts = episodes[own] ?: return@coroutineScope null
+        if (known.none { episodes[it] != null }) return@coroutineScope null
+        request.copy(namesakes = others.map {
+            UsenetNamesake(it.year, it.countries, it.votes, episodes[it.tmdbId.validTmdbId()?.takeIf { id -> id != own }])
+        }, episodeFacts = ownFacts)
+    }
+
+    /** Episode [season]x[episode] of series [id]; null when it has none or TMDB did not answer. */
+    private suspend fun episodeFacts(id: String, season: Int, episode: Int): UsenetEpisodeFacts? = try {
+        metadata.episode(id, season, episode)?.let { found ->
+            val aired = found.airDate?.let { day ->
+                runCatching { LocalDate.parse(day).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+            }
+            UsenetEpisodeFacts(aired, found.name?.takeIf { it.isNotBlank() })
+        }
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { null }
 
     /**
      * A movie's ID results that its names and year confirm, once its metadata comes within
@@ -589,6 +639,10 @@ internal class BuiltInUsenetService(
          * how long a series' list may change once its metadata comes.
          */
         private const val ID_CHECK_WAIT_MS = 3_000L
+        /** How many of a series' namesakes, the best known first, have their episode looked up. */
+        private const val MAX_NAMESAKE_EPISODES = 3
+        /** How long a series' metadata waits for its namesakes' episodes, within [ID_CHECK_WAIT_MS]. */
+        private const val NAMESAKE_EPISODE_WAIT_MS = 1_500L
         /** How long a search waits for every indexer before it shows what came. */
         const val COMPLETE_RESULTS_WAIT_MS = 5_000L
         private const val BLURAY_COLOR = "#0B5ED7"
