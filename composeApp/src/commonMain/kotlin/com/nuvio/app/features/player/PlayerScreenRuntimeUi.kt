@@ -326,6 +326,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 p2pRebufferMessage = p2pRebufferMessage,
                 p2pRebufferProgress = p2pRebufferProgress,
                 folded = fold != null,
+                isInPip = isInPip,
             )
         }
     }
@@ -374,6 +375,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     val partyState by PartyRepository.state.collectAsStateWithLifecycle()
     val partyActive = partyState.party != null
     val playerBadges = rememberPlayerBadges()
+    val controlsOwnIndicator = ownsControlLoadingIndicator(folded, isInPip)
     LaunchedEffect(folded) {
         if (folded) {
             controlsVisible = true
@@ -394,7 +396,9 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             seasonNumber = activeSeasonNumber,
             episodeNumber = activeEpisodeNumber,
             episodeTitle = activeEpisodeTitle,
-            playbackSnapshot = playbackSnapshot,
+            // Suppress the departing control spinner during visibility transitions.
+            playbackSnapshot = if (controlsOwnIndicator || !playbackSnapshot.isLoading) playbackSnapshot
+                else playbackSnapshot.copy(isLoading = false),
             displayedPositionMs = displayedPositionMs,
             metrics = metrics,
             resizeMode = resizeMode,
@@ -541,6 +545,16 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     }
 }
 
+private fun PlayerScreenRuntime.ownsControlLoadingIndicator(folded: Boolean, isInPip: Boolean): Boolean =
+    playerControlsOwnLoadingIndicator(
+        controlsVisible = controlsVisible,
+        locked = playerControlsLocked,
+        folded = folded,
+        panelOpen = isPanelOpen,
+        legacyStreamInfoVisible = playerSettingsUiState.useLegacyPlayerLayout && showStreamInfo,
+        inPip = isInPip,
+    )
+
 @Composable
 private fun BoxScope.RenderPlaybackOverlays(
     runtime: PlayerScreenRuntime,
@@ -552,6 +566,7 @@ private fun BoxScope.RenderPlaybackOverlays(
     p2pRebufferMessage: String?,
     p2pRebufferProgress: Float?,
     folded: Boolean,
+    isInPip: Boolean,
 ) {
     runtime.run {
         PlayerPlaybackOverlays(
@@ -565,6 +580,14 @@ private fun BoxScope.RenderPlaybackOverlays(
         horizontalSafePadding = horizontalSafePadding,
         onUnlock = { unlockPlayerControls() },
         showOpeningOverlay = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null,
+        showPassiveRebufferIndicator = shouldShowPassiveRebufferIndicator(
+            snapshot = playbackSnapshot,
+            shouldPlay = shouldPlay,
+            initialLoadCompleted = initialLoadCompleted,
+            hasError = errorMessage != null,
+            inPip = isInPip,
+            controlsOwnIndicator = ownsControlLoadingIndicator(folded, isInPip),
+        ),
         backdropArtwork = background ?: poster,
         logo = logo,
         title = title,

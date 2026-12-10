@@ -3,6 +3,7 @@ package com.nuvio.app.core.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -42,6 +43,42 @@ class ArtworkAccentGlassTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun softBadgeStopsPreserveWhiteTextContrastAndArtwork() {
+        val backgrounds = listOf(Color.White, Color.Black, Color.Red, Color.Green, Color.Blue)
+        val tints = listOf(Color.White, Color.Black, Color.Red, Color.Green, Color.Blue, Color(0xFFB45309), Color(0xFF7C3AED))
+        for (tint in tints) {
+            for (semantic in listOf(false, true)) {
+                val fill = softArtworkBadgeTint(tint, semantic)
+                assertTrue(fill.alpha in 0.58f..0.60f)
+                for (stop in listOf(fill) + softArtworkBadgeFallbackStops(tint, semantic)) {
+                    for (background in backgrounds) {
+                        assertTrue(1.05f / (stop.compositeOver(background).luminance() + 0.05f) >= 4.5f)
+                    }
+                }
+            }
+        }
+        for (theme in AppTheme.entries) {
+            val palette = ThemeColors.getColorPalette(theme)
+            val colors = if (theme.usesEnhancedAccent) palette.accentStops(AccentRole.Fill) else listOf(palette.secondary)
+            for (fallback in listOf(false, true)) {
+                val stops = artworkGradientGlassStops(colors, fallback)
+                assertTrue(stops.size >= 2)
+                assertTrue(stops.all { it.alpha in 0.67f..0.75f })
+                for ((first, second) in stops.zipWithNext()) {
+                    for (step in 0..20) {
+                        val stop = lerp(first, second, step / 20f)
+                        for (background in backgrounds) {
+                            assertTrue(1.05f / (stop.compositeOver(background).luminance() + 0.05f) >= 4.5f, "$theme step=$step")
+                        }
+                    }
+                }
+            }
+        }
+        val blueStops = artworkGradientGlassStops(ThemeColors.Messenger.accentStops(AccentRole.Fill))
+        assertTrue(blueStops.first() != blueStops.last())
     }
 
     @Test

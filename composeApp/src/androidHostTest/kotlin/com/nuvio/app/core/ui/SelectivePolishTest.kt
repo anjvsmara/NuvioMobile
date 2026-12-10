@@ -184,6 +184,30 @@ class SelectivePolishTest {
     }
 
     @Test
+    fun newBorderlessGlassFallbackKeepsReadableWhiteTextAndGradient() {
+        compose.setContent {
+            Column {
+                Box(Modifier.size(120.dp, 40.dp).background(Color.White)
+                    .artworkGradientStatusGlass(null, ThemeColors.Messenger.accentStops(AccentRole.Fill))
+                    .testTag("gradient-badge"))
+                Box(Modifier.size(120.dp, 40.dp).background(Color.White)
+                    .softArtworkStatusGlass(null).testTag("neutral-badge"))
+            }
+        }
+        fun pixels(tag: String) = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+        val gradient = pixels("gradient-badge")
+        val y = gradient.height / 2
+        assertNotEquals(gradient[gradient.width / 8, y], gradient[gradient.width * 7 / 8, y])
+        val neutral = pixels("neutral-badge")
+        for (badge in listOf(gradient, neutral)) {
+            for (x in 1 until badge.width - 1) {
+                val luminance = badge[x, badge.height / 2].luminance()
+                assertTrue(1.05f / (luminance + 0.05f) >= 4.5f)
+            }
+        }
+    }
+
+    @Test
     fun tonalSettingsInputHasVisibleRestingFillAndStillAcceptsText() {
         val value = mutableStateOf("")
         var parentColor = Color.Unspecified
@@ -295,7 +319,7 @@ class SelectivePolishTest {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 1.1").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio Extra 1.2").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 }

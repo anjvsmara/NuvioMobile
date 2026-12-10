@@ -3,12 +3,19 @@ package com.nuvio.app.features.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.Color
+import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.p2p.P2pLoadingStatus
@@ -16,6 +23,40 @@ import com.nuvio.app.features.player.skip.NextEpisodeCard
 import com.nuvio.app.features.player.skip.NextEpisodeInfo
 import com.nuvio.app.features.player.skip.SkipIntroButton
 import com.nuvio.app.features.player.skip.SkipInterval
+
+// Presentation only: do not alter the engine snapshot or playback intent.
+internal fun playerControlsOwnLoadingIndicator(
+    controlsVisible: Boolean,
+    locked: Boolean,
+    folded: Boolean,
+    panelOpen: Boolean,
+    legacyStreamInfoVisible: Boolean,
+    inPip: Boolean,
+): Boolean = controlsVisible && !locked && !inPip &&
+    !(folded && panelOpen) && !(!folded && legacyStreamInfoVisible)
+
+internal fun shouldShowPassiveRebufferIndicator(
+    snapshot: PlayerPlaybackSnapshot,
+    shouldPlay: Boolean,
+    initialLoadCompleted: Boolean,
+    hasError: Boolean,
+    inPip: Boolean,
+    controlsOwnIndicator: Boolean,
+): Boolean = shouldPlay && initialLoadCompleted && snapshot.isLoading &&
+    !snapshot.isOpening && !snapshot.isEnded && !hasError && !inPip && !controlsOwnIndicator
+
+@Composable
+internal fun BoxScope.PassiveRebufferIndicator() {
+    // No pointer input or playback action: safe even while controls are locked.
+    Box(
+        modifier = Modifier.align(Alignment.Center).size(52.dp)
+            .background(Color.Black.copy(alpha = 0.40f), CircleShape)
+            .testTag("passive-rebuffer"),
+        contentAlignment = Alignment.Center,
+    ) {
+        NuvioLoadingIndicator(size = 40.dp)
+    }
+}
 
 @Composable
 internal fun BoxScope.PlayerPlaybackOverlays(
@@ -29,6 +70,7 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     horizontalSafePadding: Dp,
     onUnlock: () -> Unit,
     showOpeningOverlay: Boolean,
+    showPassiveRebufferIndicator: Boolean = false,
     backdropArtwork: String?,
     logo: String?,
     title: String,
@@ -99,13 +141,17 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         )
     }
 
+    if (showPassiveRebufferIndicator) {
+        PassiveRebufferIndicator()
+    }
+
     P2pLoadingStatus(
         visible = showP2pRebufferStats && errorMessage == null,
         message = p2pRebufferMessage,
         progress = p2pRebufferProgress,
         modifier = Modifier
             .align(Alignment.Center)
-            .padding(top = 58.dp),
+            .padding(top = if (showPassiveRebufferIndicator) 116.dp else 58.dp),
     )
 
     PlayerGestureOverlay(

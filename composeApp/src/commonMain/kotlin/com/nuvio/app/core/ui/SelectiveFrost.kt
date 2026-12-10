@@ -1,8 +1,11 @@
 package com.nuvio.app.core.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
@@ -21,8 +24,11 @@ internal val NavigationGlassBlurRadius = 24.dp
 internal fun Modifier.selectiveFrostSource(state: HazeState?): Modifier =
     if (state == null) this else hazeSource(state)
 
-private fun Modifier.navigationGlassBackdrop(state: HazeState): Modifier = hazeEffect(state = state) {
-    blurRadius = NavigationGlassBlurRadius
+private fun Modifier.navigationGlassBackdrop(
+    state: HazeState,
+    radius: Dp = NavigationGlassBlurRadius,
+): Modifier = hazeEffect(state = state) {
+    blurRadius = radius
     backgroundColor = FrostBase
     tints = listOf(HazeTint(Color.Transparent))
     noiseFactor = 0f
@@ -68,6 +74,49 @@ internal fun artworkAccentGlassFallbackStops(fill: Color): List<Color> =
 internal fun Modifier.artworkAccentStatusGlass(state: HazeState?, fill: Color): Modifier =
     if (state?.blurEnabled == true) navigationGlassBackdrop(state).background(fill)
     else background(Brush.verticalGradient(artworkAccentGlassFallbackStops(fill)))
+
+// Smaller artwork badges reuse their existing local Haze source without a border.
+internal val StatusBadgeBlurRadius = 14.dp
+
+internal fun softArtworkBadgeTint(tint: Color, semantic: Boolean = false): Color =
+    readableArtworkTint(lerp(FrostBase, tint.copy(alpha = 1f), if (semantic) 0.40f else 0.12f), 0.59f)
+
+internal fun softArtworkBadgeFallbackStops(tint: Color, semantic: Boolean = false): List<Color> =
+    softArtworkBadgeTint(tint, semantic).let { listOf(it.copy(alpha = 0.65f), it.copy(alpha = 0.72f)) }
+
+@Composable
+internal fun Modifier.softArtworkStatusGlass(
+    state: HazeState?,
+    tint: Color = FrostBase,
+    semantic: Boolean = false,
+): Modifier {
+    return if (state?.blurEnabled == true) {
+        val fill = remember(tint, semantic) { softArtworkBadgeTint(tint, semantic) }
+        navigationGlassBackdrop(state, StatusBadgeBlurRadius).background(fill)
+    } else {
+        val brush = remember(tint, semantic) { Brush.verticalGradient(softArtworkBadgeFallbackStops(tint, semantic)) }
+        background(brush)
+    }
+}
+
+// Use the CTA's theme stops, but clamp each translucent stop for small white text.
+internal fun artworkGradientGlassStops(colors: List<Color>, fallback: Boolean = false): List<Color> =
+    colors.ifEmpty { listOf(FrostBase) }.map { color ->
+        readableArtworkTint(color.copy(alpha = 1f), 0.68f).let {
+            if (fallback) it.copy(alpha = 0.74f) else it
+        }
+    }.let { if (it.size == 1) listOf(it.first(), it.first()) else it }
+
+@Composable
+internal fun Modifier.artworkGradientStatusGlass(state: HazeState?, stops: List<Color>): Modifier {
+    val blurEnabled = state?.blurEnabled == true
+    val brush = remember(stops, blurEnabled) {
+        Brush.linearGradient(artworkGradientGlassStops(stops, fallback = !blurEnabled))
+    }
+    return if (state?.blurEnabled == true) {
+        navigationGlassBackdrop(state, StatusBadgeBlurRadius).background(brush)
+    } else background(brush)
+}
 
 internal fun Modifier.aniListSyncGlass(state: HazeState?): Modifier =
     (if (state?.blurEnabled == true) navigationGlassBackdrop(state) else this).background(AniListSyncFrost)

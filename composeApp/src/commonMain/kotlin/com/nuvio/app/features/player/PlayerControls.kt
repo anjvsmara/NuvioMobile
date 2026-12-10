@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,6 +70,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.LayoutDirection
@@ -906,7 +908,11 @@ internal fun LockedPlayerOverlay(
         disabledInactiveTrackColor = Color.White.copy(alpha = 0.28f),
     )
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // Keep the unlock target at the side regardless of buffering. Reserve
+        // the video center for the passive loading indicator.
+        val sideWidth = maxWidth / 2 - horizontalSafePadding - 48.dp
+        val narrowViewport = sideWidth < 78.dp
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -924,8 +930,10 @@ internal fun LockedPlayerOverlay(
 
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 24.dp),
+                .align(if (narrowViewport) Alignment.TopEnd else Alignment.CenterEnd)
+                .then(if (narrowViewport) Modifier.windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Top)) else Modifier)
+                .padding(end = horizontalSafePadding + 12.dp, top = if (narrowViewport) 12.dp else 0.dp)
+                .widthIn(max = if (narrowViewport) 132.dp else minOf(sideWidth, 132.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -933,7 +941,8 @@ internal fun LockedPlayerOverlay(
                     .size(78.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.52f))
-                    .clickable(onClick = onUnlock),
+                    .clickable(onClick = onUnlock)
+                    .testTag("locked-player-unlock"),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -946,6 +955,7 @@ internal fun LockedPlayerOverlay(
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(Res.string.compose_player_tap_to_unlock),
+                textAlign = TextAlign.Center,
                 style = MaterialTheme.nuvioTypeScale.bodyMd.copy(fontWeight = FontWeight.SemiBold),
                 color = Color.White.copy(alpha = 0.92f),
             )

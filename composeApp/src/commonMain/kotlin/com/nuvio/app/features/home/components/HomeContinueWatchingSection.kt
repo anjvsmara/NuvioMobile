@@ -1,8 +1,11 @@
 package com.nuvio.app.features.home.components
 
-import com.nuvio.app.core.ui.artworkStatusGlass
-import com.nuvio.app.core.ui.artworkAccentGlassTint
-import com.nuvio.app.core.ui.artworkAccentStatusGlass
+import com.nuvio.app.core.ui.artworkGradientStatusGlass
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentStops
+import com.nuvio.app.core.ui.appTheme
+import com.nuvio.app.core.ui.usesEnhancedAccent
+import com.nuvio.app.core.ui.softArtworkStatusGlass
 import com.nuvio.app.core.ui.themePalette
 import com.nuvio.app.core.ui.selectiveFrostSource
 import dev.chrisbanes.haze.HazeState
@@ -1229,10 +1232,16 @@ private fun Modifier.continueWatchingArtworkStatusGlass(
     state: HazeState?,
     tint: Color,
 ): Modifier {
-    if (!item.usesNewEpisodeAccentGlass()) return artworkStatusGlass(state, tint)
-    val accent = MaterialTheme.themePalette.secondary
-    val fill = remember(accent) { artworkAccentGlassTint(accent) }
-    return artworkAccentStatusGlass(state, fill)
+    if (!item.usesNewEpisodeAccentGlass()) {
+        return softArtworkStatusGlass(state, tint, semantic = item.isPremiere || item.isNewSeasonRelease)
+    }
+    val palette = MaterialTheme.themePalette
+    val enhanced = MaterialTheme.appTheme.usesEnhancedAccent
+    val primary = MaterialTheme.colorScheme.primary
+    val stops = remember(palette, enhanced, primary) {
+        if (enhanced) palette.accentStops(AccentRole.Fill) else listOf(primary)
+    }
+    return artworkGradientStatusGlass(state, stops)
 }
 
 @Composable
