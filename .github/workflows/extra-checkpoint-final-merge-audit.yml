@@ -1,0 +1,59 @@
+name: Extra Checkpoint Final Merge Audit
+
+on:
+  push:
+    branches: ['checkpoint/beta6-merge']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extra-checkpoint-final-merge-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/beta6-merge' && contains(github.event.head_commit.message, '[extra-final-merge-audit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PREMERGE: 0bdb9ba9e15282e6c10753ece46b75f6084c5d18
+      BETA6: 30f3990fe1dd0edccc4d067780153c6fcf323bbb
+      EXTRA_BASE: 3c7fe5829d83c1df794165c703961e3599d5f2d0
+      SELECTED_TREE: 4a670bb380b11f0c400361a2b7cc7448aead50aa
+    steps:
+      - name: Fetch pinned history without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$RUNNER_TEMP/extra-final-merge-audit.git"
+          git init --bare "$repo"
+          git -C "$repo" fetch --no-tags https://github.com/anjvsmara/NuvioMobile.git "$GITHUB_SHA" "$PREMERGE" "$EXTRA_BASE"
+          git -C "$repo" fetch --no-tags https://github.com/NuvioMedia/NuvioMobile.git refs/tags/1.1.0-beta.6:refs/tags/audit-beta6
+      - name: Verify explicit merge parents, tree and ancestry
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/extra-final-merge-audit.git"
+          merge="$(git rev-parse "$GITHUB_SHA^")"
+          test "$(git rev-list --parents -n 1 "$GITHUB_SHA")" = "$GITHUB_SHA $merge"
+          test "$(git rev-list --parents -n 1 "$merge")" = "$merge $PREMERGE $BETA6"
+          test "$(git rev-parse "$merge^{tree}")" = "$SELECTED_TREE"
+          test "$(git rev-parse "$PREMERGE^{tree}")" = "$SELECTED_TREE"
+          test "$(git rev-parse 'refs/tags/audit-beta6^{commit}')" = "$BETA6"
+          git merge-base --is-ancestor "$EXTRA_BASE" "$merge"
+          git merge-base --is-ancestor "$PREMERGE" "$merge"
+          git merge-base --is-ancestor "$BETA6" "$merge"
+          test "$(git diff --name-only "$merge" "$GITHUB_SHA")" = '.github/workflows/extra-checkpoint-final-merge-audit.yml'
+          git diff --exit-code "$PREMERGE" "$merge" --
+          git diff --check "$EXTRA_BASE" "$merge" --
+          git diff --check "$merge" "$GITHUB_SHA" --
+          git diff --check "$BETA6" "$merge" --
+          git diff --stat "$BETA6" "$merge" --
+          result="$(git merge-tree --write-tree "$merge" "$BETA6")"
+          test "$result" = "$SELECTED_TREE"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/extra-final-index"
+          git read-tree "$merge"
+          test -z "$(git ls-files -u)"
+          test "$(git write-tree)" = "$SELECTED_TREE"
+          printf 'Verified merge=%s selected_tree=%s validated_head=%s\n' "$merge" "$SELECTED_TREE" "$GITHUB_SHA"
