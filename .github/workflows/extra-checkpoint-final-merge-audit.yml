@@ -17,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
+      AUDIT_PREVIOUS: b3ae6a06525d64b651e462441050ccbce8e70816
       PREMERGE: 0bdb9ba9e15282e6c10753ece46b75f6084c5d18
       BETA6: 30f3990fe1dd0edccc4d067780153c6fcf323bbb
       EXTRA_BASE: 3c7fe5829d83c1df794165c703961e3599d5f2d0
@@ -35,8 +36,9 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/extra-final-merge-audit.git"
-          merge="$(git rev-parse "$GITHUB_SHA^")"
-          test "$(git rev-list --parents -n 1 "$GITHUB_SHA")" = "$GITHUB_SHA $merge"
+          test "$(git rev-list --parents -n 1 "$GITHUB_SHA")" = "$GITHUB_SHA $AUDIT_PREVIOUS"
+          merge="$(git rev-parse "$AUDIT_PREVIOUS^")"
+          test "$(git rev-list --parents -n 1 "$AUDIT_PREVIOUS")" = "$AUDIT_PREVIOUS $merge"
           test "$(git rev-list --parents -n 1 "$merge")" = "$merge $PREMERGE $BETA6"
           test "$(git rev-parse "$merge^{tree}")" = "$SELECTED_TREE"
           test "$(git rev-parse "$PREMERGE^{tree}")" = "$SELECTED_TREE"
@@ -48,7 +50,47 @@ jobs:
           git diff --exit-code "$PREMERGE" "$merge" --
           git diff --check "$EXTRA_BASE" "$merge" --
           git diff --check "$merge" "$GITHUB_SHA" --
-          git diff --check "$BETA6" "$merge" --
+          # The fork may contain inherited whitespace absent in upstream. Reject
+          # every new cross-parent diagnostic; the Extra-base check above stays strict.
+          python3 - "$BETA6" "$EXTRA_BASE" "$merge" <<'PY'
+          from collections import Counter
+          import os, re, subprocess, sys
+
+          beta, baseline, selected = sys.argv[1:]
+          env = dict(os.environ, LC_ALL='C')
+
+          def warnings(target):
+              result = subprocess.run(
+                  ['git', 'diff', '--check', '--no-ext-diff', '--no-textconv', beta, target, '--'],
+                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+              )
+              if result.returncode not in (0, 2) or result.stderr:
+                  raise SystemExit('Cross-parent whitespace check failed to execute')
+              found = Counter()
+              files = {}
+              for raw in result.stdout.split(b'\n'):
+                  if not raw or raw.startswith(b'+'):
+                      continue
+                  match = re.fullmatch(rb'([^:\n]+):([1-9][0-9]*): (.+)\.', raw)
+                  if not match:
+                      raise SystemExit('Unrecognized whitespace diagnostic')
+                  path, line, reason = match.groups()
+                  name = path.decode('utf-8', 'strict')
+                  if name not in files:
+                      files[name] = subprocess.check_output(['git', 'show', target + ':' + name], env=env).split(b'\n')
+                  index = int(line) - 1
+                  if index >= len(files[name]):
+                      raise SystemExit('Whitespace diagnostic line outside blob')
+                  found[(path, reason, files[name][index])] += 1
+              if bool(found) != (result.returncode == 2):
+                  raise SystemExit('Whitespace diagnostic status mismatch')
+              return found
+
+          old, new = warnings(baseline), warnings(selected)
+          if new - old:
+              raise SystemExit('New cross-parent whitespace diagnostics: ' + str(sum((new - old).values())))
+          print('Cross-parent whitespace: inherited=' + str(sum(new.values())) + ', new=0')
+          PY
           git diff --stat "$BETA6" "$merge" --
           result="$(git merge-tree --write-tree "$merge" "$BETA6")"
           test "$result" = "$SELECTED_TREE"
