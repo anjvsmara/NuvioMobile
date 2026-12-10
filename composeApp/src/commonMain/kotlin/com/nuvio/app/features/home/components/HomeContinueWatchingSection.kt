@@ -1,8 +1,7 @@
 package com.nuvio.app.features.home.components
 
-import com.nuvio.app.core.ui.artworkGradientStatusGlass
-import com.nuvio.app.core.ui.AccentRole
-import com.nuvio.app.core.ui.accentStops
+import com.nuvio.app.core.ui.opaqueEpisodeBadgeStops
+import com.nuvio.app.core.ui.opaqueEpisodeBadgeTextColor
 import com.nuvio.app.core.ui.appTheme
 import com.nuvio.app.core.ui.usesEnhancedAccent
 import com.nuvio.app.core.ui.softArtworkStatusGlass
@@ -723,7 +722,7 @@ private fun ContinueWatchingCard(
     val badgeText = continueWatchingCardBadgeText(item = item, airDateText = airDateText)
     val backgroundColor = MaterialTheme.colorScheme.background
     val badgeBackground = continueWatchingBadgeBackground(item)
-    val frostState = if (item.progressFraction <= 0f && imageUrl != null) rememberHazeState() else null
+    val frostState = if (item.progressFraction <= 0f && imageUrl != null && !item.usesNewEpisodeAccentGlass()) rememberHazeState() else null
 
     Box(
         modifier = Modifier
@@ -840,7 +839,7 @@ private fun ContinueWatchingCard(
                     fontSize = cardMetrics.badgeTextSize,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = Color.White,
+                color = continueWatchingBadgeContentColor(item),
                 maxLines = 1,
             )
         }
@@ -1050,7 +1049,7 @@ private fun ContinueWatchingPosterCard(
 ) {
     val cornerRadius = rememberPosterCardStyleUiState().cornerRadiusDp.dp
     val imageUrl = item.continueWatchingPosterArtworkUrl(useEpisodeThumbnails)
-    val frostState = if (item.progressFraction <= 0f && item.seasonNumber != null && item.episodeNumber != null && imageUrl != null) {
+    val frostState = if (item.progressFraction <= 0f && item.seasonNumber != null && item.episodeNumber != null && imageUrl != null && !item.usesNewEpisodeAccentGlass()) {
         rememberHazeState()
     } else null
     Column(
@@ -1239,10 +1238,18 @@ private fun Modifier.continueWatchingArtworkStatusGlass(
     val enhanced = MaterialTheme.appTheme.usesEnhancedAccent
     val primary = MaterialTheme.colorScheme.primary
     val stops = remember(palette, enhanced, primary) {
-        if (enhanced) palette.accentStops(AccentRole.Fill) else listOf(primary)
+        opaqueEpisodeBadgeStops(palette, enhanced, primary)
     }
-    return artworkGradientStatusGlass(state, stops)
+    return if (stops.size > 1) {
+        background(remember(stops) { Brush.linearGradient(stops) })
+    } else background(stops.first())
 }
+
+@Composable
+private fun continueWatchingBadgeContentColor(item: ContinueWatchingItem): Color =
+    if (item.usesNewEpisodeAccentGlass()) {
+        opaqueEpisodeBadgeTextColor(MaterialTheme.colorScheme.primary, MaterialTheme.appTheme.usesEnhancedAccent)
+    } else Color.White
 
 @Composable
 private fun UpNextBadge(
@@ -1268,7 +1275,7 @@ private fun UpNextBadge(
                 fontSize = textSize,
                 fontWeight = FontWeight.Bold,
             ),
-            color = Color.White,
+            color = continueWatchingBadgeContentColor(item),
             maxLines = 1,
         )
     }

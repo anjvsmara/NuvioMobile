@@ -82,6 +82,38 @@ class ArtworkAccentGlassTest {
     }
 
     @Test
+    fun heroMetadataWhiteFrostPreservesWhiteTextContrast() {
+        val fill = heroMetaGlassTint()
+        assertTrue(fill.compositeOver(Color.Black).luminance() > softArtworkBadgeTint(Color(0xFF1C1C1E)).compositeOver(Color.Black).luminance())
+        for (background in listOf(Color.Black, Color.White, Color.Red, Color.Green, Color.Blue, Color.Yellow)) {
+            assertTrue(1.05f / (fill.compositeOver(background).luminance() + 0.05f) >= 4.5f)
+        }
+    }
+
+    @Test
+    fun opaqueEpisodeBadgeUsesReadableThemeFill() {
+        for (theme in AppTheme.entries) {
+            val palette = ThemeColors.getColorPalette(theme)
+            val enhanced = theme.usesEnhancedAccent
+            val stops = opaqueEpisodeBadgeStops(palette, enhanced, palette.secondary)
+            val foreground = opaqueEpisodeBadgeTextColor(palette.secondary, enhanced)
+            assertTrue(stops.all { it.alpha == 1f })
+            val samples = if (stops.size == 1) stops else stops.zipWithNext().flatMap { (a, b) ->
+                (0..24).map { lerp(a, b, it / 24f) }
+            }
+            for (fill in samples) {
+                val a = foreground.luminance()
+                val b = fill.luminance()
+                assertTrue((maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f) >= 4.5f, "$theme $fill")
+            }
+            if (enhanced) assertTrue(stops.distinct().size > 1)
+            else assertEquals(listOf(palette.secondary.copy(alpha = 1f)), stops)
+        }
+        assertEquals(Color.White, opaqueEpisodeBadgeTextColor(Color.Black, false))
+        assertEquals(Color.Black, opaqueEpisodeBadgeTextColor(Color.White, false))
+    }
+
+    @Test
     fun messengerAndAmethystRemainDistinctFromNeutralGlass() {
         val blue = artworkAccentGlassTint(ThemeColors.Messenger.secondary)
         val purple = artworkAccentGlassTint(ThemeColors.Amethyst.secondary)

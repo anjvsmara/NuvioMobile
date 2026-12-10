@@ -72,6 +72,14 @@ internal fun Color.withAccentLuminance(minimum: Float): Color {
 internal fun ThemeColorPalette.accentStops(role: AccentRole): List<Color> =
     accentGradient.map { it.withAccentLuminance(role.minimumLuminance) }
 
+// New Episode status badge uses the same opaque Fill role as the CTA.
+internal fun opaqueEpisodeBadgeStops(palette: ThemeColorPalette, enhanced: Boolean, primary: Color): List<Color> =
+    (if (enhanced) palette.accentStops(AccentRole.Fill) else listOf(primary))
+        .ifEmpty { listOf(primary) }.map { it.copy(alpha = 1f) }
+
+internal fun opaqueEpisodeBadgeTextColor(primary: Color, enhanced: Boolean): Color =
+    if (enhanced || primary.copy(alpha = 1f).luminance() >= 0.179f) Color.Black else Color.White
+
 @Composable
 internal fun enhancedAccentBrush(
     role: AccentRole,

@@ -99,6 +99,18 @@ internal fun Modifier.softArtworkStatusGlass(
     }
 }
 
+// Home hero metadata only: a thin white frost wash over a neutral contrast scrim.
+internal fun heroMetaGlassTint(): Color =
+    Color.White.copy(alpha = 0.14f).compositeOver(Color.Black.copy(alpha = 0.65f))
+
+@Composable
+internal fun Modifier.heroMetaStatusGlass(state: HazeState?): Modifier {
+    val fill = remember { heroMetaGlassTint() }
+    return if (state?.blurEnabled == true) {
+        navigationGlassBackdrop(state, StatusBadgeBlurRadius).background(fill)
+    } else background(fill)
+}
+
 // Use the CTA's theme stops, but clamp each translucent stop for small white text.
 internal fun artworkGradientGlassStops(colors: List<Color>, fallback: Boolean = false): List<Color> =
     colors.ifEmpty { listOf(FrostBase) }.map { color ->

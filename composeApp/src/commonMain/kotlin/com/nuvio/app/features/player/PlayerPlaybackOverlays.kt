@@ -3,18 +3,15 @@ package com.nuvio.app.features.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.graphics.Color
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -50,7 +47,6 @@ internal fun BoxScope.PassiveRebufferIndicator() {
     // No pointer input or playback action: safe even while controls are locked.
     Box(
         modifier = Modifier.align(Alignment.Center).size(52.dp)
-            .background(Color.Black.copy(alpha = 0.40f), CircleShape)
             .testTag("passive-rebuffer"),
         contentAlignment = Alignment.Center,
     ) {

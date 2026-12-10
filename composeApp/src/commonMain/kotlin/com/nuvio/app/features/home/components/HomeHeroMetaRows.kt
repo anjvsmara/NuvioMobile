@@ -1,7 +1,7 @@
 package com.nuvio.app.features.home.components
 
 import androidx.compose.ui.graphics.Color
-import com.nuvio.app.core.ui.softArtworkStatusGlass
+import com.nuvio.app.core.ui.heroMetaStatusGlass
 import dev.chrisbanes.haze.HazeState
 import com.nuvio.app.features.details.components.MetaBadgeShape
 import androidx.compose.foundation.background
@@ -112,7 +112,7 @@ internal fun HomeHeroMetaRows(
                         text = badges.first(),
                         secondaryText = badges.getOrNull(1),
                         contentColor = Color.White,
-                        modifier = Modifier.clip(MetaBadgeShape).softArtworkStatusGlass(hazeState),
+                        modifier = Modifier.clip(MetaBadgeShape).heroMetaStatusGlass(hazeState),
                     )
                 }
                 secondaryImdbRating?.let {

@@ -997,6 +997,7 @@ internal fun StreamDestination(
             StreamsScreen(
                 showLoadingScreen = showLoadingScreen,
                 headerDisplayTitle = rememberStreamHeaderTitle(launch, route.launchId),
+                artworkVisitKey = route.launchId to launch.profileId,
                 type = launch.type,
                 videoId = effectiveVideoId,
                 parentMetaId = launch.parentMetaId ?: effectiveVideoId,

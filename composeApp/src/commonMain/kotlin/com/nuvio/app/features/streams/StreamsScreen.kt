@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,7 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.core.ui.ArtworkBackdrop
@@ -71,12 +76,18 @@ import com.nuvio.app.core.ui.backdropControlColor
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
+import com.nuvio.app.core.ui.prepareArtworkBackdrop
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.size.Precision
 import com.nuvio.app.core.ui.nuvioSafeBottomPadding
 import com.nuvio.app.core.ui.shimmer
 import com.nuvio.app.core.ui.LocalVerticalBarPadding
@@ -91,7 +102,10 @@ import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watched.watchedItemKeys
 import com.nuvio.app.navigation.LocalUseNativeNavigation
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -131,6 +145,7 @@ fun StreamsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     headerDisplayTitle: String = title,
+    artworkVisitKey: Pair<Long, Int>? = null,
 ) {
     val useNativeNavigation = LocalUseNativeNavigation.current
     val uiState by StreamsRepository.uiState.collectAsStateWithLifecycle()
@@ -208,9 +223,10 @@ fun StreamsScreen(
         }
     }
 
-    val heroArtwork = episodeThumbnail?.takeIf { isEpisode && it.isNotBlank() }
-        ?: background?.takeIf { it.isNotBlank() }
-        ?: poster?.takeIf { it.isNotBlank() }
+    val artworkCandidates = remember(isEpisode, episodeThumbnail, background, poster) {
+        streamArtworkCandidates(isEpisode, episodeThumbnail, background, poster)
+    }
+    val artworkIdentity = listOf(artworkVisitKey, videoId, parentMetaType, parentMetaId, seasonNumber, episodeNumber, artworkCandidates)
     val isEpisodeWatched = episodeProgress?.isEffectivelyCompleted == true || watchedItemKeys(
         type = parentMetaType,
         id = parentMetaId,
@@ -269,7 +285,8 @@ fun StreamsScreen(
                 backgroundMode = streamDisplaySettings.backgroundMode,
                 title = if (isEpisode) headerDisplayTitle else title,
                 logo = logo,
-                heroArtwork = heroArtwork,
+                artworkCandidates = artworkCandidates,
+                artworkIdentity = artworkIdentity,
                 seasonNumber = seasonNumber,
                 episodeNumber = episodeNumber,
                 episodeTitle = episodeTitle,
@@ -415,7 +432,8 @@ private fun MobileStreamsLayout(
     backgroundMode: StreamBackgroundMode,
     title: String,
     logo: String?,
-    heroArtwork: String?,
+    artworkCandidates: List<String>,
+    artworkIdentity: List<Any?>,
     seasonNumber: Int?,
     episodeNumber: Int?,
     episodeTitle: String?,
@@ -430,22 +448,40 @@ private fun MobileStreamsLayout(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var artworkIndex by remember(artworkIdentity, artworkCandidates) { mutableStateOf(0) }
+    val heroArtwork = artworkCandidates.getOrNull(artworkIndex)
+    val candidateIndex = artworkIndex
+    val artworkFailed: () -> Unit = {
+        artworkIndex = nextStreamArtworkIndex(artworkIndex, candidateIndex, artworkCandidates.size)
+    }
+    val renderBlurSupported = remember { BlurEffect(1f, 1f).isSupported() }
+    val usePreparedHeader = isEpisode && streamHeaderUsesPreparedArtwork(blurEpisodeThumbnail, renderBlurSupported)
+    val preparedImage = if (usePreparedHeader) {
+        rememberPreparedStreamArtwork(artworkIdentity, heroArtwork, artworkFailed)
+    } else null
     val cinematic = backgroundMode == StreamBackgroundMode.Cinematic && heroArtwork != null
     Box(modifier = modifier.fillMaxSize()) {
         if (cinematic) {
-            ArtworkBackdrop(image = rememberArtworkBackdrop(heroArtwork))
+            key(artworkIdentity, heroArtwork, usePreparedHeader) {
+                ArtworkBackdrop(image = if (usePreparedHeader) preparedImage else rememberArtworkBackdrop(heroArtwork))
+            }
         }
 
         CompositionLocalProvider(LocalOnBackdrop provides cinematic) {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (isEpisode && seasonNumber != null && episodeNumber != null) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        EpisodeHeaderArtwork(
-                            imageUrl = heroArtwork,
-                            cinematic = cinematic,
-                            blurred = blurEpisodeThumbnail,
-                            modifier = Modifier.matchParentSize(),
-                        )
+                        key(artworkIdentity, heroArtwork, blurEpisodeThumbnail, usePreparedHeader) {
+                            EpisodeHeaderArtwork(
+                                imageUrl = heroArtwork,
+                                cinematic = cinematic,
+                                blurred = blurEpisodeThumbnail,
+                                usePreparedArtwork = usePreparedHeader,
+                                preparedImage = preparedImage,
+                                onArtworkError = artworkFailed,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
                         EpisodeHeroBlock(
                             seasonNumber = seasonNumber,
                             episodeNumber = episodeNumber,
@@ -588,23 +624,81 @@ private fun MovieHeroBlock(
     }
 }
 
+internal fun streamArtworkCandidates(
+    isEpisode: Boolean,
+    episodeThumbnail: String?,
+    background: String?,
+    poster: String?,
+): List<String> = listOfNotNull(episodeThumbnail?.takeIf { isEpisode }, background, poster)
+    .filter { it.isNotBlank() }.distinct()
+
+internal fun nextStreamArtworkIndex(current: Int, failed: Int, candidateCount: Int): Int =
+    if (current == failed && current < candidateCount) current + 1 else current
+
+internal fun streamHeaderUsesPreparedArtwork(blurred: Boolean, renderBlurSupported: Boolean): Boolean =
+    blurred && !renderBlurSupported
+
+// Older Android versions ignore Modifier.blur. Display only processed pixels, or
+// a neutral header while loading/failing; keep the state local to this artwork visit.
 @Composable
-private fun EpisodeHeaderArtwork(
+private fun rememberPreparedStreamArtwork(
+    identity: List<Any?>,
+    imageUrl: String?,
+    onError: () -> Unit,
+): ImageBitmap? {
+    val context = LocalPlatformContext.current
+    var bitmap by remember(identity, imageUrl) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(identity, imageUrl, context) {
+        if (imageUrl == null) return@LaunchedEffect
+        val request = ImageRequest.Builder(context).data(imageUrl).size(128)
+            .precision(Precision.EXACT).build()
+        val result = try {
+            SingletonImageLoader.get(context).execute(request) as? SuccessResult
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        val prepared = result?.let {
+            withContext(Dispatchers.Default) {
+                runCatching { prepareArtworkBackdrop(it.image) }.getOrNull()
+            }
+        }
+        if (prepared == null) onError() else bitmap = prepared
+    }
+    return bitmap
+}
+
+@Composable
+internal fun EpisodeHeaderArtwork(
     imageUrl: String?,
     cinematic: Boolean,
     blurred: Boolean,
+    usePreparedArtwork: Boolean,
+    preparedImage: ImageBitmap?,
+    onArtworkError: () -> Unit,
     modifier: Modifier,
 ) {
-    if (cinematic && blurred) return
     Box(modifier = if (cinematic) modifier.featherArtwork() else modifier) {
-        if (imageUrl != null) {
+        if (usePreparedArtwork) {
+            preparedImage?.let { bitmap ->
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().testTag("stream-episode-prepared-artwork"),
+                )
+            }
+        } else if (imageUrl != null) {
             AsyncImage(
                 model = imageUrl,
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (blurred) Modifier.blur(18.dp) else Modifier),
+                    .then(if (blurred) Modifier.blur(18.dp) else Modifier)
+                    .testTag("stream-episode-async-artwork"),
                 contentScale = ContentScale.Crop,
+                onError = { onArtworkError() },
             )
         }
 

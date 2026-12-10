@@ -2,6 +2,7 @@ package com.nuvio.app.core.ui
 
 import androidx.compose.ui.graphics.compositeOver
 import com.nuvio.app.features.settings.UsenetChip
+import com.nuvio.app.features.player.PassiveRebufferIndicator
 import kotlin.test.assertNotEquals
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.width
@@ -313,13 +314,28 @@ class SelectivePolishTest {
     }
 
     @Test
+    fun passiveRebufferDoesNotPaintABackingOverTheVideo() {
+        val videoColor = Color(0xFFBD42AF)
+        compose.setContent {
+            NuvioTheme {
+                Box(Modifier.size(160.dp).background(videoColor)) {
+                    PassiveRebufferIndicator()
+                }
+            }
+        }
+        val pixels = compose.onNodeWithTag("passive-rebuffer").captureToImage().toPixelMap()
+        // Inside the old circle but outside the 40dp spinner.
+        assertEquals(videoColor, pixels[pixels.width / 2, pixels.height / 20])
+    }
+
+    @Test
     fun footerUsesCurrentExtraDisplayVersionWithoutUpstreamPrefix() {
         compose.setContent {
             NuvioTheme {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 1.2").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio Extra 1.3").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 }
