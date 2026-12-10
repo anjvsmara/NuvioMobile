@@ -28,4 +28,28 @@ class CalendarLocalLibraryTargetsTest {
         )
         assertEquals(listOf("show"), calendarLocalLibraryTargets(library, now).map { it.contentId })
     }
+
+    @Test
+    fun localLibraryKeepsDistinctIdsWithTheSameDisplayName() {
+        val first = LibraryItem("tt123", "series", "Same title", savedAtEpochMs = now)
+        val second = LibraryItem("tmdb:456", "series", "Same title", savedAtEpochMs = now - 1)
+        val duplicate = first.copy(savedAtEpochMs = now - 2)
+        val targets = calendarLocalLibraryTargets(listOf(second, duplicate, first), now)
+        assertEquals(listOf("tt123", "tmdb:456"), targets.map { it.contentId })
+    }
+
+    @Test
+    fun localLibraryKeepsActiveSeasonInMixedAniListFranchise() {
+        val mixed = LibraryItem(
+            id = "kitsu:1", type = "series", name = "Mixed",
+            trackingProviderId = "anilist",
+            listKeys = setOf("anilist:status:paused", "anilist:status:current"),
+            savedAtEpochMs = now,
+        )
+        val inactive = mixed.copy(
+            id = "kitsu:2",
+            listKeys = setOf("anilist:status:paused", "anilist:status:dropped"),
+        )
+        assertEquals(listOf("kitsu:1"), calendarLocalLibraryTargets(listOf(inactive, mixed), now).map { it.contentId })
+    }
 }
