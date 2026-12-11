@@ -114,6 +114,7 @@ import nuvio.composeapp.generated.resources.settings_poster_custom
 import nuvio.composeapp.generated.resources.settings_poster_description
 import nuvio.composeapp.generated.resources.settings_poster_hide_labels
 import nuvio.composeapp.generated.resources.settings_poster_always_show_landscape_clearlogo
+import nuvio.composeapp.generated.resources.settings_poster_show_library_badge
 import nuvio.composeapp.generated.resources.settings_poster_landscape_mode
 import nuvio.composeapp.generated.resources.settings_poster_live_preview
 import nuvio.composeapp.generated.resources.settings_poster_option_with_value
@@ -170,11 +171,13 @@ internal fun LazyListScope.posterCustomizationSettingsContent(
                     catalogLandscapeModeEnabled = uiState.catalogLandscapeModeEnabled,
                     hideLabelsEnabled = uiState.hideLabelsEnabled,
                     alwaysShowLandscapeClearlogo = uiState.alwaysShowLandscapeClearlogo,
+                    showLibraryBadge = uiState.showLibraryBadge,
                     onWidthSelected = PosterCardStyleRepository::setWidthDp,
                     onCornerRadiusSelected = PosterCardStyleRepository::setCornerRadiusDp,
                     onCatalogLandscapeModeChange = PosterCardStyleRepository::setCatalogLandscapeModeEnabled,
                     onHideLabelsChange = PosterCardStyleRepository::setHideLabelsEnabled,
                     onAlwaysShowLandscapeClearlogoChange = PosterCardStyleRepository::setAlwaysShowLandscapeClearlogo,
+                    onShowLibraryBadgeChange = PosterCardStyleRepository::setShowLibraryBadge,
                 )
             }
         }
@@ -747,11 +750,13 @@ private fun PosterCardStyleControls(
     catalogLandscapeModeEnabled: Boolean,
     hideLabelsEnabled: Boolean,
     alwaysShowLandscapeClearlogo: Boolean,
+    showLibraryBadge: Boolean,
     onWidthSelected: (Int) -> Unit,
     onCornerRadiusSelected: (Int) -> Unit,
     onCatalogLandscapeModeChange: (Boolean) -> Unit,
     onHideLabelsChange: (Boolean) -> Unit,
     onAlwaysShowLandscapeClearlogoChange: (Boolean) -> Unit,
+    onShowLibraryBadgeChange: (Boolean) -> Unit,
 ) {
     val widthOptions = listOf(
         PresetOption(stringResource(Res.string.settings_poster_width_compact), 104),
@@ -811,6 +816,11 @@ private fun PosterCardStyleControls(
             title = stringResource(Res.string.settings_poster_always_show_landscape_clearlogo),
             checked = alwaysShowLandscapeClearlogo,
             onCheckedChange = onAlwaysShowLandscapeClearlogoChange,
+        )
+        PosterToggleRow(
+            title = stringResource(Res.string.settings_poster_show_library_badge),
+            checked = showLibraryBadge,
+            onCheckedChange = onShowLibraryBadgeChange,
         )
     }
 }

@@ -15,6 +15,8 @@ import com.nuvio.app.features.library.sync.librarySnapshotPageSize
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
 import com.nuvio.app.features.servers.ServerItemRef
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
+import com.nuvio.app.features.calendar.CalendarSelection
 import com.nuvio.app.features.tracking.TrackingLibraryProvider
 import com.nuvio.app.features.tracking.TrackingLibraryTab
 import com.nuvio.app.features.tracking.TrackingLibraryTabKind
@@ -121,6 +123,20 @@ object LibraryRepository {
         ProfileRepository.activeProfileId == profileId &&
             localState.currentTokenIfLoaded(profileId) != null &&
             state.isLoaded && state == _uiState.value && state.sourceMode == effectiveLibrarySourceMode()
+
+    /** Presentation-only local lookup. Never load or refresh a tracking provider here. */
+    internal fun membershipLookup(selection: CalendarSelection, state: LibraryUiState): LibraryMembershipLookup {
+        val snapshot = localState.snapshot()
+        fun current(): Boolean =
+            CalendarRuntimeRepository.isReady(selection) &&
+                TrackingSettingsRepository.uiState.value.librarySourceMode == LibrarySourceMode.LOCAL &&
+                state.sourceMode == LibrarySourceMode.LOCAL &&
+                state.isLoaded && state === _uiState.value &&
+                snapshot.token.profileId == selection.profileId &&
+                localState.isContentCurrent(snapshot)
+
+        return snapshot.membershipLookup(::current)
+    }
 
     fun ensureLoaded() {
         ensureTrackingProvidersRegistered()
