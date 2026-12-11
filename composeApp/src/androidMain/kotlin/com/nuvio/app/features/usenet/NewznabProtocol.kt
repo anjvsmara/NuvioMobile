@@ -48,14 +48,6 @@ internal data class UsenetNamesake(val year: Int?, val countries: Set<String> = 
 /** An episode's air day, as the millisecond it starts at (UTC), and its name; each null when unknown. */
 internal data class UsenetEpisodeFacts(val aired: Long? = null, val name: String? = null)
 
-@kotlinx.serialization.Serializable
-internal data class NewznabCapabilities(
-    val movieParams: Set<String> = setOf("imdbid"),
-    val tvParams: Set<String> = setOf("imdbid", "season", "ep"),
-    val searchAvailable: Boolean = true,
-    val limit: Int = 100
-)
-
 internal data class UsenetRelease(
     val title: String,
     val nzbUrl: String,

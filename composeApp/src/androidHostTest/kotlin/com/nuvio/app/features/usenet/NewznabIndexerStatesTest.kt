@@ -30,4 +30,39 @@ class NewznabIndexerStatesTest {
         assertNull(states.get(old))
         assertEquals(9, states.get(new)?.apiHitsLeft)
     }
+
+    @Test fun `legacy persisted capabilities and cooldown survive model relocation`() {
+        val storage = ClearableStorage()
+        val indexer = UsenetIndexer(name = "Fixture", apiUrl = "https://indexer.test/api", apiKey = "fixture-key")
+        val key = indexer.stateKey()
+        storage.value = """{"$key":{"caps":{"movieParams":["imdbid","tmdbid"],"tvParams":["imdbid","season","ep"],"limit":50},"capsFetchedAt":100,"blockedUntil":5000,"touchedAt":900,"apiHitsLeft":3,"futureField":true}}"""
+        val states = NewznabIndexerStates(storage) { 1_000L }
+        val previous = requireNotNull(states.get(indexer))
+        assertEquals(setOf("imdbid", "tmdbid"), previous.caps?.movieParams)
+        assertEquals(50, previous.caps?.limit)
+        assertEquals(true, previous.caps?.searchAvailable)
+        assertEquals(5_000L, previous.blockedUntil)
+        assertEquals(3, previous.apiHitsLeft)
+        assertNull(previous.grabsLeft)
+        states.update(indexer) { it.copy(grabsLeft = 7) }
+        val reloaded = NewznabIndexerStates(storage) { 1_001L }
+        assertEquals(previous.copy(touchedAt = 1_000L, grabsLeft = 7), reloaded.get(indexer))
+        assertFalse(storage.value!!.contains("fixture-key"))
+    }
+
+    @Test fun `edited indexer key remains isolated across persisted state reload`() {
+        val storage = ClearableStorage()
+        val original = UsenetIndexer(name = "Fixture", apiUrl = "https://indexer.test/api", apiKey = "fixture-a")
+        val edited = original.copy(apiKey = "fixture-b")
+        val states = NewznabIndexerStates(storage) { 1_000L }
+        states.update(original) { it.copy(blockedUntil = 8_000L) }
+        assertNull(states.get(edited))
+        states.update(edited) { it.copy(apiHitsLeft = 12) }
+        val reloaded = NewznabIndexerStates(storage) { 1_001L }
+        assertEquals(8_000L, reloaded.get(original)?.blockedUntil)
+        assertEquals(0L, reloaded.get(edited)?.blockedUntil)
+        assertEquals(12, reloaded.get(edited)?.apiHitsLeft)
+        assertFalse(storage.value!!.contains("fixture-a"))
+        assertFalse(storage.value!!.contains("fixture-b"))
+    }
 }

@@ -1,50 +1,10 @@
 package com.nuvio.app.features.usenet
 
-import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-
-/** Where [NewznabIndexerStates] persists; the app uses private SharedPreferences. */
-internal interface NewznabStateStorage {
-    fun load(): String?
-    fun save(value: String)
-    /** Changes when the stored state is cleared from outside, so a loaded copy is dropped. */
-    val generation: Int get() = 0
-}
-
-/** Holds no credentials and is shared by profiles; only an account reset clears it. */
-internal class SharedPreferencesNewznabStateStorage(context: Context) : NewznabStateStorage {
-    private val preferences = context.getSharedPreferences("usenet_indexer_state", Context.MODE_PRIVATE)
-
-    override fun load(): String? = preferences.getString(KEY, null)
-    override fun save(value: String) { preferences.edit().putString(KEY, value).apply() }
-    @Volatile override var generation = 0
-        private set
-
-    fun clear() {
-        preferences.edit().clear().apply()
-        generation += 1
-    }
-
-    private companion object { const val KEY = "indexers" }
-}
-
-@Serializable
-internal data class NewznabIndexerState(
-    val caps: NewznabCapabilities? = null,
-    val capsFetchedAt: Long = 0,
-    val blockedUntil: Long = 0,
-    val touchedAt: Long = 0,
-    val problem: UsenetIndexerProblem? = null,
-    val apiHitsLeft: Int? = null,
-    val grabsLeft: Int? = null,
-    /** When the indexer last reported what is left. */
-    val leftAt: Long = 0
-)
 
 /**
  * Capabilities and limit cooldowns per indexer, kept across restarts so neither
