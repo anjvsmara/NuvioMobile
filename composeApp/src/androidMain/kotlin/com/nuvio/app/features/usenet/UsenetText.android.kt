@@ -1,5 +1,6 @@
 package com.nuvio.app.features.usenet
 
+import com.google.re2j.Pattern
 import java.security.MessageDigest
 import java.text.Normalizer
 
@@ -28,3 +29,14 @@ internal actual object UsenetText {
 
     actual fun localOffsetMs(epochMs: Long): Long = java.util.TimeZone.getDefault().getOffset(epochMs).toLong()
 }
+
+/** RE2J, which rejects lookaround and backreferences and matches in linear time. */
+internal class UserPattern constructor(value: String) {
+    private val pattern = Pattern.compile(value, Pattern.CASE_INSENSITIVE)
+
+    fun containsMatchIn(input: CharSequence): Boolean = pattern.matcher(input).find()
+}
+
+/** User-written profile patterns run on RE2J, which rejects lookaround and backreferences. */
+internal actual fun isValidRankingPattern(value: String): Boolean =
+    runCatching { Pattern.compile(value, Pattern.CASE_INSENSITIVE) }.isSuccess

@@ -1,12 +1,7 @@
 package com.nuvio.app.features.usenet
 
-import com.google.re2j.Pattern
 import java.util.Locale
 import java.util.regex.Pattern as NativePattern
-
-/** User-written profile patterns run on RE2J, which rejects lookaround and backreferences. */
-internal actual fun isValidRankingPattern(value: String): Boolean =
-    runCatching { Pattern.compile(value, Pattern.CASE_INSENSITIVE) }.isSuccess
 
 /** Facts are independent of preferences and parsed once for each incoming release. */
 internal data class StreamRankingFacts(
@@ -144,7 +139,7 @@ internal data class StreamRankingResult<T>(val candidate: StreamRankingCandidate
 /** Compiled once per settings snapshot, never inside a comparison or on a video player's tick. */
 internal class StreamRankingEngine(val profile: StreamRankingProfile) {
     private class Condition(val source: StreamRankingCondition) {
-        private val regex = if (source.operator == StreamRankingOperator.MATCHES) Pattern.compile(source.value, Pattern.CASE_INSENSITIVE) else null
+        private val regex = if (source.operator == StreamRankingOperator.MATCHES) UserPattern(source.value) else null
         private val values = source.value.split(',').map { it.trim().lowercase(Locale.ROOT) }.toSet()
         fun matches(facts: StreamRankingFacts, now: Long): Boolean {
             val numeric = when (source.field) {
@@ -181,7 +176,7 @@ internal class StreamRankingEngine(val profile: StreamRankingProfile) {
                 StreamRankingOperator.IS -> actual.any { it.lowercase(Locale.ROOT) in values }
                 StreamRankingOperator.IS_NOT -> actual.none { it.lowercase(Locale.ROOT) in values }
                 StreamRankingOperator.CONTAINS -> actual.any { it.contains(source.value, ignoreCase = true) }
-                StreamRankingOperator.MATCHES -> actual.any { regex!!.matcher(it).find() }
+                StreamRankingOperator.MATCHES -> actual.any { regex!!.containsMatchIn(it) }
                 else -> false
             }
         }
