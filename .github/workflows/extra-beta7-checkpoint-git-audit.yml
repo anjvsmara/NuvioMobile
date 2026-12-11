@@ -1,0 +1,94 @@
+name: Extra Beta7 Checkpoint Git Audit
+
+on:
+  push:
+    branches: ['checkpoint/beta7-merge']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extra-beta7-checkpoint-git-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/beta7-merge' && contains(github.event.head_commit.message, '[extra-beta7-audit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXTRA_BASE: 59d00ac097bcb29945e905f778a803a5b377bf3c
+      BETA6: 30f3990fe1dd0edccc4d067780153c6fcf323bbb
+      BETA7: f4ac9664dbcd9402ef36f10030d2d74e0831918e
+    steps:
+      - name: Fetch public pinned history without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$RUNNER_TEMP/extra-beta7-checkpoint-audit.git"
+          git init --bare "$repo"
+          git -C "$repo" fetch --no-tags https://github.com/anjvsmara/NuvioMobile.git "$GITHUB_SHA" "$EXTRA_BASE" "$BETA6"
+          git -C "$repo" fetch --no-tags https://github.com/NuvioMedia/NuvioMobile.git refs/tags/1.1.0-beta.7:refs/tags/audit-beta7
+      - name: Compute pinned merge simulation and path inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/extra-beta7-checkpoint-audit.git"
+          export REPORT="$RUNNER_TEMP/extra-beta7-checkpoint-audit.json"
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          def git(*args, allowed=(0,)):
+              p = subprocess.run(['git', *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+              if p.returncode not in allowed:
+                  raise SystemExit(f'Git operation failed: {args[0]} ({p.returncode})')
+              return p
+
+          def oid(*args):
+              s = git(*args).stdout.decode('ascii').strip()
+              if not re.fullmatch(r'[0-9a-f]{40}', s):
+                  raise SystemExit('Invalid Git object identity')
+              return s
+
+          def tree(ref):
+              result = {}
+              for row in git('ls-tree', '-r', '-z', ref).stdout.split(b'\0'):
+                  if row:
+                      meta, path = row.split(b'\t', 1)
+                      result[path.decode('utf-8', 'strict')] = meta.decode('ascii')
+              return result
+
+          candidate, integration, base, beta = [os.environ[k] for k in ('GITHUB_SHA','EXTRA_BASE','BETA6','BETA7')]
+          for ref in (candidate, integration, base, beta):
+              if oid('rev-parse', ref+'^{commit}') != ref:
+                  raise SystemExit('Pin mismatch')
+          if oid('merge-base', integration, candidate) != integration or oid('merge-base', candidate, beta) != base:
+              raise SystemExit('Unexpected ancestry')
+          if oid('rev-parse', 'refs/tags/audit-beta7^{commit}') != beta:
+              raise SystemExit('Unexpected upstream tag')
+          b, i, c, u = map(tree, (base, integration, candidate, beta))
+          paths = sorted(p for p in b.keys() | u.keys() if b.get(p) != u.get(p))
+          groups = {'exact': [], 'adapted': [], 'unchanged': []}
+          for p in paths:
+              groups['exact' if c.get(p) == u.get(p) else 'adapted' if c.get(p) != i.get(p) else 'unchanged'].append(p)
+          m = git('merge-tree','--write-tree','--name-only','--no-messages','-z',candidate,beta,allowed=(0,1))
+          rows = m.stdout.split(b'\0')
+          if rows[-1] != b'':
+              raise SystemExit('Invalid merge-tree framing')
+          merged = rows[0].decode('ascii')
+          conflicts = sorted(set(x.decode('utf-8','strict') for x in rows[1:-1] if x))
+          if oid('rev-parse',merged+'^{tree}') != merged or bool(conflicts) != bool(m.returncode):
+              raise SystemExit('Invalid merge-tree report')
+          d = git('diff','--check','--no-ext-diff','--no-textconv',integration,candidate,allowed=(0,2))
+          report = {'candidate':candidate,'integration':integration,'upstream':beta,'merge_base':base,'provisional_tree':merged,'merge_exit':m.returncode,'conflicts':conflicts,'diff_check_exit':d.returncode,'upstream_path_count':len(paths),'counts':{k:len(v) for k,v in groups.items()},'paths':groups}
+          Path(os.environ['REPORT']).write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+          print(json.dumps({k:v for k,v in report.items() if k!='paths'},ensure_ascii=True))
+          PY
+      - name: Upload public source audit summary only
+        uses: actions/upload-artifact@v7
+        with:
+          name: extra-beta7-checkpoint-git-audit
+          path: ${{ runner.temp }}/extra-beta7-checkpoint-audit.json
+          if-no-files-found: error
+          retention-days: 7
