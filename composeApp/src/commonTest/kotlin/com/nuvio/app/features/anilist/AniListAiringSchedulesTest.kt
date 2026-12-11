@@ -10,6 +10,7 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
@@ -83,18 +84,28 @@ class AniListAiringSchedulesTest {
     fun trackingTakesTheNextSlotAndScheduleHonorsSharedRetryAfter() = runTest {
         val authorization = store()
         val calls = mutableListOf<String>()
-        val client = HttpClient(MockEngine { request ->
-            val query = aniListJson.parseToJsonElement((request.body as TextContent).text)
-                .jsonObject.getValue("query").jsonPrimitive.content
-            if ("airingSchedules" in query) {
-                calls += "schedule"
-                respond("""{"errors":[{"message":"rate limited"}]}""", HttpStatusCode.TooManyRequests,
-                    headersOf(HttpHeaders.RetryAfter, "180"))
-            } else {
-                calls += "tracking"
-                respond("""{"data":{"Viewer":{"id":15,"name":"test"}}}""")
+        val callTimes = mutableListOf<Long>()
+        val scheduler = testScheduler
+        val mockDispatcher = StandardTestDispatcher(scheduler)
+        // Keep the mock transport and the client's virtual clock on the same scheduler.
+        val client = HttpClient(MockEngine) {
+            engine {
+                dispatcher = mockDispatcher
+                addHandler { request ->
+                    val query = aniListJson.parseToJsonElement((request.body as TextContent).text)
+                        .jsonObject.getValue("query").jsonPrimitive.content
+                    callTimes += scheduler.currentTime
+                    if ("airingSchedules" in query) {
+                        calls += "schedule"
+                        respond("""{"errors":[{"message":"rate limited"}]}""", HttpStatusCode.TooManyRequests,
+                            headersOf(HttpHeaders.RetryAfter, "180"))
+                    } else {
+                        calls += "tracking"
+                        respond("""{"data":{"Viewer":{"id":15,"name":"test"}}}""")
+                    }
+                }
             }
-        })
+        }
         try {
             val api = AniListApiClient(authorization, client) { 100_000L + testScheduler.currentTime }
             api.viewer(authorization.scope())
@@ -105,10 +116,19 @@ class AniListAiringSchedulesTest {
             }
             runCurrent()
             val tracking = async { api.viewer(authorization.scope()) }
+            runCurrent()
+            // Both waiters have been scheduled, but no new slot is available yet.
+            assertEquals(listOf("tracking"), calls)
             tracking.await()
-            assertTrue((schedule.await().retryAtEpochMs ?: 0L) >= 280_000L)
-            assertFailsWith<AniListApiException> { api.viewer(authorization.scope()) }
+            val scheduleError = schedule.await()
+            val retryAt = scheduleError.retryAtEpochMs ?: 0L
+            assertTrue(retryAt >= 280_000L)
+            val blocked = assertFailsWith<AniListApiException> { api.viewer(authorization.scope()) }
             assertEquals(listOf("tracking", "tracking", "schedule"), calls)
+            assertEquals(3, callTimes.size)
+            assertTrue(callTimes.zipWithNext().all { (first, second) -> second - first >= 2_100L })
+            assertTrue(retryAt >= 280_000L + callTimes.last())
+            assertEquals(scheduleError.retryAtEpochMs, blocked.retryAtEpochMs)
         } finally {
             client.close()
         }
