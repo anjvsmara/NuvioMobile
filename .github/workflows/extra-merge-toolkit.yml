@@ -48,13 +48,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout trusted tooling revision only
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-          submodules: false
-          sparse-checkout: tools/extra-merge
+      - name: Extract trusted tooling revision without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ -d "$GITHUB_WORKSPACE" && -d "$RUNNER_TEMP" ]]
+          [[ ! -e "$GITHUB_WORKSPACE/tools" && ! -L "$GITHUB_WORKSPACE/tools" ]]
+          repo=$(mktemp -d "$RUNNER_TEMP/extra-toolkit-bootstrap.XXXXXX")
+          trap 'rm -rf -- "$repo"' EXIT
+          git -C "$repo" init --bare --template=
+          git -C "$repo" fetch --depth=1 --no-tags --no-recurse-submodules https://github.com/anjvsmara/NuvioMobile.git "$GITHUB_SHA"
+          [[ "$(git -C "$repo" rev-parse --verify 'FETCH_HEAD^{commit}')" == "$GITHUB_SHA" ]]
+          git -C "$repo" archive --format=tar "$GITHUB_SHA" tools/extra-merge | tar -xf - -C "$GITHUB_WORKSPACE"
+          [[ -f "$GITHUB_WORKSPACE/tools/extra-merge/workflow_audit.py" ]]
       - name: Fetch verified public pins and run read-only audit
         env:
           BASE_TAG: ${{ inputs.base_tag }}
