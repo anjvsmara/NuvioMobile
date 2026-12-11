@@ -13,6 +13,12 @@ import com.nuvio.app.features.simkl.SimklLibraryEntry
 import com.nuvio.app.features.simkl.SimklListStatus
 import com.nuvio.app.features.simkl.SimklMedia
 import com.nuvio.app.features.simkl.SimklMediaType
+import com.nuvio.app.features.simkl.SimklBookmarkSession
+import com.nuvio.app.features.simkl.SimklBookmarkEvidence
+import com.nuvio.app.features.simkl.SimklActivities
+import com.nuvio.app.features.simkl.SimklSyncSnapshot
+import com.nuvio.app.features.simkl.SimklSyncUiState
+import com.nuvio.app.features.simkl.verifySimklBookmarkCollection
 import com.nuvio.app.features.simkl.validatedBookmarkEntries
 import com.nuvio.app.features.simkl.decodeSimklBookmarkCategory
 import com.nuvio.app.features.simkl.collectSimklBookmarkCategories
@@ -98,6 +104,43 @@ class RemoteBookmarkEvidenceTest {
             "{}"
         })
         assertEquals(1, calls.size)
+    }
+
+    @Test
+    fun simklEvidenceRejectsReusedProfileAndChangedSnapshot() {
+        val session = SimklBookmarkSession(1, 1)
+        val observed = listOf(SimklLibraryEntry())
+        val sync = SimklSyncUiState(snapshot = SimklSyncSnapshot(entries = observed, watermark = "w"), hasLoaded = true)
+        val evidence = SimklBookmarkEvidence(selection, session, 7, emptyList(), observed, "w")
+        assertTrue(evidence.accepts(selection, session, sync))
+        assertFalse(evidence.accepts(selection.copy(generation = 2), session, sync))
+        assertFalse(evidence.accepts(selection, SimklBookmarkSession(1, 1), sync))
+        assertFalse(evidence.accepts(selection, null, sync))
+        assertFalse(evidence.accepts(selection, session, sync.copy(isLoading = true)))
+        assertFalse(evidence.accepts(selection, session, sync.copy(snapshot = sync.snapshot.copy(entries = observed.map { it.copy() }))))
+        assertFalse(evidence.accepts(selection, session, sync.copy(snapshot = sync.snapshot.copy(watermark = "new"))))
+    }
+
+    @Test
+    fun simklVerificationRequiresStableActivitiesAndAccount() = runTest {
+        var calls = 0
+        val activities = SimklActivities(all = "w")
+        assertEquals(7L to emptyList<SimklLibraryEntry>(), verifySimklBookmarkCollection(
+            { true }, { 7L }, { activities }, { emptyList() },
+        ))
+        assertNull(verifySimklBookmarkCollection(
+            { true }, { 7L }, { SimklActivities(all = (++calls).toString()) }, { emptyList() },
+        ))
+        calls = 0
+        assertNull(verifySimklBookmarkCollection(
+            { true }, { null }, { calls++; activities }, { emptyList() },
+        ))
+        assertEquals(0, calls)
+        var current = true
+        assertNull(verifySimklBookmarkCollection(
+            { current }, { current = false; 7L }, { calls++; activities }, { emptyList() },
+        ))
+        assertEquals(0, calls)
     }
 
     private val row = SimklLibraryEntry(

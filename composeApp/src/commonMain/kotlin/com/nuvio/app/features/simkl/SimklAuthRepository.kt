@@ -60,6 +60,29 @@ object SimklAuthRepository : TrackingAuthProvider {
     private var accessToken: String? = null
     private var refreshToken: String? = null
     private var sessionGeneration = 0L
+    // Presentation-only identity; no credentials exposed or persisted.
+    private val _bookmarkSession = MutableStateFlow<SimklBookmarkSession?>(null)
+    internal val bookmarkSession = _bookmarkSession.asStateFlow()
+
+    internal fun isBookmarkSessionCurrent(session: SimklBookmarkSession, accountId: Long? = null): Boolean =
+        _bookmarkSession.value === session && sameSession(session.generation, session.profileId) &&
+            !accessToken.isNullOrBlank() && !storedState.hasPendingAuthorization &&
+            (accountId == null || storedState.accountId == null || storedState.accountId == accountId)
+
+    internal suspend fun verifyBookmarkAccount(session: SimklBookmarkSession): Long? {
+        if (!isBookmarkSessionCurrent(session)) return null
+        val response = SimklApi.client.execute(
+            SimklApiRequest(
+                method = SimklHttpMethod.POST,
+                path = "/users/settings",
+                retryPolicy = SimklRetryPolicy.NEVER,
+            ),
+        )
+        if (!isBookmarkSessionCurrent(session)) return null
+        val account = json.decodeFromString<SimklUserSettingsResponse>(response.body).account?.id
+            ?.takeIf { it > 0L } ?: return null
+        return account.takeIf { isBookmarkSessionCurrent(session, it) }
+    }
     private var refreshRetryAt = 0L
 
     init {
@@ -76,6 +99,7 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     override fun clearLocalState() {
+        _bookmarkSession.value = null
         sessionGeneration++
         hasLoaded = false
         storedState = SimklStoredAuthState()
@@ -103,6 +127,7 @@ object SimklAuthRepository : TrackingAuthProvider {
             return null
         }
 
+        _bookmarkSession.value = null
         sessionGeneration++
         val material = generateSimklPkceMaterial()
         SimklAuthStorage.saveCodeVerifier(material.verifier)
@@ -145,6 +170,7 @@ object SimklAuthRepository : TrackingAuthProvider {
 
     fun onCancelAuthorization() {
         ensureLoaded()
+        _bookmarkSession.value = null
         sessionGeneration++
         clearPendingAuthorization()
         persistMetadata()
@@ -308,6 +334,7 @@ object SimklAuthRepository : TrackingAuthProvider {
                 publish(isLoading = false, error = SimklAuthError.INVALID_TOKEN_RESPONSE)
                 return@withLock false
             }
+            _bookmarkSession.value = null
             storeV2Token(token)
             clearPendingAuthorization()
             persistMetadata()
@@ -355,6 +382,7 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     private fun loadFromDisk() {
+        _bookmarkSession.value = null
         sessionGeneration++
         refreshRetryAt = 0L
         hasLoaded = true
@@ -386,6 +414,7 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     private fun invalidateCredentials(error: SimklAuthError?) {
+        _bookmarkSession.value = null
         sessionGeneration++
         accessToken = null
         refreshToken = null
@@ -431,6 +460,14 @@ object SimklAuthRepository : TrackingAuthProvider {
             pendingAuthorizationStartedAtEpochMs = storedState.pendingAuthorizationStartedAtEpochMs,
             error = error,
         )
+        if (!authenticated || storedState.hasPendingAuthorization || isLoading) {
+            _bookmarkSession.value = null
+        } else {
+            val current = _bookmarkSession.value
+            if (current == null || !sameSession(current.generation, current.profileId)) {
+                _bookmarkSession.value = SimklBookmarkSession(ProfileRepository.activeProfileId, sessionGeneration)
+            }
+        }
     }
 
     private fun authorizationUrl(material: SimklPkceMaterial): String =

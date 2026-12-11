@@ -95,6 +95,7 @@ import com.nuvio.app.features.addons.isWaitingForFirstEnabledManifest
 import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
+import com.nuvio.app.features.simkl.rememberSimklBookmarkLookup
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryFile
 import com.nuvio.app.features.cloud.CloudLibraryItem
@@ -325,9 +326,14 @@ internal fun MainAppContent(
         val aniListBadgeEvidence = AniListTracker.sync.bookmarkEvidence.collectAsStateWithLifecycle().value
         val aniListBadgeState = AniListTracker.sync.state.collectAsStateWithLifecycle().value
         val aniListBadgeAuth = AniListTracker.authState.collectAsStateWithLifecycle().value
+        val simklBookmarkLookup = rememberSimklBookmarkLookup(
+            selection = libraryBadgeSelection,
+            enabled = showLibraryBadge && requestedLibrarySourceForBadge == LibrarySourceMode.SIMKL &&
+                libraryBadgeState.sourceMode == LibrarySourceMode.SIMKL && libraryBadgeState.isLoaded,
+        )
         val libraryMembershipLookup = remember(
             libraryBadgeState, libraryBadgeSelection, requestedLibrarySourceForBadge, showLibraryBadge,
-            aniListBadgeEvidence, aniListBadgeState, aniListBadgeAuth,
+            aniListBadgeEvidence, aniListBadgeState, aniListBadgeAuth, simklBookmarkLookup,
         ) {
             if (showLibraryBadge && libraryBadgeSelection != null && requestedLibrarySourceForBadge == LibrarySourceMode.LOCAL) {
                 guardedLibraryMembershipLookup(
@@ -342,6 +348,16 @@ internal fun MainAppContent(
                 ) {
                     CalendarRuntimeRepository.isReady(libraryBadgeSelection) &&
                         TrackingSettingsRepository.uiState.value.librarySourceMode == LibrarySourceMode.ANILIST &&
+                        LibraryRepository.uiState.value === libraryBadgeState &&
+                        PosterCardStyleRepository.uiState.value.showLibraryBadge
+                }
+            } else if (showLibraryBadge && libraryBadgeSelection != null &&
+                requestedLibrarySourceForBadge == LibrarySourceMode.SIMKL &&
+                libraryBadgeState.sourceMode == LibrarySourceMode.SIMKL && libraryBadgeState.isLoaded
+            ) {
+                guardedLibraryMembershipLookup(simklBookmarkLookup) {
+                    CalendarRuntimeRepository.isReady(libraryBadgeSelection) &&
+                        TrackingSettingsRepository.uiState.value.librarySourceMode == LibrarySourceMode.SIMKL &&
                         LibraryRepository.uiState.value === libraryBadgeState &&
                         PosterCardStyleRepository.uiState.value.showLibraryBadge
                 }

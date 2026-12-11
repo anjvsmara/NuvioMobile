@@ -93,6 +93,15 @@ internal class SimklApiSyncRemote(
             ).body
         }
 
+    internal suspend fun fetchBookmarkActivities(): SimklActivities =
+        client.execute(
+            SimklApiRequest(
+                method = SimklHttpMethod.GET,
+                path = "/sync/activities",
+                retryPolicy = SimklRetryPolicy.NEVER,
+            ),
+        ).body.decode()
+
     override suspend fun fetchPlayback(): List<SimklPlaybackSession> =
         client.execute(
             SimklApiRequest(
