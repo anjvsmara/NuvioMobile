@@ -1,6 +1,5 @@
 package com.nuvio.app.features.usenet
 
-import android.content.Context
 import java.net.URI
 import java.net.URLDecoder
 import java.time.Instant
@@ -23,26 +22,6 @@ internal interface UsenetStatsStorage {
     fun savePreference(name: String, value: String)
     /** Changes when the stored counts are cleared from outside, so a loaded copy is dropped. */
     val generation: Int get() = 0
-}
-
-internal class SharedPreferencesUsenetStatsStorage(context: Context) : UsenetStatsStorage {
-    private val preferences = context.getSharedPreferences("usenet_source_stats", Context.MODE_PRIVATE)
-
-    override fun load(): String? = preferences.getString(KEY, null)
-    override fun save(value: String) { preferences.edit().putString(KEY, value).apply() }
-    override fun clear() { preferences.edit().remove(KEY).commit() }
-    override fun loadPreference(name: String): String? = preferences.getString(name, null)
-    override fun savePreference(name: String, value: String) { preferences.edit().putString(name, value).apply() }
-    @Volatile override var generation = 0
-        private set
-
-    /** An account reset: the counts and the chosen filters go. They hold no credential and are shared by profiles. */
-    fun clearAll() {
-        preferences.edit().clear().commit()
-        generation += 1
-    }
-
-    private companion object { const val KEY = "stats" }
 }
 
 /** Counts split by what they were for; only the parts with events exist. */
