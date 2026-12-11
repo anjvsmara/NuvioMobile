@@ -1,0 +1,78 @@
+name: Extra Merge Toolkit audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_tag:
+        description: Old official upstream tag
+        type: string
+        required: true
+      upstream_tag:
+        description: New official upstream tag
+        type: string
+        required: true
+      base:
+        description: Full old official upstream commit ID
+        type: string
+        required: true
+      upstream:
+        description: Full new official upstream commit ID
+        type: string
+        required: true
+      extra:
+        description: Full Extra commit ID for the pre-merge comparison
+        type: string
+        required: true
+      integration:
+        description: Full prior integration commit ID for the exact diff check
+        type: string
+        required: true
+      candidate:
+        description: Full candidate commit ID for the exact diff check
+        type: string
+        required: true
+  push:
+    branches: ['checkpoint/toolkit-audit-*']
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    if: >-
+      github.repository == 'anjvsmara/NuvioMobile' &&
+      ((github.event_name == 'workflow_dispatch' &&
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
+       (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/checkpoint/toolkit-audit-') &&
+        contains(github.event.head_commit.message, '[extra-toolkit-audit]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout trusted tooling revision only
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+          sparse-checkout: tools/extra-merge
+      - name: Fetch verified public pins and run read-only audit
+        env:
+          BASE_TAG: ${{ inputs.base_tag }}
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+          BASE: ${{ inputs.base }}
+          UPSTREAM: ${{ inputs.upstream }}
+          EXTRA: ${{ inputs.extra }}
+          INTEGRATION: ${{ inputs.integration }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: python3 tools/extra-merge/workflow_audit.py
+      - name: Upload audit metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: extra-merge-audit
+          path: ${{ runner.temp }}/extra-merge-report/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Check exact candidate diff gate after report upload
+        shell: bash
+        run: |
+          python3 -c 'import json, os, pathlib, sys; p = pathlib.Path(os.environ["RUNNER_TEMP"]) / "extra-merge-report/audit.json"; sys.exit(0 if json.loads(p.read_text())["candidate_diff_gate"] == "pass" else "Exact candidate diff gate failed; see audit artifact.")'

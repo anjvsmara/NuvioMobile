@@ -1,0 +1,473 @@
+{
+  "schema_version": 1,
+  "features": [
+    {
+      "id": "theme-presentation",
+      "protected": false,
+      "paths": [
+        "*/core/ui/Theme*.kt",
+        "*/core/ui/*Glass*.kt",
+        "*/core/ui/*Badge*.kt",
+        "*/features/settings/*Appearance*.kt",
+        "*/core/ui/*Theme*.kt",
+        "*/core/ui/Gradients.kt",
+        "*/features/settings/*Theme*.kt",
+        "*/core/ui/*WatchedBadge*.kt",
+        "*/*WatchedBadge*.kt",
+        "*/core/ui/PosterCardStyle*.kt",
+        "*/core/ui/ShelfComponents.kt",
+        "*/*FloatingNavigationBar*.kt"
+      ],
+      "hooks": [
+        "*/features/home/HomeScreen.kt",
+        "*/features/details/MetaDetailsScreen.kt",
+        "*/features/library/LibraryScreen.kt",
+        "*/MainAppContent.kt",
+        "*/core/ui/PosterActionSheet.kt",
+        "*/features/membership/*"
+      ],
+      "invariants": [
+        "Keep contrast, Custom and supporter theme access"
+      ],
+      "targeted_checks": [
+        "Check Enhanced and standard themes, AMOLED and focus states"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "calendar",
+      "protected": true,
+      "paths": [
+        "*/features/calendar/*"
+      ],
+      "hooks": [
+        "*/CalendarDestination.kt",
+        "*/CalendarSelectionGate.kt",
+        "*/AppNavigation.kt",
+        "*/features/details/MetaDetailsRepository.kt",
+        "*/MainAppContent.kt",
+        "*/AppNavigationSupport.kt",
+        "*/features/library/LibraryReleaseCalendar.kt",
+        "*/core/time/EpisodeReleaseDate*.kt"
+      ],
+      "invariants": [
+        "Retain scoped runtime/cache, owner lease, scroll anchors, Today and spoiler blur"
+      ],
+      "targeted_checks": [
+        "Exercise Calendar profile A-B-A, offline readiness and Agenda positioning"
+      ],
+      "depends_on": [
+        "anilist",
+        "poster-and-episodes",
+        "profile-and-metadata"
+      ]
+    },
+    {
+      "id": "poster-and-episodes",
+      "protected": true,
+      "paths": [
+        "*/core/poster/*",
+        "*/features/details/components/*EpisodeNavigation*.kt",
+        "*/features/details/components/*Jump*.kt",
+        "*/features/details/components/*Rating*.kt",
+        "*/core/ui/*Artwork*.kt",
+        "*/features/tmdb/*",
+        "*/core/ui/PosterZoomActionOverlay.kt",
+        "*/features/home/components/*Poster*.kt"
+      ],
+      "hooks": [
+        "*/features/details/MetaDetailsScreen.kt",
+        "*/TmdbMetadataService.kt",
+        "*/features/home/HomeScreen.kt",
+        "*/core/ui/PosterActionSheet.kt",
+        "*/features/downloads/DownloadArtwork.kt",
+        "*/features/details/components/DetailActionButtons.kt",
+        "*/features/details/components/DetailFloatingHeader.kt",
+        "*/features/collection/FolderDetailScreen.kt",
+        "*/features/catalog/CatalogScreen.kt",
+        "*/PosterCustomizationSettingsPage.kt"
+      ],
+      "invariants": [
+        "Keep original artwork fallback, episode selection, raw availability and spoiler guards"
+      ],
+      "targeted_checks": [
+        "Check poster fallback, Jump search/pagination and TMDB rating parity"
+      ],
+      "depends_on": [
+        "profile-and-metadata"
+      ]
+    },
+    {
+      "id": "stream-presentation",
+      "protected": true,
+      "paths": [
+        "*/features/streams/*"
+      ],
+      "hooks": [
+        "*/features/details/MetaDetailsScreen.kt",
+        "*/features/player/PlayerScreenRuntimeSourceActions.kt",
+        "*/features/servers/*"
+      ],
+      "invariants": [
+        "Keep stream selection, availability and original artwork fallback"
+      ],
+      "targeted_checks": [
+        "Check stream artwork fallback, selection and resume"
+      ],
+      "depends_on": [
+        "poster-and-episodes",
+        "profile-and-metadata"
+      ]
+    },
+    {
+      "id": "player-ui",
+      "protected": true,
+      "paths": [
+        "*/features/player/*",
+        "androidApp/src/*/kotlin/*player*",
+        "*/features/playback/*",
+        "*/features/audiosync/*",
+        "*/SubtitlePlaybackTests.swift"
+      ],
+      "hooks": [
+        "*/features/watchprogress/*",
+        "*/features/settings/*Playback*.kt",
+        "*/features/streams/*",
+        "*/features/downloads/DownloadWatchStatus.kt"
+      ],
+      "invariants": [
+        "Preserve playback, resume, tracking and accessibility"
+      ],
+      "targeted_checks": [
+        "Exercise playback, resume, Continue Watching and control parity"
+      ],
+      "depends_on": [
+        "stream-presentation",
+        "profile-and-metadata",
+        "continue-watching",
+        "usenet"
+      ]
+    },
+    {
+      "id": "diagnostics",
+      "protected": true,
+      "paths": [
+        "*/features/settings/DebugLog*.kt",
+        "*/core/*/*DebugLog*.kt",
+        "*/*StartupDiagnostics*.kt"
+      ],
+      "hooks": [
+        "*/features/details/MetaDetailsRepository.kt",
+        "*/features/calendar/CalendarRuntimeRepository.kt"
+      ],
+      "invariants": [
+        "Keep redaction and debug-off behavior"
+      ],
+      "targeted_checks": [
+        "Check lazy export, redaction and debug-off parity"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "anilist",
+      "protected": true,
+      "paths": [
+        "*/features/anilist/*",
+        "*/*AniList*.kt"
+      ],
+      "hooks": [
+        "*/features/calendar/CalendarRuntimeRepository.kt",
+        "*/features/watchprogress/*",
+        "*/features/settings/*Tracking*.kt",
+        "*/features/tracking/*",
+        "*/features/library/LibraryMembershipLookup.kt"
+      ],
+      "invariants": [
+        "Keep effective tracking source, profile ownership and raw availability"
+      ],
+      "targeted_checks": [
+        "Exercise AniList fixture account A-B-A, cancellation and out-of-order completion"
+      ],
+      "depends_on": [
+        "profile-and-metadata",
+        "auth-and-profiles"
+      ]
+    },
+    {
+      "id": "profile-and-metadata",
+      "protected": true,
+      "paths": [
+        "*/features/profiles/*",
+        "*/features/profile/*",
+        "*/features/watchprogress/*",
+        "*/features/continuewatching/*",
+        "*/*Simkl*.kt",
+        "*/*SIMKL*.kt",
+        "*/*Notification*.kt",
+        "*/features/details/*Meta*.kt",
+        "*/core/network/*HttpCache*.kt",
+        "*/features/metadata/*",
+        "*/features/notifications/*",
+        "*/features/servers/*"
+      ],
+      "hooks": [
+        "*/features/details/MetaDetailsRepository.kt",
+        "*/features/home/HomeScreen.kt",
+        "*/TmdbMetadataService.kt",
+        "*/AppNavigation.kt",
+        "*/MainAppContent.kt",
+        "*/core/sync/*",
+        "*/features/library/LibraryRepository.kt"
+      ],
+      "invariants": [
+        "Preserve login, owner/account/backend/profile/generation, metadata scope, cache and cancellation"
+      ],
+      "targeted_checks": [
+        "Check auth/profile A-B-A and stale metadata or tracking publication with fixtures"
+      ],
+      "depends_on": [
+        "auth-and-profiles"
+      ]
+    },
+    {
+      "id": "distribution",
+      "protected": true,
+      "paths": [
+        "androidApp/*",
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle/*",
+        ".github/workflows/*",
+        "*/*Updater*.kt",
+        "store-beta.json",
+        "store.json",
+        "gradle.properties",
+        "gradlew*",
+        "*/features/updater/*",
+        "*/features/settings/UpdateChannelSettings.kt",
+        "*/src/*/res/xml/updater_file_paths.xml"
+      ],
+      "hooks": [
+        "*/AboutSettingsPage.kt",
+        "*/AndroidManifest.xml",
+        "composeApp/build.gradle.kts",
+        "*/LicensesAttributionsPage.kt",
+        "*/core/build/AppFeaturePolicy*.kt",
+        "*/Version.xcconfig"
+      ],
+      "invariants": [
+        "Keep package ID, permanent signer, updater, versionCode and distribution variants"
+      ],
+      "targeted_checks": [
+        "Review packaging and updater contract; preserve signed-candidate gates"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "auth-and-profiles",
+      "protected": true,
+      "paths": [
+        "*/core/auth/*",
+        "*/core/sync/*",
+        "*/core/storage/*Profile*.kt",
+        "*/features/profiles/*",
+        "*/features/auth/*",
+        "*/core/network/ServerConfiguration*.kt"
+      ],
+      "hooks": [
+        "*/MainAppContent.kt",
+        "*/AppNavigationSupport.kt",
+        "*/TrackingSources.kt",
+        "*/ApiHttpClient*.kt",
+        "*/MainViewController.kt",
+        "iosApp/iosApp/ContentView.swift"
+      ],
+      "invariants": [
+        "Preserve profile, backend, generation, owner, credentials and session guards"
+      ],
+      "targeted_checks": [
+        "Check fixture auth A-B-A, profile switch, restart, logout and late publication"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "simkl-and-tracking",
+      "protected": true,
+      "paths": [
+        "*/features/simkl/*",
+        "*/features/tracking/*",
+        "*/features/trakt/*",
+        "*/features/mdblist/*"
+      ],
+      "hooks": [
+        "*/features/library/*Membership*.kt",
+        "*/SimklIdResolver.kt",
+        "*/features/settings/*Tracking*.kt",
+        "*/features/watchprogress/*"
+      ],
+      "invariants": [
+        "Preserve SIMKL owner/session provenance, effective tracking source and disabled provider boundaries"
+      ],
+      "targeted_checks": [
+        "Exercise SIMKL fixture sessions, tracking source selection and cancellation"
+      ],
+      "depends_on": [
+        "auth-and-profiles"
+      ]
+    },
+    {
+      "id": "bookmark-and-library",
+      "protected": true,
+      "paths": [
+        "*/features/library/*",
+        "*/CloudLibraryRepository.kt",
+        "*/LibraryToolbarItem.kt",
+        "*/Bookmark.imageset/*",
+        "*/*Bookmark*Test.kt"
+      ],
+      "hooks": [
+        "*/MainAppContent.kt",
+        "*/PosterActionSheet.kt",
+        "*/features/anilist/*Membership*.kt",
+        "*/features/simkl/*Membership*.kt",
+        "*/*WatchedBadge*.kt"
+      ],
+      "invariants": [
+        "Preserve local and remote bookmark provenance and watched badge priority"
+      ],
+      "targeted_checks": [
+        "Check Bookmark fixture owner A-B-A, remote NONE fallback and watched priority"
+      ],
+      "depends_on": [
+        "auth-and-profiles",
+        "anilist",
+        "simkl-and-tracking"
+      ]
+    },
+    {
+      "id": "continue-watching",
+      "protected": true,
+      "paths": [
+        "*/features/watchprogress/*",
+        "*/*ContinueWatching*.kt",
+        "*/CachedNextUpRelease.kt"
+      ],
+      "hooks": [
+        "*/HomeScreen.kt",
+        "*/features/player/*",
+        "*/TrackingSources.kt",
+        "*/MainAppContent.kt",
+        "*/features/watched/*"
+      ],
+      "invariants": [
+        "Preserve resume, raw release and availability, profile history and mutation ordering"
+      ],
+      "targeted_checks": [
+        "Check Continue Watching resume, profile switch, watched update and raw availability"
+      ],
+      "depends_on": [
+        "auth-and-profiles",
+        "simkl-and-tracking",
+        "profile-and-metadata"
+      ]
+    },
+    {
+      "id": "downloads",
+      "protected": true,
+      "paths": [
+        "*/features/downloads/*",
+        "*/DownloadsDestinations.kt",
+        "*/*Download*Test*.kt"
+      ],
+      "hooks": [
+        "*/StreamsScreen.kt",
+        "*/*ServerStreams*.kt",
+        "*/MainAppContent.kt",
+        "*/AndroidManifest.xml"
+      ],
+      "invariants": [
+        "Preserve account isolation, filename and credential handling, transfer cancellation and provider activation boundaries"
+      ],
+      "targeted_checks": [
+        "Check filename fixtures, profile switch, cancel/restart and credential redaction"
+      ],
+      "depends_on": [
+        "auth-and-profiles"
+      ]
+    },
+    {
+      "id": "usenet",
+      "protected": true,
+      "paths": [
+        "*/features/usenet/*",
+        "*/features/settings/Usenet*.kt",
+        "*/composeResources/*/strings_usenet.xml",
+        "native/*",
+        "usenet/*",
+        "*/nativeInterop/cinterop/*usenet*.def"
+      ],
+      "hooks": [
+        "*/features/streams/*",
+        "*/SettingsScreen.kt",
+        "*/core/network/*HttpClient*.kt"
+      ],
+      "invariants": [
+        "Preserve parser/ranking parity, stats scope, native protocol and sidecar redaction"
+      ],
+      "targeted_checks": [
+        "Exercise Usenet fixture ranking, parser, reconnect/cancel and redaction"
+      ],
+      "depends_on": [
+        "auth-and-profiles"
+      ]
+    },
+    {
+      "id": "build-and-dependencies",
+      "protected": true,
+      "paths": [
+        "*.gradle",
+        "*.gradle.kts",
+        "gradle/*",
+        "gradle.properties",
+        "gradlew*",
+        "*.versions.toml",
+        ".gitmodules",
+        ".github/actions/*",
+        "*/Package.resolved",
+        "*/Podfile.lock",
+        "*/project.pbxproj",
+        "scripts/prepare-ios-dependencies.sh"
+      ],
+      "hooks": [
+        "*/AndroidManifest.xml",
+        "*/proguard-rules.pro"
+      ],
+      "invariants": [
+        "Keep pinned toolchain and dependency provenance, KMP variants and Android host gates"
+      ],
+      "targeted_checks": [
+        "Review Android dependency graph, variants, locks and build/host gate compatibility"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "resources",
+      "protected": false,
+      "paths": [
+        "*/composeResources/*",
+        "*/src/*/res/*",
+        "*/Assets.xcassets/*"
+      ],
+      "hooks": [
+        "*/MainAppContent.kt"
+      ],
+      "invariants": [
+        "Keep resource identifiers, localizations and platform packaging compatible"
+      ],
+      "targeted_checks": [
+        "Check Android resource compile and locale fallback"
+      ],
+      "depends_on": []
+    }
+  ]
+}
