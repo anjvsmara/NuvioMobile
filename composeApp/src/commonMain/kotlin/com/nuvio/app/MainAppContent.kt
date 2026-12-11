@@ -92,6 +92,7 @@ import com.nuvio.app.features.addons.AddAddonResult
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.addons.isWaitingForFirstEnabledManifest
+import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.cloud.CloudLibraryContentType
@@ -321,13 +322,29 @@ internal fun MainAppContent(
             PosterCardStyleRepository.ensureLoaded()
             PosterCardStyleRepository.uiState
         }.collectMappedAsState { it.showLibraryBadge }
+        val aniListBadgeEvidence = AniListTracker.sync.bookmarkEvidence.collectAsStateWithLifecycle().value
+        val aniListBadgeState = AniListTracker.sync.state.collectAsStateWithLifecycle().value
+        val aniListBadgeAuth = AniListTracker.authState.collectAsStateWithLifecycle().value
         val libraryMembershipLookup = remember(
             libraryBadgeState, libraryBadgeSelection, requestedLibrarySourceForBadge, showLibraryBadge,
+            aniListBadgeEvidence, aniListBadgeState, aniListBadgeAuth,
         ) {
             if (showLibraryBadge && libraryBadgeSelection != null && requestedLibrarySourceForBadge == LibrarySourceMode.LOCAL) {
                 guardedLibraryMembershipLookup(
                     LibraryRepository.membershipLookup(libraryBadgeSelection, libraryBadgeState),
                 ) { PosterCardStyleRepository.uiState.value.showLibraryBadge }
+            } else if (showLibraryBadge && libraryBadgeSelection != null &&
+                requestedLibrarySourceForBadge == LibrarySourceMode.ANILIST &&
+                libraryBadgeState.sourceMode == LibrarySourceMode.ANILIST && libraryBadgeState.isLoaded
+            ) {
+                guardedLibraryMembershipLookup(
+                    AniListTracker.sync.bookmarkLookup(libraryBadgeSelection, aniListBadgeEvidence, aniListBadgeState),
+                ) {
+                    CalendarRuntimeRepository.isReady(libraryBadgeSelection) &&
+                        TrackingSettingsRepository.uiState.value.librarySourceMode == LibrarySourceMode.ANILIST &&
+                        LibraryRepository.uiState.value === libraryBadgeState &&
+                        PosterCardStyleRepository.uiState.value.showLibraryBadge
+                }
             } else {
                 LibraryMembershipLookup.NONE
             }

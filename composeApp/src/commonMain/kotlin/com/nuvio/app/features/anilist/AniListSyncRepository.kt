@@ -1,5 +1,8 @@
 package com.nuvio.app.features.anilist
 
+import com.nuvio.app.features.calendar.CalendarSelection
+import com.nuvio.app.features.library.LibraryMembershipLookup
+import com.nuvio.app.features.library.guardedLibraryMembershipLookup
 import com.nuvio.app.features.simkl.SimklAnimeIdPreference
 import com.nuvio.app.features.tracking.TrackingRefreshGate
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
@@ -45,7 +48,10 @@ class AniListSyncRepository internal constructor(
     private val mappingMutex = Mutex()
     private val gate = TrackingRefreshGate()
     internal var afterRefresh: (suspend (AniListAuthScope) -> Unit)? = null
+    internal var bookmarkSelection: () -> CalendarSelection? = { null }
     private val mutableState = MutableStateFlow(AniListSyncState())
+    private val mutableBookmarkEvidence = MutableStateFlow<AniListBookmarkEvidence?>(null)
+    internal val bookmarkEvidence = mutableBookmarkEvidence.asStateFlow()
     private val mutableProjection = MutableStateFlow(AniListProjectionState())
     private val mutableLocalPlayback = MutableStateFlow<List<WatchProgressEntry>>(emptyList())
     private var localPlaybackScope: AniListAuthScope? = null
@@ -87,6 +93,24 @@ class AniListSyncRepository internal constructor(
         }
     }
 
+    internal fun bookmarkLookup(
+        selection: CalendarSelection,
+        evidence: AniListBookmarkEvidence?,
+        capturedState: AniListSyncState,
+    ): LibraryMembershipLookup {
+        val snapshot = capturedState.snapshot ?: return LibraryMembershipLookup.NONE
+        val proof = evidence ?: return LibraryMembershipLookup.NONE
+        fun current(): Boolean =
+            mutableBookmarkEvidence.value === proof &&
+                mutableState.value.snapshot === snapshot &&
+                matchesCurrent(proof.scope) &&
+                auth.accessToken() != null &&
+                proof.accepts(bookmarkSelection(), auth.state.value, mutableState.value) &&
+                proof.selection == selection
+        if (!current()) return LibraryMembershipLookup.NONE
+        return guardedLibraryMembershipLookup(snapshot.libraryMembershipLookup(proof.viewerId), ::current)
+    }
+
     fun currentScope(): AniListAuthScope = auth.scope().also { checkScope(it) }
 
     fun currentSnapshot(): AniListSyncSnapshot? = mutableState.value.takeIf { matchesCurrent(it.scope) }?.snapshot
@@ -120,6 +144,8 @@ class AniListSyncRepository internal constructor(
             mutex.withLock {
                 checkScope(scope)
                 val attemptedAt = now()
+                val bookmarkOwner = bookmarkSelection()?.takeIf { it.profileId == scope.profileId }
+                mutableBookmarkEvidence.value = null
                 try {
                     val viewerId = ensureViewer(scope)
                     val previous = loadCurrent() ?: return@withLock
@@ -136,6 +162,15 @@ class AniListSyncRepository internal constructor(
                     )
                     commit(scope, next)
                     mutableState.value = mutableState.value.copy(isLoading = false, attemptedAtEpochMs = attemptedAt)
+                    val published = mutableState.value.snapshot
+                    if (bookmarkOwner != null && bookmarkSelection() == bookmarkOwner &&
+                        matchesCurrent(scope) && viewerId > 0L && auth.state.value.viewer?.id == viewerId &&
+                        published != null && published.viewerId == viewerId && published.entries == entries
+                    ) {
+                        mutableBookmarkEvidence.value = AniListBookmarkEvidence(
+                            bookmarkOwner, scope, viewerId, published.entries,
+                        )
+                    }
                 } catch (error: CancellationException) {
                     if (matchesCurrent(scope)) mutableState.value = mutableState.value.copy(isLoading = false)
                     throw error
@@ -313,6 +348,9 @@ class AniListSyncRepository internal constructor(
         storage.save(scope.profileId, payload) { checkScope(scope) }
         checkScope(scope)
         mutableProjection.value = AniListProjectionState(scope, projection)
+        if (mutableBookmarkEvidence.value?.entries !== snapshot.entries) {
+            mutableBookmarkEvidence.value = null
+        }
         mutableState.value = mutableState.value.copy(scope = scope, snapshot = snapshot)
     }
 
@@ -412,6 +450,7 @@ class AniListSyncRepository internal constructor(
         scope != null && scope.profileId == activeProfileId.value && auth.isCurrent(scope)
 
     private fun clearPublished() {
+        mutableBookmarkEvidence.value = null
         persistJob?.cancel()
         mutableProjection.value = AniListProjectionState()
         mutableLocalPlayback.value = emptyList()

@@ -1,5 +1,6 @@
 package com.nuvio.app.features.anilist
 
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.tracking.TrackingAuthProvider
 import com.nuvio.app.features.tracking.TrackingCapability
@@ -26,7 +27,9 @@ object AniListTracker : TrackingAuthProvider {
     internal val api = AniListApiClient(store)
     internal val airingSchedules = AniListAiringSchedules(api::airingSchedule)
     private val resolver = AniListIdResolver(api)
-    val sync = AniListSyncRepository(PlatformAniListSyncStorage, store, api, resolver, activeProfile, coroutineScope)
+    val sync = AniListSyncRepository(PlatformAniListSyncStorage, store, api, resolver, activeProfile, coroutineScope).also {
+        it.bookmarkSelection = { CalendarRuntimeRepository.selection.value }
+    }
     val writes = AniListTrackingWrites(sync, api, resolver)
     val progressProvider = AniListTrackingProgressProvider(sync, store, activeProfile, coroutineScope, ::ensureLoaded)
     val watchedProvider = AniListWatchedSyncAdapter(sync, writes, store, activeProfile)
