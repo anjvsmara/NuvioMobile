@@ -188,8 +188,9 @@ class AniListTrackingWrites internal constructor(
                     current.status == AniListListStatus.COMPLETED -> AniListListStatus.PLANNING
                     else -> current.status
                 }
+                val bookmarkReceipt = sync.bookmarkEvidence.value
                 val saved = api.saveEntry(scope, mediaId, status = nextStatus, progress = nextProgress)
-                sync.applyEntry(scope, saved, media)
+                sync.applyEntry(scope, saved, media, bookmarkReceipt)
             }
         }
         return TrackingMutationResult(attemptedCount = items.size, notFoundCount = notFound)
@@ -249,8 +250,9 @@ class AniListTrackingWrites internal constructor(
             else -> null
         }
         if (current?.status == status && progress == null) return
+        val bookmarkReceipt = sync.bookmarkEvidence.value
         val saved = api.saveEntry(scope, mediaId, status = status, progress = progress)
-        sync.applyEntry(scope, saved, media)
+        sync.applyEntry(scope, saved, media, bookmarkReceipt)
     }
 
     internal suspend fun deleteEntry(scope: AniListAuthScope, mediaId: Long) = writeLock.withLock {
@@ -261,14 +263,16 @@ class AniListTrackingWrites internal constructor(
         cancelOlderPending(scope, mediaId)
         val (_, current) = currentEntry(scope, mediaId) ?: return
         current ?: return
-        api.deleteEntry(scope, current.id)
-        sync.removeEntry(scope, mediaId)
+        val bookmarkReceipt = sync.bookmarkEvidence.value
+        val deleted = api.deleteEntry(scope, current.id)
+        sync.removeEntry(scope, mediaId, bookmarkReceipt.takeIf { deleted })
     }
 
     internal suspend fun setScore(scope: AniListAuthScope, mediaId: Long, scoreRaw: Int) {
         writeLock.withLock {
             val (media, current) = currentEntry(scope, mediaId) ?: throw AniListNotFoundException("AniList media not found")
             if (current == null && scoreRaw <= 0) return
+            val bookmarkReceipt = sync.bookmarkEvidence.value
             val saved = api.saveEntry(
                 scope,
                 mediaId,
@@ -276,7 +280,7 @@ class AniListTrackingWrites internal constructor(
                 progress = if (current == null && media.totalEpisodeCount() > 0) media.totalEpisodeCount() else null,
                 scoreRaw = scoreRaw,
             )
-            sync.applyEntry(scope, saved, media)
+            sync.applyEntry(scope, saved, media, bookmarkReceipt)
         }
     }
 
@@ -305,9 +309,10 @@ class AniListTrackingWrites internal constructor(
         var status = AniListListStatus.CURRENT
         if (current?.status == AniListListStatus.REPEATING) status = AniListListStatus.REPEATING
         if (total > 0 && progress >= total) status = AniListListStatus.COMPLETED
+        val bookmarkReceipt = sync.bookmarkEvidence.value
         val saved = api.saveEntry(scope, media.id, status = status, progress = progress)
         if (saved.progress < progress) throw AniListApiException(200, message = "AniList did not confirm progress")
-        sync.applyEntry(scope, saved, media)
+        sync.applyEntry(scope, saved, media, bookmarkReceipt)
         return saved.copy(media = media)
     }
 

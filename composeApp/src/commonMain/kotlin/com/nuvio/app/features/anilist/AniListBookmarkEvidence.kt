@@ -9,6 +9,19 @@ internal class AniListBookmarkEvidence(
     val viewerId: Long,
     val entries: List<AniListEntry>,
 ) {
+    /** Only a caller holding the exact pre-request proof may advance a confirmed receipt. */
+    fun advanceAfterConfirmedMutation(
+        active: CalendarSelection?,
+        auth: AniListAuthState,
+        state: AniListSyncState,
+        next: AniListSyncSnapshot,
+    ): AniListBookmarkEvidence? {
+        if (!accepts(active, auth, state) || next.viewerId != viewerId ||
+            next.checkedAtEpochMs != state.snapshot?.checkedAtEpochMs
+        ) return null
+        return AniListBookmarkEvidence(selection, scope, viewerId, next.entries)
+    }
+
     fun accepts(
         active: CalendarSelection?,
         auth: AniListAuthState,

@@ -197,12 +197,18 @@ class AniListSyncRepository internal constructor(
     internal suspend fun <T> mutate(
         scope: AniListAuthScope,
         block: suspend (AniListSyncSnapshot) -> Pair<AniListSyncSnapshot, T>,
+    ): T = mutateWithBookmarkReceipt(scope, null, block)
+
+    private suspend fun <T> mutateWithBookmarkReceipt(
+        scope: AniListAuthScope,
+        bookmarkReceipt: AniListBookmarkEvidence?,
+        block: suspend (AniListSyncSnapshot) -> Pair<AniListSyncSnapshot, T>,
     ): T = withContext(Dispatchers.Default) {
         mutex.withLock {
             checkScope(scope)
             val previous = loadCurrent() ?: throw AniListAuthException(AniListAuthError.AUTHORIZATION_REVOKED)
             val (next, result) = block(previous)
-            if (next != previous) commit(scope, next)
+            if (next != previous) commit(scope, next, bookmarkReceipt)
             result
         }
     }
@@ -212,8 +218,18 @@ class AniListSyncRepository internal constructor(
         return ensureViewer(scope).also { checkScope(scope) }
     }
 
-    internal suspend fun applyEntry(scope: AniListAuthScope, entry: AniListEntry, media: AniListMedia?) {
-        mutate(scope) { snapshot ->
+    internal suspend fun applyEntry(
+        scope: AniListAuthScope,
+        entry: AniListEntry,
+        media: AniListMedia?,
+        bookmarkReceipt: AniListBookmarkEvidence? = null,
+    ) {
+        val confirmed = bookmarkReceipt?.takeIf {
+            entry.id > 0L && entry.mediaId > 0L &&
+                (entry.media ?: media)?.id == entry.mediaId &&
+                aniListStatusDefinitionFor(entry.status) != null
+        }
+        mutateWithBookmarkReceipt(scope, confirmed) { snapshot ->
             val existing = snapshot.entries.firstOrNull { it.mediaId == entry.mediaId }
             val merged = entry.copy(media = entry.media ?: media ?: existing?.media)
             val entries = if (existing == null) {
@@ -226,8 +242,12 @@ class AniListSyncRepository internal constructor(
         resolveMappingsAsync(scope)
     }
 
-    internal suspend fun removeEntry(scope: AniListAuthScope, mediaId: Long) {
-        mutate(scope) { snapshot ->
+    internal suspend fun removeEntry(
+        scope: AniListAuthScope,
+        mediaId: Long,
+        bookmarkReceipt: AniListBookmarkEvidence? = null,
+    ) {
+        mutateWithBookmarkReceipt(scope, bookmarkReceipt) { snapshot ->
             snapshot.copy(entries = snapshot.entries.filterNot { it.mediaId == mediaId }) to Unit
         }
     }
@@ -328,7 +348,11 @@ class AniListSyncRepository internal constructor(
         return usable
     }
 
-    private suspend fun commit(scope: AniListAuthScope, snapshot: AniListSyncSnapshot) {
+    private suspend fun commit(
+        scope: AniListAuthScope,
+        snapshot: AniListSyncSnapshot,
+        bookmarkReceipt: AniListBookmarkEvidence? = null,
+    ) {
         checkScope(scope)
         val previous = mutableProjection.value
         val projection = if (previous.scope == scope && previous.projection.snapshot.entries === snapshot.entries &&
@@ -348,10 +372,19 @@ class AniListSyncRepository internal constructor(
         storage.save(scope.profileId, payload) { checkScope(scope) }
         checkScope(scope)
         mutableProjection.value = AniListProjectionState(scope, projection)
-        if (mutableBookmarkEvidence.value?.entries !== snapshot.entries) {
+        val previousProof = mutableBookmarkEvidence.value
+        val replacement = if (previousProof != null && previousProof === bookmarkReceipt) {
+            previousProof.advanceAfterConfirmedMutation(bookmarkSelection(), auth.state.value, mutableState.value, snapshot)
+        } else null
+        if (previousProof?.entries !== snapshot.entries) {
             mutableBookmarkEvidence.value = null
         }
         mutableState.value = mutableState.value.copy(scope = scope, snapshot = snapshot)
+        if (replacement != null && matchesCurrent(scope) &&
+            replacement.accepts(bookmarkSelection(), auth.state.value, mutableState.value)
+        ) {
+            mutableBookmarkEvidence.value = replacement
+        }
     }
 
     private fun refreshMappingsAsync() {

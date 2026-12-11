@@ -14,6 +14,9 @@ import com.nuvio.app.features.simkl.SimklListStatus
 import com.nuvio.app.features.simkl.SimklMedia
 import com.nuvio.app.features.simkl.SimklMediaType
 import com.nuvio.app.features.simkl.validatedBookmarkEntries
+import com.nuvio.app.features.simkl.decodeSimklBookmarkCategory
+import com.nuvio.app.features.simkl.collectSimklBookmarkCategories
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
@@ -43,6 +46,58 @@ class RemoteBookmarkEvidenceTest {
         assertFalse(proof.accepts(selection, auth, state.copy(snapshot = snapshot.copy(entries = entries.map { it.copy() }))))
         assertFalse(proof.accepts(selection, auth, state.copy(snapshot = snapshot.copy(checkedAtEpochMs = null))))
         assertFalse(proof.accepts(selection, auth, state.copy(isLoading = true)))
+    }
+
+    @Test
+    fun confirmedAniListReceiptCanAdvanceOnlyCurrentProof() {
+        val next = snapshot.copy(entries = entries + AniListEntry(id = 2, mediaId = 43))
+        val advanced = proof.advanceAfterConfirmedMutation(selection, auth, state, next)
+        assertTrue(advanced != null)
+        assertTrue(advanced.accepts(selection, auth, state.copy(snapshot = next)))
+        assertFalse(proof.accepts(selection, auth, state.copy(snapshot = next)))
+        assertNull(proof.advanceAfterConfirmedMutation(selection.copy(generation = 2), auth, state, next))
+        assertNull(proof.advanceAfterConfirmedMutation(selection, auth.copy(viewer = AniListViewer(id = 8)), state, next))
+        assertNull(proof.advanceAfterConfirmedMutation(selection, auth, state.copy(isLoading = true), next))
+        assertNull(proof.advanceAfterConfirmedMutation(selection, auth, state, next.copy(viewerId = 8)))
+        assertNull(proof.advanceAfterConfirmedMutation(selection, auth, state, next.copy(checkedAtEpochMs = 2)))
+    }
+
+    @Test
+    fun perTypeSimklResponseDistinguishesDocumentedEmptyFromError() {
+        val type = SimklMediaType.SHOWS
+        assertEquals(emptyList(), decodeSimklBookmarkCategory("{}", type))
+        assertEquals(emptyList(), decodeSimklBookmarkCategory("null", type))
+        assertEquals(emptyList(), decodeSimklBookmarkCategory("""{"shows":[]}""", type))
+        assertEquals(1, decodeSimklBookmarkCategory("""{"shows":[{"status":"plantowatch","show":{"ids":{"simkl":42}}}]}""", type)?.size)
+        for (body in listOf("", "[]", """{"shows":null}""", """{"movies":[]}""",
+            """{"error":"rate_limit"}""", """{"shows":[],"error":"partial"}""",
+            """{"shows":[{"status":"unknown","show":{"ids":{"simkl":42}}}]}""",
+            """{"shows":[{"status":"plantowatch","show":{"ids":{"simkl":42,"imdb":{}}}}]}""")
+        ) assertNull(decodeSimklBookmarkCategory(body, type))
+    }
+
+    @Test
+    fun simklCollectionStopsOnInvalidResponseOrScopeChange() = runTest {
+        val calls = mutableListOf<SimklMediaType>()
+        assertEquals(emptyList(), collectSimklBookmarkCategories({ true }) {
+            calls += it
+            "{}"
+        })
+        assertEquals(SimklMediaType.entries.toList(), calls)
+        calls.clear()
+        assertNull(collectSimklBookmarkCategories({ true }) {
+            calls += it
+            """{"error":"partial"}"""
+        })
+        assertEquals(1, calls.size)
+        calls.clear()
+        var current = true
+        assertNull(collectSimklBookmarkCategories({ current }) {
+            calls += it
+            current = false
+            "{}"
+        })
+        assertEquals(1, calls.size)
     }
 
     private val row = SimklLibraryEntry(

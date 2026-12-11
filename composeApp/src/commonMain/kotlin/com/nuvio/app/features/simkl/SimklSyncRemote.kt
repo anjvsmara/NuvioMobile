@@ -78,6 +78,21 @@ internal class SimklApiSyncRemote(
         ).body.decodeAllItems()
     }
 
+    /**
+     * Staged presentation-only read. Caller must first check activities and
+     * establish a fresh account/session guard. Never imports into sync storage.
+     */
+    internal suspend fun fetchBookmarkCategories(isCurrent: () -> Boolean): List<SimklLibraryEntry>? =
+        collectSimklBookmarkCategories(isCurrent) { type ->
+            client.execute(
+                SimklApiRequest(
+                    method = SimklHttpMethod.GET,
+                    path = "/sync/all-items/${type.apiValue}",
+                    retryPolicy = SimklRetryPolicy.NEVER,
+                ),
+            ).body
+        }
+
     override suspend fun fetchPlayback(): List<SimklPlaybackSession> =
         client.execute(
             SimklApiRequest(
