@@ -7,7 +7,8 @@ import re
 import tempfile
 import time
 
-from replay_v3 import SHA, canonical, git
+from advisory_v32 import advise
+from replay_v3 import SHA, canonical, git, tree
 from review_v31 import digest, draft_ledger, review_plan
 
 TAG = re.compile(r"(\d+)\.(\d+)\.(\d+)-beta\.(\d+)\Z")
@@ -75,6 +76,21 @@ def report(repo, config, catalog):
     return prepared, summary
 
 
+def advisory_report(repo, prepared, catalog, request=None):
+    """Recompute the pinned plan before producing separate, non-authoritative advice."""
+    if git(repo, "rev-parse", "--is-bare-repository").strip() != b"true":
+        raise ValueError("advisory requires a bare repository")
+    pins = prepared["pins"]
+    if prepared != review_plan(repo, pins, catalog, prepared["additional"]):
+        raise ValueError("advisory plan mismatch")
+    trees = {role: tree(repo, pin) for role, pin in pins.items()}
+    if request is None:
+        # Public CI uses structural evidence only. Private review inputs stay local.
+        request = dict(schema=1, plan_sha256=digest(prepared), edges=[],
+                       debt=dict(base=pins["base"], extra=pins["extra"], entries=[]))
+    return advise(prepared, trees, request)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", type=Path, required=True)
@@ -87,9 +103,15 @@ def main():
         repo = Path(tmp)
         prepare(repo, config)
         prepared, summary = report(repo, config, catalog)
+        advice = advisory_report(repo, prepared, catalog)
+    summary["advisory"] = dict(groups=len(advice["groups"]), edges=len(advice["edges"]),
+                               queues=dict(Counter(g["queue"] for g in advice["groups"])),
+                               linked_paths=len({e[k] for e in advice["edges"] for k in ("a", "b")}),
+                               sha256=digest(advice), approval=advice["approval"])
     summary["elapsed_seconds"] = round(time.monotonic() - start, 3)
     args.output.mkdir(parents=True, exist_ok=False)
     (args.output / "plan.json").write_bytes(canonical(prepared))
+    (args.output / "advisory.json").write_bytes(canonical(advice))
     (args.output / "draft-bundle.json").write_bytes(canonical(dict(plan=prepared, ledger=draft_ledger(prepared))))
     (args.output / "summary.json").write_bytes(canonical(summary))
     print(json.dumps(summary, sort_keys=True))

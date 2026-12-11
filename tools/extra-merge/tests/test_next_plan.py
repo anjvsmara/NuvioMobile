@@ -1,7 +1,8 @@
 import unittest
 import test_replay_v3 as fixtures
 from replay_v3 import git
-from next_plan import report, validate, verify_refs
+from next_plan import advisory_report, report, validate, verify_refs
+from review_v31 import digest
 
 
 class NextPlanTest(unittest.TestCase):
@@ -21,6 +22,23 @@ class NextPlanTest(unittest.TestCase):
         self.assertTrue(summary["review_required"])
         self.assertNotIn("target", prepared["pins"])
         self.assertFalse(summary["smoke_same_upstream"])
+
+    def test_advisory_keeps_plan_and_review_gate(self):
+        prepared, summary = report(self.repo, self.config, self.f.catalog)
+        advice = advisory_report(self.repo, prepared, self.f.catalog)
+        self.assertEqual(advice["plan_sha256"], summary["plan_sha256"])
+        self.assertEqual(digest(prepared), summary["plan_sha256"])
+        self.assertEqual(advice["admitted_count"], len(prepared["rows"]))
+        self.assertEqual(advice["approval"], "not-implied")
+        self.assertEqual(advice, advisory_report(self.repo, prepared, self.f.catalog))
+        self.assertEqual(sorted(p for g in advice["groups"] for p in g["paths"]),
+                         sorted(r["path"] for r in prepared["rows"]))
+
+    def test_advisory_rejects_tampered_plan(self):
+        prepared, _ = report(self.repo, self.config, self.f.catalog)
+        prepared["rows"][0]["protected"] = not prepared["rows"][0]["protected"]
+        with self.assertRaises(ValueError):
+            advisory_report(self.repo, prepared, self.f.catalog)
 
     def test_reject_stale_or_malformed_config(self):
         for bad in (dict(self.config, upstream_tag="1.1.0-beta.6"),
