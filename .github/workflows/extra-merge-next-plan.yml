@@ -1,0 +1,39 @@
+name: Extra Merge Toolkit next upstream preflight
+on:
+  push:
+    branches: ['checkpoint/toolkit-replay-v3']
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/toolkit-replay-v3' && contains(github.event.head_commit.message, '[extra-toolkit-next-plan]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Extract exact tooling revision without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ ! -e "$GITHUB_WORKSPACE/tools" && ! -L "$GITHUB_WORKSPACE/tools" ]]
+          repo=$(mktemp -d "$RUNNER_TEMP/extra-next-bootstrap.XXXXXX")
+          trap 'rm -rf -- "$repo"' EXIT
+          git -C "$repo" init --bare --template=
+          git -C "$repo" fetch --depth=1 --no-tags --no-recurse-submodules https://github.com/anjvsmara/NuvioMobile.git "$GITHUB_SHA"
+          test "$(git -C "$repo" rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          git -C "$repo" archive "$GITHUB_SHA" tools/extra-merge | tar -xf - -C "$GITHUB_WORKSPACE"
+      - name: Run all toolkit fixtures
+        run: python3 -m unittest discover -s tools/extra-merge/tests -v
+      - name: Verify configured public pins and create review plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          python3 tools/extra-merge/next_plan.py --config tools/extra-merge/next-pins.json --catalog tools/extra-merge/features.json --output "$RUNNER_TEMP/extra-next-plan"
+      - name: Upload draft plan metadata only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: extra-next-plan
+          path: ${{ runner.temp }}/extra-next-plan/
+          if-no-files-found: error
+          retention-days: 7
