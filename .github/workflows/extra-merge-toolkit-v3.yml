@@ -1,0 +1,58 @@
+name: Extra Merge Toolkit V3 replay pilot
+on:
+  push:
+    branches: ['checkpoint/toolkit-replay-v3']
+permissions:
+  contents: read
+jobs:
+  replay:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/toolkit-replay-v3' && contains(github.event.head_commit.message, '[extra-toolkit-v3-replay]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Extract exact tooling revision without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ ! -e "$GITHUB_WORKSPACE/tools" && ! -L "$GITHUB_WORKSPACE/tools" ]]
+          repo=$(mktemp -d "$RUNNER_TEMP/extra-v3-bootstrap.XXXXXX")
+          trap 'rm -rf -- "$repo"' EXIT
+          git -C "$repo" init --bare --template=
+          git -C "$repo" fetch --depth=1 --no-tags --no-recurse-submodules https://github.com/anjvsmara/NuvioMobile.git "$GITHUB_SHA"
+          test "$(git -C "$repo" rev-parse 'FETCH_HEAD^{commit}')" = "$GITHUB_SHA"
+          git -C "$repo" archive "$GITHUB_SHA" tools/extra-merge | tar -xf - -C "$GITHUB_WORKSPACE"
+      - name: Run V2 and V3 fixture suites
+        run: python3 -m unittest discover -s tools/extra-merge/tests -v
+      - name: Verify official tags and reconstruct known target
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          upstream=https://github.com/NuvioMedia/NuvioMobile.git
+          verify_tag() {
+            local tag="$1" pin="$2" output actual
+            output=$(git ls-remote "$upstream" "refs/tags/$tag" "refs/tags/$tag^{}")
+            actual=$(printf '%s\n' "$output" | awk '$2 ~ /\^\{\}$/ {print $1}')
+            if [[ -z "$actual" ]]; then actual=$(printf '%s\n' "$output" | awk '{print $1}'); fi
+            test "$actual" = "$pin"
+          }
+          verify_tag 1.1.0-beta.6 30f3990fe1dd0edccc4d067780153c6fcf323bbb
+          verify_tag 1.1.0-beta.7 f4ac9664dbcd9402ef36f10030d2d74e0831918e
+          repo=$(mktemp -d "$RUNNER_TEMP/extra-v3-repo.XXXXXX")
+          trap 'rm -rf -- "$repo"' EXIT
+          git -C "$repo" init --bare --template=
+          git -C "$repo" remote add origin https://github.com/anjvsmara/NuvioMobile.git
+          git -C "$repo" config remote.origin.promisor true
+          git -C "$repo" config remote.origin.partialclonefilter blob:none
+          git -C "$repo" fetch --filter=blob:none --no-tags --no-recurse-submodules origin 28612af38f4addc3ebfac2cdc41615390ce2c7dc
+          test "$(git -C "$repo" rev-parse 'FETCH_HEAD^{commit}')" = 28612af38f4addc3ebfac2cdc41615390ce2c7dc
+          python3 tools/extra-merge/replay_v3.py --repo "$repo" --pins tools/extra-merge/replay-pins.json --catalog tools/extra-merge/features.json --version tools/extra-merge/replay-version.json --output "$RUNNER_TEMP/extra-v3-report" --replay-known-target
+      - name: Upload replay metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: extra-toolkit-v3-report
+          path: ${{ runner.temp }}/extra-v3-report/
+          if-no-files-found: warn
+          retention-days: 7
