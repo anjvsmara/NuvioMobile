@@ -90,8 +90,8 @@ class UsenetJvmParityTest {
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
             setFeature("http://xml.org/sax/features/external-general-entities", false)
             setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "")
-            setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+            setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "")
+            setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "")
         }
         .newDocumentBuilder().parse(InputSource(StringReader(xml))).documentElement
 
