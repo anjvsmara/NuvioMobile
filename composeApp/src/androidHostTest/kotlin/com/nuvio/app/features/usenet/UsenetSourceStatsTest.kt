@@ -329,4 +329,14 @@ class UsenetSourceStatsTest {
         storage.value = "not json"
         assertNull(stats().indexer("a", StatsPeriod.ALL_TIME, ALL))
     }
+
+    @Test fun `provider accounts are named by host, port and username`() {
+        val provider = UsenetProvider(host = "News.Example.com", port = 563, username = "me+you@x", password = "secret:1")
+        assertEquals("news.example.com:563\nme+you@x", providerAccount(provider.serverUrl()))
+        assertEquals("[::1]:119\n", providerAccount(UsenetProvider(host = "::1", port = 119, tls = false).serverUrl()))
+        assertEquals("host.test:119\n", providerAccount("nntp://host.test/20"))
+        assertEquals("host.test:563\n", providerAccount("nntps://host.test/20"))
+        assertNull(providerAccount("not a url"))
+        assertNull(providerAccount(null))
+    }
 }

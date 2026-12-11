@@ -1,7 +1,6 @@
 package com.nuvio.app.features.usenet
 
 import java.io.StringReader
-import java.text.Normalizer
 import java.time.ZonedDateTime
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -572,8 +571,8 @@ internal object NewznabProtocol {
             }
         }
         // Only marks on Latin letters: in other scripts (kana voicing) they are part of the letter.
-        val unaccented = withoutLatinMarks(Normalizer.normalize(letters, Normalizer.Form.NFD))
-        return Normalizer.normalize(unaccented, Normalizer.Form.NFC).replace(APOSTROPHES, "")
+        val unaccented = withoutLatinMarks(UsenetText.decomposed(letters))
+        return UsenetText.composed(unaccented).replace(APOSTROPHES, "")
     }
 
     /**
@@ -599,7 +598,7 @@ internal object NewznabProtocol {
     /** Whether [value] has a Latin letter, the script indexers search and name releases in. */
     fun hasLatinLetter(value: String) = value.any { it.isLatinLetter() }
 
-    private fun Char.isLatinLetter() = isLetter() && Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
+    private fun Char.isLatinLetter() = UsenetText.isLatinLetter(this)
 
     private fun Char.isCombiningMark() = category.let { it == CharCategory.NON_SPACING_MARK || it == CharCategory.COMBINING_SPACING_MARK || it == CharCategory.ENCLOSING_MARK }
 

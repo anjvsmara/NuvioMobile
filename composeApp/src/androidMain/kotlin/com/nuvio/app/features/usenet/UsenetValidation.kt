@@ -1,7 +1,6 @@
 package com.nuvio.app.features.usenet
 
 import java.net.URI
-import java.security.MessageDigest
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -27,9 +26,7 @@ internal val UsenetIndexer.endpoint: String
  * What an indexer's state is kept under: a hash of its endpoint and key, so no secret is stored
  * and an edited indexer starts fresh.
  */
-internal fun UsenetIndexer.stateKey(): String = MessageDigest.getInstance("SHA-256")
-    .digest("$endpoint\n$apiKey".toByteArray())
-    .joinToString("") { "%02x".format(it) }
+internal fun UsenetIndexer.stateKey(): String = UsenetText.sha256Hex("$endpoint\n$apiKey")
 
 internal fun UsenetProvider.validate() {
     require(name.isNotBlank() && host.isNotBlank()) { "Name and server host are required" }

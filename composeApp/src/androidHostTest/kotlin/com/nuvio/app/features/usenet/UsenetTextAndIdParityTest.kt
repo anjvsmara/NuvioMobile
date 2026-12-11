@@ -72,4 +72,43 @@ class UsenetTextAndIdParityTest {
         assertFalse(builtInUsenetCanSearch("series", "tt123"))
         assertFalse(builtInUsenetCanSearch("other", "tt123"))
     }
+
+    @Test
+    fun sharedTextOperationsMatchJvmAcrossSeededUnicodeAndBmp() {
+        val random = kotlin.random.Random(2872)
+        for (code in 0..0xffff) {
+            val c = code.toChar()
+            assertEquals(c.isLetter() && Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN,
+                UsenetText.isLatinLetter(c), "BMP code point $code")
+        }
+        repeat(512) {
+            val value = buildString {
+                repeat(random.nextInt(0, 64)) {
+                    val code = random.nextInt(0, 0x10000)
+                    if (code !in 0xd800..0xdfff) append(code.toChar())
+                }
+            }
+            assertEquals(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD), UsenetText.decomposed(value))
+            assertEquals(java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC), UsenetText.composed(value))
+            val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
+            val hex = digest.joinToString("") { "%02x".format(it) }
+            assertEquals(hex, UsenetText.sha256Hex(value))
+        }
+    }
+
+    @Test
+    fun indexerStateKeyKeepsLegacyHashForEndpointAndKey() {
+        val fixtures = listOf(
+            UsenetIndexer(name = "Fixture", apiUrl = "https://indexer.test/api?x=1", apiKey = "fixture-a"),
+            UsenetIndexer(name = "Fixture", apiUrl = "https://indexer.test/base?x=1", apiPath = "api", apiKey = "é日本+&"),
+            UsenetIndexer(name = "Fixture", apiUrl = "http://[::1]:8080/api", apiKey = "fixture-b")
+        )
+        for (indexer in fixtures) {
+            val expected = MessageDigest.getInstance("SHA-256")
+                .digest((indexer.endpoint + "\n" + indexer.apiKey).toByteArray())
+                .joinToString("") { "%02x".format(it) }
+            assertEquals(expected, indexer.stateKey())
+        }
+        assertFalse(fixtures[0].stateKey() == fixtures[0].copy(apiKey = "fixture-b").stateKey())
+    }
 }

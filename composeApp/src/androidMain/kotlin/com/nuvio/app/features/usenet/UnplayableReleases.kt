@@ -3,7 +3,6 @@ package com.nuvio.app.features.usenet
 import android.content.Context
 import com.nuvio.app.features.streams.StreamItem
 import java.net.URI
-import java.security.MessageDigest
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -174,19 +173,8 @@ internal class UnplayableReleases(
         }.distinct().sorted().joinToString("\n")).also { lastServers = servers; lastProvidersKey = it }
     }
 
-    // Looking a digest up is slow on some devices: one instance serves every hash, under the
-    // synchronized public calls. Lowercase hex, as stored entries already are.
-    private val digest = MessageDigest.getInstance("SHA-256")
-
-    private fun sha256(value: String): String {
-        val bytes = digest.digest(value.toByteArray())
-        val hex = CharArray(bytes.size * 2)
-        bytes.forEachIndexed { i, b ->
-            hex[i * 2] = HEX[(b.toInt() shr 4) and 0xf]
-            hex[i * 2 + 1] = HEX[b.toInt() and 0xf]
-        }
-        return String(hex)
-    }
+    /** Lowercase hex, as stored entries already are. */
+    private fun sha256(value: String): String = UsenetText.sha256Hex(value)
 
     companion object {
         /** Engine failures that the same release repeats with the same providers. */
@@ -202,7 +190,6 @@ internal class UnplayableReleases(
         /** An airing season's episodes are posted about a week apart; a whole season at once. */
         private const val EPISODE_INTERVAL_MS = 8L * 24 * 3600 * 1000
         private const val POSTING_SLACK_MS = 2L * 24 * 3600 * 1000
-        private val HEX = "0123456789abcdef".toCharArray()
         private const val MAX_ENTRIES = 2000
         private const val MB = 1_000_000L
 

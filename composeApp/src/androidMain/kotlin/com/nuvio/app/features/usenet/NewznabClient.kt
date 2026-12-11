@@ -1,7 +1,6 @@
 package com.nuvio.app.features.usenet
 
 import java.io.IOException
-import java.security.MessageDigest
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
@@ -131,7 +130,7 @@ internal class NewznabClient(
         val kind = if (request.series) ContentKind.SHOW else ContentKind.MOVIE
         val releases = mutableListOf<UsenetRelease>()
         val seenUrls = hashSetOf<String>()
-        val seenPages = hashSetOf<List<Byte>>()
+        val seenPages = hashSetOf<String>()
         var offset = 0
         while (results == 0 || offset < results) {
             currentCoroutineContext().ensureActive()
@@ -142,7 +141,7 @@ internal class NewznabClient(
             val answer = try {
                 request(indexer, next, kind = kind) { xml ->
                     NewznabProtocol.releases(xml, indexer) to
-                        MessageDigest.getInstance("SHA-256").digest(xml.toByteArray()).toList()
+                        UsenetText.sha256Hex(xml)
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
