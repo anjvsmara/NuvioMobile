@@ -1,4 +1,4 @@
-name: Extra Merge Toolkit V3 replay pilot
+name: Extra Merge Toolkit V3.1 review pilot
 on:
   push:
     branches: ['checkpoint/toolkit-replay-v3']
@@ -48,6 +48,12 @@ jobs:
           git -C "$repo" fetch --filter=blob:none --no-tags --no-recurse-submodules origin 28612af38f4addc3ebfac2cdc41615390ce2c7dc
           test "$(git -C "$repo" rev-parse 'FETCH_HEAD^{commit}')" = 28612af38f4addc3ebfac2cdc41615390ce2c7dc
           python3 tools/extra-merge/replay_v3.py --repo "$repo" --pins tools/extra-merge/replay-pins.json --catalog tools/extra-merge/features.json --version tools/extra-merge/replay-version.json --output "$RUNNER_TEMP/extra-v3-report" --replay-known-target
+          python3 tools/extra-merge/review_v31.py --repo "$repo" --pins tools/extra-merge/review-pins.json --catalog tools/extra-merge/features.json --output "$RUNNER_TEMP/extra-v3-report/historical" --historical-target 28612af38f4addc3ebfac2cdc41615390ce2c7dc
+          ledger_sha=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["ledger_sha256"])' "$RUNNER_TEMP/extra-v3-report/historical/summary.json")
+          python3 tools/extra-merge/review_v31.py --repo "$repo" --pins tools/extra-merge/review-pins.json --catalog tools/extra-merge/features.json --output "$RUNNER_TEMP/extra-v3-report/ledger-replay" --ledger "$RUNNER_TEMP/extra-v3-report/historical/review-bundle.json" --admit-sha256 "$ledger_sha"
+          python3 -c 'import json,sys; h,r=(json.load(open(p)) for p in sys.argv[1:]); assert h["exact_tree"] and r["result"]["tree"] == h["expected"] and r["mode"] == "reviewed-input"' "$RUNNER_TEMP/extra-v3-report/historical/summary.json" "$RUNNER_TEMP/extra-v3-report/ledger-replay/summary.json"
+          python3 tools/extra-merge/review_v31.py --repo "$repo" --pins tools/extra-merge/stack-pins.json --catalog tools/extra-merge/features.json --output "$RUNNER_TEMP/extra-v3-report/extra-stack"
+          python3 -c 'import json,sys; p=json.load(open(sys.argv[1])); assert len(p["rows"]) == 502 and all(r["classification"] == "extra-only" and r["review"] == "required" for r in p["rows"])' "$RUNNER_TEMP/extra-v3-report/extra-stack/plan.json"
       - name: Upload replay metadata only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
