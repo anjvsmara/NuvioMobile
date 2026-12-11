@@ -1,0 +1,76 @@
+name: Extra Beta7 Checkpoint Validation
+
+on:
+  push:
+    branches: ['checkpoint/beta7-merge']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extra-beta7-checkpoint-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/beta7-merge' && (contains(github.event.head_commit.message, '[extra-beta7-checkpoint-test]') || contains(github.event.head_commit.message, '[extra-beta7-checkpoint-validate]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout pinned candidate without initializing legacy gitlinks
+        shell: bash
+        env:
+          READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          auth="$(printf 'x-access-token:%s' "$READ_TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth" \
+            git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          unset auth READ_TOKEN
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Prepare non-production configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch local.properties
+          cpus="$(nproc)"
+          ram_mib="$(awk '/^MemTotal:/ { print int($2/1024) }' /proc/meminfo)"
+          if (( ram_mib >= 14000 )); then
+            gradle_heap=8192
+            kotlin_heap=3072
+            workers=$(( cpus < 4 ? cpus : 4 ))
+          else
+            gradle_heap=4096
+            kotlin_heap=1536
+            workers=$(( cpus < 2 ? cpus : 2 ))
+          fi
+          sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
+      - name: Run all Android host tests
+        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Validate Android packaging (local debug key only)
+        if: ${{ success() && contains(github.event.head_commit.message, '[extra-beta7-checkpoint-validate]') }}
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Upload test reports only
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extra-beta7-checkpoint-host-test-reports
+          path: |
+            composeApp/build/reports/tests/
+            composeApp/build/test-results/
+          if-no-files-found: warn
+          retention-days: 7
