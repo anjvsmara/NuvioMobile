@@ -715,4 +715,3 @@ internal object NewznabProtocol {
         catch (_: Exception) { }
     }
 }
-
