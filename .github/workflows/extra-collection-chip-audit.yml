@@ -1,0 +1,54 @@
+name: Extra Collection Chip Inventory (no APK)
+on:
+  push:
+    branches: ['checkpoint/collection-chip-pilot']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/collection-chip-pilot' && contains(github.event.head_commit.message, '[extra-chip-audit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact reviewed audit revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '11d75aa052d4361b466d2a728e1899c059de7fac'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/extra-collection-chip-audit.yml'
+          git diff --check HEAD^ HEAD
+          git fetch --no-tags --depth=1 https://github.com/NuvioMedia/NuvioMobile.git refs/tags/1.1.0-beta.7:refs/tags/audit-beta7
+          test "$(git rev-parse refs/tags/audit-beta7^{commit})" = 'f4ac9664dbcd9402ef36f10030d2d74e0831918e'
+      - name: Inventory tracked Kotlin chip references at both pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          for ref in '11d75aa052d4361b466d2a728e1899c059de7fac' refs/tags/audit-beta7; do
+            echo "### $(git rev-parse "$ref")" >> "$GITHUB_STEP_SUMMARY"
+            git ls-tree -r --name-only "$ref" | awk '/\.kt$/ {n++} END {print "Tracked Kotlin paths:",n}' >> "$GITHUB_STEP_SUMMARY"
+            out="$(mktemp)"
+            rc=0
+            git grep -n -E 'FilterChip|SelectableChipColors' "$ref" -- '*.kt' > "$out" || rc=$?
+            test "$rc" -eq 0
+            python3 - "$out" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import collections, pathlib, re, sys
+          rows = collections.defaultdict(list)
+          for line in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              _, path, number, source = line.split(":", 3)
+              if not re.fullmatch(r"[A-Za-z0-9_./-]+\.kt", path) or not number.isdigit():
+                  raise ValueError("Unexpected inventory path or line")
+              kind = "import" if re.match(r"\s*import\s", source) else "reference"
+              rows[path].append((kind, int(number)))
+          with open(sys.argv[2], "a") as summary:
+              summary.write(f"Files: {len(rows)}; matching lines: {sum(map(len, rows.values()))}\n\n")
+              for path, entries in sorted(rows.items()):
+                  summary.write(f"- `{path}`: " + ", ".join(f"{kind}:{number}" for kind, number in entries) + "\n")
+              summary.write("\n")
+          PY
+            rm -f "$out"
+          done
