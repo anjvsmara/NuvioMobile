@@ -1,6 +1,5 @@
 package com.nuvio.app.core.ui
 
-import androidx.compose.ui.graphics.compositeOver
 import com.nuvio.app.features.settings.UsenetChip
 import com.nuvio.app.features.player.PassiveRebufferIndicator
 import kotlin.test.assertNotEquals
@@ -228,13 +227,13 @@ class SelectivePolishTest {
         }
         val input = compose.onNodeWithTag("tonalInput")
         val pixels = input.captureToImage().toPixelMap()
-        assertTrue(pixels[pixels.width / 2, pixels.height / 2].luminance() < parentColor.luminance())
+        assertTrue(choiceContrast(pixels[pixels.width / 2, pixels.height / 2], parentColor) >= InputFillContrast - 0.03f)
         input.performClick().assertIsFocused().performTextInput("fixture")
         compose.runOnIdle { assertEquals("fixture", value.value) }
     }
 
     @Test
-    fun tonalPolicyUsesFivePercentAccentAndPreservesOtherIndicators() {
+    fun tonalPolicyUsesBorderlessRestAndPreservesOtherIndicators() {
         compose.setContent {
             NuvioTheme(appTheme = AppTheme.MESSENGER) {
                 val tokens = MaterialTheme.nuvio.colors
@@ -246,8 +245,9 @@ class SelectivePolishTest {
                 val tonal = native.withTonalInputSurface(tokens.surface, tokens.accent)
                 SideEffect {
                     val fill = inputTonalFill(tokens.surface, tokens.accent)
-                    assertEquals(tokens.accent.copy(alpha = 0.05f).compositeOver(fill), tonal.unfocusedIndicatorColor)
-                    assertNotEquals(fill, tonal.unfocusedIndicatorColor)
+                    assertEquals(Color.Transparent, tonal.unfocusedIndicatorColor)
+                    assertTrue(choiceContrast(fill, tokens.surface) >= InputFillContrast - 0.01f)
+                    assertTrue(choiceContrast(tonal.unfocusedTextColor, fill) >= 4.5f)
                     assertEquals(Color.Magenta, native.unfocusedIndicatorColor)
                     assertEquals(Color.Cyan, tonal.disabledIndicatorColor)
                     assertEquals(Color.Red, tonal.errorIndicatorColor)
@@ -256,7 +256,7 @@ class SelectivePolishTest {
                     assertEquals(inputTonalFill(tokens.surface, tokens.accent), tonal.unfocusedContainerColor)
                     assertNotEquals(tokens.surface, tonal.unfocusedContainerColor)
                     val black = native.withTonalInputSurface(Color.Black, tokens.accent)
-                    assertEquals(inputTonalOutline(black.unfocusedContainerColor, tokens.accent), black.unfocusedIndicatorColor)
+                    assertEquals(inputTonalOutline(black.unfocusedContainerColor, Color.Black, tokens.accent), black.unfocusedIndicatorColor)
                 }
                 NuvioOutlinedTextField("fixture", {}, Modifier.testTag("disabledTonal"), enabled = false, colors = tonal)
             }
@@ -337,5 +337,38 @@ class SelectivePolishTest {
         }
         compose.onNodeWithText("Nuvio Extra 1.8").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun equivalentInputsInSameCardRenderSameFillAndPageUsesOwnSurface() {
+        var parent = Color.Unspecified
+        var page = Color.Unspecified
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                val colors = MaterialTheme.nuvio.colors
+                SideEffect {
+                    parent = colors.surface
+                    page = colors.background
+                }
+                Column(Modifier.background(colors.background)) {
+                    NuvioSurfaceCard {
+                        NuvioInputField("", {}, "", Modifier.testTag("cardInput"))
+                        NuvioOutlinedTextField("", {}, Modifier.testTag("settingsInput"), colors = tonalSettingsInputColors())
+                    }
+                    NuvioInputField("", {}, "", Modifier.testTag("pageInput"))
+                }
+            }
+        }
+        fun center(tag: String): Color {
+            val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, pixels.height / 2]
+        }
+        val cardFill = center("cardInput")
+        val settingsFill = center("settingsInput")
+        assertTrue(kotlin.math.abs(cardFill.red - settingsFill.red) < 0.01f)
+        assertTrue(kotlin.math.abs(cardFill.green - settingsFill.green) < 0.01f)
+        assertTrue(kotlin.math.abs(cardFill.blue - settingsFill.blue) < 0.01f)
+        assertTrue(choiceContrast(cardFill, parent) >= InputFillContrast - 0.03f)
+        assertTrue(choiceContrast(center("pageInput"), page) >= InputFillContrast - 0.03f)
     }
 }

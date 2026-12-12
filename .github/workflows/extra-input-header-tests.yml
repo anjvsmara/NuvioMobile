@@ -1,0 +1,131 @@
+name: Extra Targeted Host Tests (no APK)
+on:
+  push:
+    branches: ['checkpoint/ui-input-header-audit']
+permissions:
+  contents: read
+concurrency:
+  group: extra-input-header-tests
+  cancel-in-progress: true
+jobs:
+  targeted:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/ui-input-header-audit' && contains(github.event.head_commit.message, '[extra-targeted-tests]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout exact revision without legacy submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify reviewed parent and exact pilot diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 'b1c134525a846c8b96f0f74c022ad359778af468'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-input-header-tests.yml' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/NuvioScreenHeaderTest.kt' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/SelectivePolishTest.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/BottomSheet.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Components.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Dialog.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/OutlinedInput.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsSearch.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/core/ui/SelectiveTonalContrastTest.kt' 'tools/extra-testing/report.py' 'tools/extra-testing/test_report.py')"
+          git diff --check HEAD^ HEAD
+      - name: Test the diagnostic reporter
+        run: python3 -m unittest discover -s tools/extra-testing -p 'test_*.py' -v
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Prepare non-production fixture configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch local.properties
+          cpus="$(nproc)"
+          ram_mib="$(awk '/^MemTotal:/ { print int($2/1024) }' /proc/meminfo)"
+          if (( ram_mib >= 14000 )); then
+            gradle_heap=8192
+            kotlin_heap=3072
+            workers=$(( cpus < 4 ? cpus : 4 ))
+          else
+            gradle_heap=4096
+            kotlin_heap=1536
+            workers=$(( cpus < 2 ? cpus : 2 ))
+          fi
+          sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
+      - name: Run selected Android host tests only
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf composeApp/build/test-results
+          start=$SECONDS
+          rc=0
+          ./gradlew :composeApp:testAndroidHostTest --tests "com.nuvio.app.core.ui.SelectivePolishTest" --tests "com.nuvio.app.core.ui.SelectiveTonalContrastTest" --tests "com.nuvio.app.core.ui.NuvioScreenHeaderTest" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --console=plain --stacktrace --build-cache > "$RUNNER_TEMP/extra-targeted-gradle.log" 2>&1 || rc=$?
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/extra-targeted-exit"
+          printf '%s\n' "$((SECONDS-start))" > "$RUNNER_TEMP/extra-targeted-seconds"
+          exit "$rc"
+      - name: Verify exact selected test reports
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import importlib.util, json, os, pathlib, shutil, tempfile, xml.etree.ElementTree as ET
+          root = pathlib.Path('composeApp/build/test-results')
+          temp = pathlib.Path(os.environ['RUNNER_TEMP'])
+          spec = importlib.util.spec_from_file_location('report', 'tools/extra-testing/report.py')
+          report = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(report)
+          expected = json.loads('[{"selector":"com.nuvio.app.core.ui.SelectivePolishTest","methods":["posterOptionsKeepNativeHeightAndVisualFillWhileSelectionRemainsClickable","modeOptionsAndLibraryTabsPreserveSelectionAndCallbacksAcrossThemeChange","jumpPageLabelHasOnlyPageNumbersAndUnairedTileIsStillSelectable","glassFallbackKeepsArtworkAndReadableWhiteOnBrightBackground","newBorderlessGlassFallbackKeepsReadableWhiteTextAndGradient","tonalSettingsInputHasVisibleRestingFillAndStillAcceptsText","tonalPolicyUsesBorderlessRestAndPreservesOtherIndicators","usenetChipsPaintOnlyNativeVisualBoundsAndKeepSelection","episodeCardOptionsRemainSelectableInBothDirections","passiveRebufferDoesNotPaintABackingOverTheVideo","footerUsesCurrentExtraDisplayVersionWithoutUpstreamPrefix","equivalentInputsInSameCardRenderSameFillAndPageUsesOwnSurface"]},{"selector":"com.nuvio.app.core.ui.SelectiveTonalContrastTest","methods":["tonalOptionsKeepTextReadableOnEveryThemeAndAmoled","navigationGlassLabelAndSelectedFillRetainContrast","inputFillFollowsThemeSurfaceAndRemainsReadable","episodeCardInactiveFillFollowsTheActualSettingsSurface"]},{"selector":"com.nuvio.app.core.ui.NuvioScreenHeaderTest","methods":["arabicTitleUsesAvailableWidth","englishTitleUsesAvailableWidth","titleLeavesRoomForBackButtonAndAction","headerActionsInheritReadableForegroundAndRetainClickAndDisabledState"]}]')
+          selectors = {x['selector'] for x in expected}
+          rc_file = temp / 'extra-targeted-exit'
+          rc = int(rc_file.read_text()) if rc_file.is_file() else None
+          sec_file = temp / 'extra-targeted-seconds'
+          seconds = int(sec_file.read_text()) if sec_file.is_file() else 0
+          raw = temp / 'extra-targeted-gradle.log'
+          log = raw.read_text(errors='replace') if raw.is_file() else ''
+          out = temp / 'extra-targeted-report'
+          out.mkdir(exist_ok=True)
+          with tempfile.TemporaryDirectory() as directory:
+              staging = pathlib.Path(directory)
+              for selector in selectors:
+                  (staging / selector).mkdir()
+              unexpected = False
+              for index, path in enumerate(sorted(root.rglob('TEST-*.xml'))):
+                  try:
+                      cases = ET.parse(path).getroot().findall('testcase')
+                      names = {c.get('classname') for c in cases}
+                      if len(names) != 1 or not names <= selectors:
+                          unexpected = True
+                          continue
+                      shutil.copyfile(path, staging / next(iter(names)) / f'TEST-{index}.xml')
+                  except (ET.ParseError, OSError):
+                      unexpected = True
+              results = [report.summarize(staging / x['selector'], x['selector'], set(x['methods']), rc, log) for x in expected]
+          summary = '\n'.join(report.markdown(x, os.environ['GITHUB_SHA'], seconds) for x in results)
+          if unexpected:
+              summary += '\nUnexpected/malformed XML reports detected.\n'
+          print(summary)
+          (out / 'summary.md').write_text(summary)
+          (out / 'result.json').write_text(json.dumps({'unexpected': unexpected, 'results': results}, indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as stream:
+              stream.write(summary)
+          if unexpected or any(x['status'] != 'PASS' for x in results):
+              raise SystemExit(1)
+          PY
+      - name: Upload sanitized diagnostic evidence only
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extra-targeted-report
+          path: ${{ runner.temp }}/extra-targeted-report/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove raw test log
+        if: always()
+        run: rm -f "$RUNNER_TEMP/extra-targeted-gradle.log"

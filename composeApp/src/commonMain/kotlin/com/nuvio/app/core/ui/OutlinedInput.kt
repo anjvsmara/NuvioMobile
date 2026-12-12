@@ -1,6 +1,5 @@
 package com.nuvio.app.core.ui
 
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,6 +11,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -20,17 +20,44 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 
-/** Derive the field fill from its local theme surface, not the active accent hue or fixed black. */
-internal fun inputTonalFill(parent: Color, accent: Color): Color =
-    if (parent == Color.Black) lerp(parent, accent.copy(alpha = 1f), 0.08f)
-    else lerp(parent, Color.Black, 0.26f)
+// Only input controls opt into this context; explicit caller surfaces remain supported.
+internal val LocalInputSurface = compositionLocalOf<Color?> { null }
 
-/** Five-percent theme accent over the actual fill, not over the page or card. */
-internal fun inputTonalOutline(fill: Color, accent: Color): Color =
-    accent.copy(alpha = 0.05f).compositeOver(fill)
+@Composable
+internal fun inputParentSurface(): Color =
+    LocalInputSurface.current ?: MaterialTheme.nuvio.colors.background
 
-/** Shared settings/search input boundary. Preserve caller text, cursor, focus, error
- * and disabled colors; the quiet resting outline supplements the tonal fill.
+// Quiet visual separation, not a claim of WCAG non-text conformance.
+internal const val InputFillContrast = 1.25f
+
+/** Retain a recessed neutral fill where possible, including light/custom palettes.
+ * Near black, where a darker fill cannot separate, use the shared neutral tonal resolver.
+ */
+internal fun inputTonalFill(parent: Color, accent: Color): Color {
+    val base = parent.copy(alpha = 1f)
+    val seed = lerp(base, Color.Black, 0.26f)
+    if (choiceContrast(seed, base) >= InputFillContrast) return seed
+    if (choiceContrast(Color.Black, base) < InputFillContrast) {
+        return tonalChoiceFill(base, accent, selected = false)
+    }
+    var low = 0f
+    var high = 1f
+    repeat(12) {
+        val mid = (low + high) / 2f
+        if (choiceContrast(lerp(seed, Color.Black, mid), base) >= InputFillContrast) high = mid else low = mid
+    }
+    return lerp(seed, Color.Black, high)
+}
+
+/** No resting stroke when the fill is distinct. Retain a readable fallback for an
+ * explicitly supplied low-contrast fill; focused/error/disabled indicators are separate.
+ */
+internal fun inputTonalOutline(fill: Color, parent: Color, accent: Color): Color =
+    if (choiceContrast(fill, parent) >= InputFillContrast - 0.01f) Color.Transparent
+    else tonalChoiceForeground(fill, accent)
+
+/** Shared opt-in input palette. Keep focus, error and disabled indicators, cursor,
+ * selection and caller geometry; correct enabled foregrounds only if unreadable.
  */
 internal fun TextFieldColors.withTonalInputSurface(
     parent: Color,
@@ -42,11 +69,20 @@ internal fun TextFieldColors.withTonalInputSurface(
         unfocusedContainerColor = fill,
         disabledContainerColor = fill,
         errorContainerColor = fill,
-        unfocusedIndicatorColor = inputTonalOutline(fill, accent),
+        unfocusedIndicatorColor = inputTonalOutline(fill, parent, accent),
+        focusedTextColor = tonalChoiceForeground(fill, focusedTextColor),
+        unfocusedTextColor = tonalChoiceForeground(fill, unfocusedTextColor),
+        errorTextColor = tonalChoiceForeground(fill, errorTextColor),
+        focusedPlaceholderColor = tonalChoiceForeground(fill, focusedPlaceholderColor),
+        unfocusedPlaceholderColor = tonalChoiceForeground(fill, unfocusedPlaceholderColor),
+        focusedLeadingIconColor = tonalChoiceForeground(fill, focusedLeadingIconColor),
+        unfocusedLeadingIconColor = tonalChoiceForeground(fill, unfocusedLeadingIconColor),
+        focusedTrailingIconColor = tonalChoiceForeground(fill, focusedTrailingIconColor),
+        unfocusedTrailingIconColor = tonalChoiceForeground(fill, unfocusedTrailingIconColor),
     )
 }
 
-/** Keep functional resting and disabled outlines. Labeled fields keep Material's focus notch. */
+/** Labeled fields keep Material's focus notch and functional error/disabled indicators. */
 @Composable
 internal fun NuvioOutlinedTextField(
     value: String,
@@ -70,7 +106,7 @@ internal fun NuvioOutlinedTextField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = MaterialTheme.nuvio.shapes.button,
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors().withTonalInputSurface(
-        MaterialTheme.nuvio.colors.surface,
+        inputParentSurface(),
         MaterialTheme.nuvio.colors.accent,
     ),
 ) {

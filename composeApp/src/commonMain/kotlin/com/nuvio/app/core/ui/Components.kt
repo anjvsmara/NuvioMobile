@@ -36,6 +36,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -131,7 +132,10 @@ fun NuvioSurfaceCard(
         tonalElevation = tonalElevation.dp,
         shadowElevation = tokens.elevation.flat,
     ) {
-        CompositionLocalProvider(LocalTonalChoiceParent provides tokens.colors.surface) {
+        CompositionLocalProvider(
+            LocalTonalChoiceParent provides tokens.colors.surface,
+            LocalInputSurface provides tokens.colors.surface,
+        ) {
             Column(
                 modifier = Modifier.padding(tokens.spacing.cardPadding),
                 content = content,
@@ -211,11 +215,15 @@ fun NuvioScreenHeader(
                     )
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s2),
-                verticalAlignment = Alignment.CenterVertically,
-                content = actions,
-            )
+            CompositionLocalProvider(
+                LocalContentColor provides tonalChoiceForeground(tokens.colors.background, tokens.colors.textPrimary),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s2),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            }
         }
     }
 }
@@ -356,6 +364,8 @@ fun NuvioInputField(
     trailingContent: (@Composable (() -> Unit))? = null,
 ) {
     val tokens = MaterialTheme.nuvio
+    val parent = inputParentSurface()
+    val fill = inputTonalFill(parent, tokens.colors.accent)
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -365,17 +375,17 @@ fun NuvioInputField(
         placeholder = {
             Text(
                 text = placeholder,
-                color = tokens.colors.textMuted,
+                color = tonalChoiceForeground(fill, tokens.colors.textMuted),
                 style = MaterialTheme.typography.bodyLarge,
             )
         },
-        textStyle = textStyle.copy(color = tokens.colors.textPrimary),
+        textStyle = textStyle.copy(color = tonalChoiceForeground(fill, tokens.colors.textPrimary)),
         trailingIcon = trailingContent,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = tokens.colors.borderFocus,
             unfocusedBorderColor = tokens.colors.borderDefault,
             cursorColor = tokens.colors.accent,
-        ).withTonalInputSurface(tokens.colors.surfaceCard, tokens.colors.accent),
+        ).withTonalInputSurface(parent, tokens.colors.accent),
     )
 }
 
