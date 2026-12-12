@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
 
 // Only input controls opt into this context; explicit caller surfaces remain supported.
 internal val LocalInputSurface = compositionLocalOf<Color?> { null }
@@ -70,6 +72,8 @@ internal fun TextFieldColors.withTonalInputSurface(
         disabledContainerColor = fill,
         errorContainerColor = fill,
         unfocusedIndicatorColor = inputTonalOutline(fill, parent, accent),
+        focusedLabelColor = tonalChoiceForeground(fill, focusedLabelColor),
+        unfocusedLabelColor = tonalChoiceForeground(fill, unfocusedLabelColor),
         focusedTextColor = tonalChoiceForeground(fill, focusedTextColor),
         unfocusedTextColor = tonalChoiceForeground(fill, unfocusedTextColor),
         errorTextColor = tonalChoiceForeground(fill, errorTextColor),
@@ -82,7 +86,7 @@ internal fun TextFieldColors.withTonalInputSurface(
     )
 }
 
-/** Labeled fields keep Material's focus notch and functional error/disabled indicators. */
+/** Standard opaque labeled inputs use an internal Material label. Special fields retain their existing geometry. */
 @Composable
 internal fun NuvioOutlinedTextField(
     value: String,
@@ -116,6 +120,52 @@ internal fun NuvioOutlinedTextField(
     val scheme = MaterialTheme.colorScheme
     val themed = focus.copy(alpha = 1f) == scheme.primary ||
         focus.copy(alpha = 1f) == MaterialTheme.nuvio.colors.borderFocus
+    val useFilledLabel = label != null && supportingText == null &&
+        colors.focusedContainerColor.alpha == 1f && colors.unfocusedContainerColor.alpha == 1f &&
+        colors.errorContainerColor.alpha == 1f && colors.disabledContainerColor.alpha == 1f
+    if (useFilledLabel) {
+        val indicator = when {
+            isError -> colors.errorIndicatorColor
+            !enabled -> colors.disabledIndicatorColor
+            focused -> focus
+            else -> colors.unfocusedIndicatorColor
+        }
+        val focusBrush = enhancedAccentBrush(AccentRole.Indicator, enabled && focused && !isError && themed)
+        val borderWidth = if (focused && enabled || isError) MaterialTheme.nuvio.borders.medium else 1.dp
+        val fieldModifier = when {
+            focusBrush != null -> modifier.border(borderWidth, focusBrush, shape)
+            indicator != Color.Transparent -> modifier.border(borderWidth, indicator, shape)
+            else -> modifier
+        }
+        TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = fieldModifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            textStyle = textStyle,
+            label = label,
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            isError = isError,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            interactionSource = interactions,
+            shape = shape,
+            colors = colors.copy(
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                errorIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+            ),
+        )
+        return
+    }
     val brush = enhancedAccentBrush(
         AccentRole.Indicator,
         enabled && focused && !isError && themed && label == null && supportingText == null,

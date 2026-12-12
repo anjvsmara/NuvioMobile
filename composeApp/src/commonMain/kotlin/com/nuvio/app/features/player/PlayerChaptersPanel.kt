@@ -2,7 +2,8 @@ package com.nuvio.app.features.player
 
 import com.nuvio.app.core.ui.AccentRole
 import com.nuvio.app.core.ui.accentBackground
-import com.nuvio.app.core.ui.accentBorder
+import com.nuvio.app.core.ui.tonalChoiceFill
+import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -117,13 +118,14 @@ private fun ChapterRow(
 ) {
     val tokens = MaterialTheme.nuvio
     val accent = MaterialTheme.colorScheme.primary
+    val fill = tonalChoiceFill(tokens.colors.surfaceElevated, tokens.colors.accent, isCurrent)
+    val activeForeground = tonalChoiceForeground(fill, accent)
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(tokens.colors.surfaceCard)
-            .then(if (isCurrent) Modifier.accentBorder(2.dp, tokens.colors.focusRing, shape) else Modifier)
+            .background(fill)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -136,21 +138,21 @@ private fun ChapterRow(
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        tint = accent,
+                        tint = activeForeground,
                         modifier = Modifier.size(20.dp),
                     )
                 } else {
                     Text(
                         text = number.toString(),
                         style = MaterialTheme.typography.labelLarge,
-                        color = tokens.colors.textMuted,
+                        color = tonalChoiceForeground(fill, tokens.colors.textMuted),
                     )
                 }
             }
             Text(
                 text = chapter.title ?: stringResource(Res.string.compose_player_chapter_number, number),
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrent) accent else tokens.colors.textPrimary,
+                color = if (isCurrent) activeForeground else tonalChoiceForeground(fill, tokens.colors.textPrimary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -158,7 +160,7 @@ private fun ChapterRow(
             Text(
                 text = formatPlaybackTime(chapter.startMs),
                 style = MaterialTheme.typography.bodyMedium,
-                color = tokens.colors.textSecondary,
+                color = tonalChoiceForeground(fill, tokens.colors.textSecondary),
             )
         }
         if (progress != null && remainingMs != null) {
@@ -185,7 +187,7 @@ private fun ChapterRow(
                 Text(
                     text = stringResource(Res.string.compose_player_chapter_remaining, formatPlaybackTime(remainingMs)),
                     style = MaterialTheme.typography.bodySmall,
-                    color = tokens.colors.textMuted,
+                    color = tonalChoiceForeground(fill, tokens.colors.textMuted),
                 )
             }
         }

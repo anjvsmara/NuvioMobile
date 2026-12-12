@@ -82,6 +82,32 @@ internal fun NuvioAccentButton(
     )
 }
 
+/** Neutral filled secondary action, not a primary accent or semantic danger action. */
+@Composable
+internal fun NuvioTonalSecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    parentSurface: Color,
+    shape: Shape = MaterialTheme.nuvio.shapes.button,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val tokens = MaterialTheme.nuvio.colors
+    val fill = tonalChoiceFill(parentSurface, tokens.accent, selected = false)
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = fill,
+            contentColor = tonalChoiceForeground(fill, tokens.textPrimary),
+        ),
+        elevation = null,
+        content = content,
+    )
+}
+
 // Material owns the thumb/check animations. Paint the checked fill behind its
 // transparent container, centered inside Material's minimum touch target.
 private fun Modifier.controlTrack(
