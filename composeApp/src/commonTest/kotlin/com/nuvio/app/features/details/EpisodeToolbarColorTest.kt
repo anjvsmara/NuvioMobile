@@ -1,9 +1,13 @@
 package com.nuvio.app.features.details
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import com.nuvio.app.features.details.components.episodeToolbarForegroundColor
 import com.nuvio.app.features.details.components.episodeToolbarContainerColor
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class EpisodeToolbarColorTest {
     @Test
@@ -44,11 +48,44 @@ class EpisodeToolbarColorTest {
     }
 
     @Test
-    fun rejectsAPaletteThatMakesEitherToolbarLabelHardToRead() {
-        assertEquals(Color.Black, episodeToolbarContainerColor(
-            MetaScreenBackgroundMode.DominantColor, Color.Black, Color.DarkGray, Color(0xFF808080),
-            Color.White, Color(0xFFBBBBBB),
+    fun dominantKeepsBackdropAndAdjustsBothLabelsInsteadOfFallingBack() {
+        val mode = MetaScreenBackgroundMode.DominantColor
+        val dominant = Color(0xFF808080)
+        assertEquals(dominant, episodeToolbarContainerColor(
+            mode, Color.Black, Color.DarkGray, dominant, Color.White, Color(0xFFBBBBBB),
         ))
+        assertEquals(Color.Transparent, episodeToolbarContainerColor(
+            mode, Color.Black, Color.DarkGray, dominant, Color.White, Color(0xFFBBBBBB), pinned = false,
+        ))
+        assertEquals(Color.Black, episodeToolbarForegroundColor(mode, Color.Black, dominant, Color.White))
+        assertEquals(Color.Black, episodeToolbarForegroundColor(mode, Color.Black, dominant, Color(0xFFBBBBBB)))
+    }
+
+    @Test
+    fun foregroundPreservesReadableThemeColorsAndMeetsContrastAcrossPalettes() {
+        val mode = MetaScreenBackgroundMode.DominantColor
+        for (background in listOf(Color.Black, Color.White)) {
+            for (dominant in listOf(background, Color(0xFF333333), Color(0xFF777777), Color(0xFF808080), Color(0xFFEEEEEE), Color(0xFFB06030).copy(alpha = 0.5f))) {
+                val effective = dominant.compositeOver(background)
+                for (preferred in listOf(Color.Black, Color.White, Color(0xFFBBBBBB), Color.White.copy(alpha = 0.6f))) {
+                    fun contrast(text: Color): Float {
+                        val a = text.compositeOver(effective).luminance()
+                        val b = effective.luminance()
+                        return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+                    }
+                    val actual = episodeToolbarForegroundColor(mode, background, dominant, preferred)
+                    assertTrue(contrast(actual) >= 4.5f)
+                    if (contrast(preferred) >= 4.5f) assertEquals(preferred, actual)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun normalAndCinematicForegroundsRemainUnchangedAndCinematicRetainsFallback() {
+        for (mode in listOf(MetaScreenBackgroundMode.Normal, MetaScreenBackgroundMode.Cinematic)) {
+            assertEquals(Color.Red, episodeToolbarForegroundColor(mode, Color.Black, Color.Red, Color.Red))
+        }
         assertEquals(Color.White, episodeToolbarContainerColor(
             MetaScreenBackgroundMode.Cinematic, Color.White, Color(0xFF626262), Color.White,
             Color.Black, Color(0xFF3F3F3F),

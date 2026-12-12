@@ -156,13 +156,30 @@ internal fun episodeToolbarContainerColor(
         MetaScreenBackgroundMode.Cinematic -> surface
         MetaScreenBackgroundMode.DominantColor -> dominant
     }.compositeOver(background)
-    fun contrast(text: Color): Float {
-        val textLightness = text.compositeOver(candidate).luminance()
-        val surfaceLightness = candidate.luminance()
-        return (maxOf(textLightness, surfaceLightness) + 0.05f) /
-            (minOf(textLightness, surfaceLightness) + 0.05f)
-    }
-    return if (contrast(primaryText) >= 4.5f && contrast(secondaryText) >= 4.5f) candidate else background
+    // Dominant mode must match the page; adjust the foreground instead of replacing its backdrop.
+    if (mode == MetaScreenBackgroundMode.DominantColor) return candidate
+    return if (episodeToolbarContrast(primaryText, candidate) >= 4.5f &&
+        episodeToolbarContrast(secondaryText, candidate) >= 4.5f) candidate else background
+}
+
+private fun episodeToolbarContrast(text: Color, background: Color): Float {
+    val textLightness = text.compositeOver(background).luminance()
+    val surfaceLightness = background.luminance()
+    return (maxOf(textLightness, surfaceLightness) + 0.05f) /
+        (minOf(textLightness, surfaceLightness) + 0.05f)
+}
+
+internal fun episodeToolbarForegroundColor(
+    mode: MetaScreenBackgroundMode,
+    background: Color,
+    dominant: Color,
+    preferred: Color,
+): Color {
+    if (mode != MetaScreenBackgroundMode.DominantColor) return preferred
+    val backdrop = dominant.compositeOver(background)
+    if (episodeToolbarContrast(preferred, backdrop) >= 4.5f) return preferred
+    return if (episodeToolbarContrast(Color.Black, backdrop) >=
+        episodeToolbarContrast(Color.White, backdrop)) Color.Black else Color.White
 }
 
 @Composable
@@ -172,8 +189,10 @@ internal fun EpisodeNavigationToolbar(
     onJump: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.background,
+    primaryText: Color = MaterialTheme.colorScheme.onSurface,
+    secondaryText: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    Surface(modifier = modifier.fillMaxWidth(), color = containerColor, contentColor = MaterialTheme.colorScheme.onSurface) {
+    Surface(modifier = modifier.fillMaxWidth(), color = containerColor, contentColor = primaryText) {
         Column {
             Row(
                 modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -181,10 +200,10 @@ internal fun EpisodeNavigationToolbar(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(seasonLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(stringResource(Res.string.extra_episode_total, total), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(Res.string.extra_episode_total, total), style = MaterialTheme.typography.labelMedium, color = secondaryText)
                 }
                 IconButton(onClick = onJump) {
-                    EpisodeNavigationGlyph(description = stringResource(Res.string.settings_meta_episodes))
+                    EpisodeNavigationGlyph(description = stringResource(Res.string.settings_meta_episodes), tint = primaryText)
                 }
             }
         }
@@ -192,8 +211,7 @@ internal fun EpisodeNavigationToolbar(
 }
 
 @Composable
-private fun EpisodeNavigationGlyph(description: String) {
-    val tint = MaterialTheme.colorScheme.onSurface
+private fun EpisodeNavigationGlyph(description: String, tint: Color) {
     Canvas(Modifier.size(24.dp).semantics { contentDescription = description }) {
         val u = size.minDimension / 24f
         fun point(x: Float, y: Float) = Offset(x * u, y * u)

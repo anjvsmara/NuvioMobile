@@ -126,6 +126,7 @@ import com.nuvio.app.features.details.components.EpisodeNavigationJumpSheet
 import com.nuvio.app.features.details.components.HorizontalEpisodeJump
 import com.nuvio.app.features.details.components.HorizontalEpisodeNavigation
 import com.nuvio.app.features.details.components.episodeToolbarContainerColor
+import com.nuvio.app.features.details.components.episodeToolbarForegroundColor
 import com.nuvio.app.features.anilist.LocalAniListAiringDisplay
 import com.nuvio.app.features.anilist.rememberAniListAiringDisplay
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
@@ -1218,6 +1219,12 @@ fun MetaDetailsScreen(
                         secondaryText = colorScheme.onSurfaceVariant,
                         pinned = false,
                     )
+                    val toolbarPrimaryText = episodeToolbarForegroundColor(
+                        backgroundMode, colorScheme.background, dominantBackdropColor, colorScheme.onSurface,
+                    )
+                    val toolbarSecondaryText = episodeToolbarForegroundColor(
+                        backgroundMode, colorScheme.background, dominantBackdropColor, colorScheme.onSurfaceVariant,
+                    )
                     val renderEpisodeToolbar: @Composable (Modifier, Color) -> Unit = { modifier, toolbarColor ->
                         val season = currentEpisodeListSeason ?: 1
                         EpisodeNavigationToolbar(
@@ -1228,6 +1235,8 @@ fun MetaDetailsScreen(
                             onJump = { navigationSheet = "jump" },
                             modifier = modifier,
                             containerColor = toolbarColor,
+                            primaryText = toolbarPrimaryText,
+                            secondaryText = toolbarSecondaryText,
                         )
                     }
                     val horizontalNavigation = if (horizontalEpisodes && navigationEpisodes.isNotEmpty()) {
