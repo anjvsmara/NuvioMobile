@@ -66,7 +66,10 @@ fun NuvioModalBottomSheet(
             scrimColor = tokens.colors.overlayScrim,
             dragHandle = null,
         ) {
-            CompositionLocalProvider(LocalBottomInsetsConsumed provides true) {
+            CompositionLocalProvider(
+                LocalBottomInsetsConsumed provides true,
+                LocalInputSurface provides containerColor.takeIf { it.alpha == 1f },
+            ) {
                 Column(
                     modifier = modifier
                         .padding(NuvioTokens.Space.s10)

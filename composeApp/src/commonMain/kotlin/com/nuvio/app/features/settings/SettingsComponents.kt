@@ -37,6 +37,8 @@ import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.nuvio.app.core.ui.LocalInputSurface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -91,7 +93,9 @@ private fun SettingsCard(
         color = tokens.colors.surface,
         shape = tokens.shapes.card,
     ) {
-        Column(content = content)
+        CompositionLocalProvider(LocalInputSurface provides tokens.colors.surface) {
+            Column(content = content)
+        }
     }
 }
 

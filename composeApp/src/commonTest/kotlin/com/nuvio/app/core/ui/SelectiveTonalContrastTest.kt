@@ -51,13 +51,14 @@ class SelectiveTonalContrastTest {
         for (theme in AppTheme.entries) {
             for (amoled in listOf(false, true)) {
                 val colors = defaultNuvioThemeTokens(ThemeColors.getColorPalette(theme), amoled, null).colors
-                for (parent in listOf(colors.surface, colors.surfaceCard, colors.surfaceSheet, colors.surfaceDialog)) {
+                for (parent in listOf(colors.background, colors.surface, colors.surfaceCard, colors.surfaceSheet, colors.surfaceDialog, Color.Black, Color.White, Color(0xFF151515))) {
                     val fill = inputTonalFill(parent, colors.accent)
-                    if (parent != Color.Black) assertTrue(fill.luminance() < parent.luminance(), "Input $theme")
-                    assertTrue(contrast(colors.textPrimary, fill) >= 4.5f, "Input text $theme")
-                    val outline = inputTonalOutline(fill, colors.accent)
-                    assertEquals(colors.accent.copy(alpha = 0.05f).compositeOver(fill), outline)
-                    assertTrue(contrast(colors.textPrimary, outline) >= 4.5f, "Input outline $theme")
+                    assertTrue(contrast(fill, parent) >= InputFillContrast - 0.01f, "Input $theme")
+                    assertTrue(contrast(tonalChoiceForeground(fill, colors.textPrimary).compositeOver(fill), fill) >= 4.5f, "Input text $theme")
+                    assertTrue(contrast(tonalChoiceForeground(fill, colors.textMuted).compositeOver(fill), fill) >= 4.5f, "Input placeholder $theme")
+                    assertEquals(Color.Transparent, inputTonalOutline(fill, parent, colors.accent))
+                    val fallback = inputTonalOutline(parent, parent, colors.accent)
+                    assertTrue(contrast(fallback.compositeOver(parent), parent) >= 4.5f, "Input boundary fallback $theme")
                 }
             }
         }

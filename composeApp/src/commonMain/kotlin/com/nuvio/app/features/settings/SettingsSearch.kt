@@ -25,6 +25,9 @@ import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.nuvio.app.core.ui.inputParentSurface
+import com.nuvio.app.core.ui.inputTonalFill
+import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -1148,6 +1151,8 @@ private fun SettingsSearchField(
     onQueryChange: (String) -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio
+    val parent = inputParentSurface()
+    val fill = inputTonalFill(parent, tokens.colors.accent)
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
@@ -1158,7 +1163,7 @@ private fun SettingsSearchField(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = tokens.colors.textMuted,
+                tint = tonalChoiceForeground(fill, tokens.colors.textMuted),
             )
         },
         trailingIcon = if (query.isNotBlank()) {
@@ -1167,7 +1172,7 @@ private fun SettingsSearchField(
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = stringResource(Res.string.compose_search_clear),
-                        tint = tokens.colors.textMuted,
+                        tint = tonalChoiceForeground(fill, tokens.colors.textMuted),
                     )
                 }
             }
@@ -1177,16 +1182,16 @@ private fun SettingsSearchField(
         placeholder = {
             Text(
                 text = stringResource(Res.string.settings_search_placeholder),
-                color = tokens.colors.textMuted,
+                color = tonalChoiceForeground(fill, tokens.colors.textMuted),
                 style = MaterialTheme.typography.bodyLarge,
             )
         },
-        textStyle = MaterialTheme.typography.bodyLarge.copy(color = tokens.colors.textPrimary),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = tonalChoiceForeground(fill, tokens.colors.textPrimary)),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = tokens.colors.borderFocus,
             unfocusedBorderColor = tokens.colors.borderDefault,
             cursorColor = tokens.colors.accent,
-        ).withTonalInputSurface(tokens.colors.surfaceCard, tokens.colors.accent),
+        ).withTonalInputSurface(parent, tokens.colors.accent),
     )
 }
 
