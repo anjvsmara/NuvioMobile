@@ -7,6 +7,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Button
@@ -23,6 +24,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.SelectableChipColors
+import androidx.compose.material3.SelectableChipElevation
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
@@ -233,6 +235,52 @@ internal fun NuvioAccentFilterChip(
         shape = FilterChipDefaults.shape,
         border = if (themed || !selected) null else FilterChipDefaults.filterChipBorder(enabled, selected),
         colors = tonal,
+    )
+}
+
+// Opt-in quiet tonal policy; legacy NuvioAccentFilterChip callers remain unchanged.
+@Composable
+internal fun NuvioTonalFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    shape: Shape = FilterChipDefaults.shape,
+    colors: SelectableChipColors? = null,
+    elevation: SelectableChipElevation? = FilterChipDefaults.filterChipElevation(),
+    border: BorderStroke? = if (colors == null && enabled) null else FilterChipDefaults.filterChipBorder(enabled, selected),
+    horizontalArrangement: Arrangement.Horizontal = FilterChipDefaults.horizontalArrangement(),
+    contentPadding: PaddingValues = FilterChipDefaults.ContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+) {
+    val tokens = MaterialTheme.nuvio.colors
+    val resolved = colors ?: FilterChipDefaults.filterChipColors(
+        containerColor = lerp(tokens.surface, Color.Black, 0.26f),
+        selectedContainerColor = lerp(tokens.surface, tokens.accent, 0.24f),
+        labelColor = tokens.textMuted,
+        selectedLabelColor = tokens.textPrimary,
+        iconColor = tokens.textMuted,
+        selectedLeadingIconColor = tokens.textPrimary,
+        selectedTrailingIconColor = tokens.textPrimary,
+    )
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        modifier = modifier,
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        shape = shape,
+        colors = resolved,
+        elevation = elevation,
+        border = border,
+        horizontalArrangement = horizontalArrangement,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
     )
 }
 
