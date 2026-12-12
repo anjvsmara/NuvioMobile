@@ -1,0 +1,102 @@
+name: Extra Input and Header Inventory (no APK)
+on:
+  push:
+    branches: ['checkpoint/ui-input-header-audit']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/ui-input-header-audit' && contains(github.event.head_commit.message, '[extra-input-header-audit]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify pinned audit revision without checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --bare "$RUNNER_TEMP/ui-inventory.git"
+          cd "$RUNNER_TEMP/ui-inventory.git"
+          git fetch --no-tags --depth=2 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          test "$(git cat-file -p "$GITHUB_SHA" | sed -n '/^$/q;s/^parent //p')" = '0004cb876647730d3579bfcdf4819889328b9dde'
+          test "$(git diff --name-only '0004cb876647730d3579bfcdf4819889328b9dde' "$GITHUB_SHA")" = '.github/workflows/extra-input-header-audit.yml'
+          git diff --check '0004cb876647730d3579bfcdf4819889328b9dde' "$GITHUB_SHA"
+          git fetch --no-tags --depth=1 https://github.com/NuvioMedia/NuvioMobile.git refs/tags/1.1.0-beta.7:refs/tags/audit-beta7
+          test "$(git rev-parse refs/tags/audit-beta7^{commit})" = 'f4ac9664dbcd9402ef36f10030d2d74e0831918e'
+      - name: Inventory input and header references from tracked blobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ui-inventory.git"
+          python3 - '0004cb876647730d3579bfcdf4819889328b9dde' f4ac9664dbcd9402ef36f10030d2d74e0831918e "$GITHUB_STEP_SUMMARY" <<'PY'
+          import collections, pathlib, re, subprocess, sys
+
+          # Lexical discovery, not a semantic call graph or visual acceptance.
+          symbols = set("""TextField OutlinedTextField BasicTextField BasicSecureTextField
+          SecureTextField EditText TextInputEditText TextInputLayout AutoCompleteTextView
+          SearchBar DockedSearchBar NuvioOutlinedTextField NuvioInputField
+          SettingsSecretTextField UsenetTextField TextFieldColors OutlinedTextFieldDefaults
+          TextFieldDefaults inputTonalFill inputTonalOutline withTonalInputSurface
+          tonalSettingsInputColors sheetFieldColors NuvioScreenHeader IconButton
+          LocalContentColor""".split())
+          known = re.compile(r'\b(?:' + '|'.join(sorted(symbols)) + r')\b')
+          alias_import = re.compile(r'^\s*import\s+[\w.]+\.(\w+)\s+as\s+(\w+)\s*$')
+          output = []
+          for ref in sys.argv[1:3]:
+              tree = subprocess.check_output(['git', 'ls-tree', '-r', '-z', ref])
+              paths = []
+              for entry in tree.split(b'\0'):
+                  if not entry:
+                      continue
+                  meta, path = entry.split(b'\t', 1)
+                  mode, kind, sha = meta.split()
+                  path = path.decode('utf-8')
+                  if kind == b'blob' and path.endswith(('.kt', '.java', '.xml')):
+                      paths.append((path, sha))
+              count = collections.Counter()
+              files = []
+              with subprocess.Popen(['git', 'cat-file', '--batch'], stdin=subprocess.PIPE,
+                                    stdout=subprocess.PIPE) as batch:
+                  for path, sha in paths:
+                      batch.stdin.write(sha + b'\n')
+                      batch.stdin.flush()
+                      header = batch.stdout.readline().split()
+                      if len(header) != 3 or header[0] != sha or header[1] != b'blob':
+                          raise RuntimeError('Unexpected blob response')
+                      size = int(header[2])
+                      raw = batch.stdout.read(size)
+                      if len(raw) != size or batch.stdout.read(1) != b'\n':
+                          raise RuntimeError('Incomplete blob')
+                      lines = raw.decode('utf-8').splitlines()
+                      aliases = {}
+                      for line in lines:
+                          m = alias_import.match(line)
+                          if m and m[1] in symbols:
+                              aliases[m[2]] = m[1]
+                      alias_pattern = re.compile(r'\b(?:' + '|'.join(map(re.escape, sorted(aliases))) + r')\b') if aliases else None
+                      hits = collections.defaultdict(list)
+                      for number, line in enumerate(lines, 1):
+                          names = set(known.findall(line))
+                          if alias_pattern:
+                              names.update(aliases[a] for a in alias_pattern.findall(line))
+                          for name in sorted(names):
+                              hits[name].append(number)
+                              count[name] += 1
+                      if hits:
+                          if not re.fullmatch(r'[A-Za-z0-9_./-]+\.(?:kt|java|xml)', path):
+                              raise RuntimeError('Unexpected inventory path')
+                          files.append((path, hits))
+                  batch.stdin.close()
+                  if batch.wait() != 0:
+                      raise RuntimeError('Blob scan failed')
+              if not files or not count['NuvioScreenHeader'] or not count['OutlinedTextField']:
+                  raise RuntimeError('Expected UI inventory missing')
+              output.append(f'### Pin {ref}')
+              output.append(f'Scanned {len(paths)} tracked Kotlin/Java/XML blobs; Kotlin={sum(p.endswith(".kt") for p, _ in paths)}; matching files={len(files)}')
+              output.append('Symbol-line totals: ' + ', '.join(f'{k}={v}' for k, v in sorted(count.items())))
+              for path, hits in files:
+                  output.append(path + ' | ' + '; '.join(f'{k}:' + ','.join(map(str, v)) for k, v in sorted(hits.items())))
+          report = '\n'.join(output) + '\n'
+          pathlib.Path(sys.argv[3]).write_text(report, encoding='utf-8')
+          print(report, end='')
+          PY
