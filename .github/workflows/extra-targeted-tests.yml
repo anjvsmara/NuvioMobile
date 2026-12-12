@@ -24,13 +24,13 @@ jobs:
           git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
           git -c submodule.recurse=false checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Verify baseline and exact tooling-only diff
+      - name: Verify reviewed parent and exact diagnostic-only diff
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = 'e76f2f0d39af9ad06dbb7c42afee1131f834dfc3'
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-targeted-tests.yml' 'composeApp/build.gradle.kts' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/collection/CollectionCommunityPolishTest.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/CollectionEditorScreen.kt')"
+          test "$(git rev-parse HEAD^)" = 'af1023b92e615c110dbbc8dc48eca0367224b4e4'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-targeted-tests.yml' 'tools/extra-testing/report.py' 'tools/extra-testing/test_report.py')"
           git diff --check HEAD^ HEAD
       - name: Test the diagnostic reporter
         run: python3 -m unittest discover -s tools/extra-testing -p 'test_*.py' -v
@@ -68,7 +68,7 @@ jobs:
           rm -rf composeApp/build/test-results
           start=$SECONDS
           rc=0
-          ./gradlew :composeApp:testAndroidHostTest --tests "$TEST_SELECTOR" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --console=plain --build-cache > "$RUNNER_TEMP/extra-targeted-gradle.log" 2>&1 || rc=$?
+          ./gradlew :composeApp:testAndroidHostTest --tests "$TEST_SELECTOR" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --console=plain --stacktrace --build-cache > "$RUNNER_TEMP/extra-targeted-gradle.log" 2>&1 || rc=$?
           printf '%s\n' "$rc" > "$RUNNER_TEMP/extra-targeted-exit"
           printf '%s\n' "$((SECONDS-start))" > "$RUNNER_TEMP/extra-targeted-seconds"
           exit "$rc"
