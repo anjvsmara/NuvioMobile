@@ -39,6 +39,9 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.features.settings.settingsTonalFill
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -330,27 +333,14 @@ fun CollectionEditorScreen(
                         FolderViewMode.entries
                             .filter { it != FolderViewMode.FOLLOW_LAYOUT }
                             .forEach { mode ->
-                            FilterChip(
+                            CollectionViewModeChip(
                                 selected = state.viewMode == mode,
                                 onClick = { CollectionEditorRepository.setViewMode(mode) },
-                                label = {
-                                    Text(
-                                        when (mode) {
-                                            FolderViewMode.TABBED_GRID -> stringResource(Res.string.collections_editor_view_mode_tabs)
-                                            FolderViewMode.ROWS -> stringResource(Res.string.collections_editor_view_mode_rows)
-                                            FolderViewMode.FOLLOW_LAYOUT -> stringResource(Res.string.collections_editor_view_mode_rows)
-                                        }
-                                    )
+                                label = when (mode) {
+                                    FolderViewMode.TABBED_GRID -> stringResource(Res.string.collections_editor_view_mode_tabs)
+                                    FolderViewMode.ROWS -> stringResource(Res.string.collections_editor_view_mode_rows)
+                                    FolderViewMode.FOLLOW_LAYOUT -> stringResource(Res.string.collections_editor_view_mode_rows)
                                 },
-                                leadingIcon = if (state.viewMode == mode) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else null,
                             )
                         }
                     }
@@ -2610,4 +2600,27 @@ private fun GenrePickerOptionRow(
             )
         }
     }
+}
+
+@Composable
+internal fun CollectionViewModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.nuvio.colors
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        leadingIcon = if (selected) {
+            {
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        } else null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = settingsTonalFill(colors.surface, colors.accent, false),
+            selectedContainerColor = settingsTonalFill(colors.surface, colors.accent, true),
+            labelColor = colors.textMuted,
+            selectedLabelColor = colors.textPrimary,
+            selectedLeadingIconColor = colors.textPrimary,
+        ),
+        border = null,
+    )
 }
