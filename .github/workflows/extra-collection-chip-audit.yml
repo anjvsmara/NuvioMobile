@@ -16,10 +16,10 @@ jobs:
           set -euo pipefail
           git init .
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git fetch --no-tags --depth=4 origin "$GITHUB_SHA"
           git -c submodule.recurse=false checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '748a1e7fcba9d021b35273cf3f65a2053be22592'
+          test "$(git rev-parse HEAD^)" = 'c6a423c91afac498bb2550efc5376cee5ba17e01'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/extra-collection-chip-audit.yml'
           git diff --check HEAD^ HEAD
           git fetch --no-tags --depth=1 https://github.com/NuvioMedia/NuvioMobile.git refs/tags/1.1.0-beta.7:refs/tags/audit-beta7
