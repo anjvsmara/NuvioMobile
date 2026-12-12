@@ -59,7 +59,7 @@ import com.nuvio.app.core.ui.Chip
 import com.nuvio.app.core.ui.NuvioActionLabel
 import com.nuvio.app.core.ui.nuvio
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import com.nuvio.app.core.ui.tonalChoiceForeground
 import com.nuvio.app.features.details.MetaEpisodeCardStyle
 import com.nuvio.app.features.details.MetaScreenBackgroundMode
 import com.nuvio.app.features.details.MetaScreenSectionItem
@@ -485,7 +485,6 @@ private fun MetaEpisodeCardStyleSelector(
 
 internal fun episodeCardStyleFill(parent: Color, accent: Color, selected: Boolean): Color =
     if (selected) accent.copy(alpha = 0.08f)
-    else if (parent == Color.Black) lerp(parent, Color.White, 0.08f)
     else settingsTonalFill(parent, accent, selected = false)
 
 @Composable
@@ -495,15 +494,16 @@ internal fun MetaEpisodeCardStyleOption(
     isTablet: Boolean,
     onClick: () -> Unit,
 ) {
+    val fill = episodeCardStyleFill(
+        parent = MaterialTheme.nuvio.colors.surface,
+        accent = MaterialTheme.colorScheme.primary,
+        selected = selected,
+    )
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        color = episodeCardStyleFill(
-            parent = MaterialTheme.nuvio.colors.surface,
-            accent = MaterialTheme.colorScheme.primary,
-            selected = selected,
-        ),
+        color = fill,
         shape = RoundedCornerShape(12.dp),
     ) {
         Column(
@@ -533,13 +533,13 @@ internal fun MetaEpisodeCardStyleOption(
                 text = stringResource(style.labelRes),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.accentGlyph(active = selected),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (selected) MaterialTheme.colorScheme.primary else tonalChoiceForeground(fill, MaterialTheme.colorScheme.onSurface),
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = stringResource(style.descriptionRes),
                 style = if (isTablet) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (selected) MaterialTheme.colorScheme.onSurfaceVariant else tonalChoiceForeground(fill, MaterialTheme.colorScheme.onSurfaceVariant),
             )
         }
     }
