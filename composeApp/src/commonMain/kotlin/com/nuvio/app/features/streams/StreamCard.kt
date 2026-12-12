@@ -47,6 +47,8 @@ import com.nuvio.app.features.debrid.DebridProviders
 import com.nuvio.app.features.usenet.isLabelBadge
 import com.nuvio.app.core.ui.accentBackground
 import com.nuvio.app.core.ui.accentGlyph
+import com.nuvio.app.core.ui.tonalChoiceFill
+import com.nuvio.app.core.ui.tonalChoiceForeground
 
 internal val LocalStreamHighlight = staticCompositionLocalOf<(StreamItem) -> String?> { { null } }
 
@@ -71,9 +73,13 @@ internal fun StreamCard(
     isCurrent: Boolean = false,
     currentLabel: String? = null,
     outlined: Boolean = false,
+    playerChoiceParent: Color? = null,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
     val cardShape = RoundedCornerShape(12.dp)
+    val accent = MaterialTheme.colorScheme.primary
+    val choiceFill = playerChoiceParent?.let { tonalChoiceFill(it, accent, isCurrent) }
+    fun foreground(preferred: Color): Color = choiceFill?.let { tonalChoiceForeground(it, preferred) } ?: preferred
     val badgeImages = stream.badges.filter { it.imageURL.isNotBlank() }
     val labelBadges = stream.badges.filter { it.isLabelBadge() }
     val hasBadges = badgeImages.isNotEmpty() || labelBadges.isNotEmpty() ||
@@ -89,14 +95,17 @@ internal fun StreamCard(
                 spotColor = Color.Black.copy(alpha = 0.04f),
             )
             .clip(cardShape)
-            .accentBackground(
-                fallback = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    else Color.White.copy(alpha = 0.05f),
-                active = isCurrent,
-                role = AccentRole.Wash,
+            .then(
+                if (choiceFill != null) Modifier.background(choiceFill)
+                else Modifier.accentBackground(
+                    fallback = if (isCurrent) accent.copy(alpha = 0.12f)
+                        else Color.White.copy(alpha = 0.05f),
+                    active = isCurrent,
+                    role = AccentRole.Wash,
+                ),
             )
             .then(
-                if (isCurrent || outlined) {
+                if (streamCardHasOutline(isCurrent, outlined, choiceFill != null)) {
                     Modifier.accentBorder(
                         width = 1.dp,
                         fallback = MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
@@ -128,6 +137,7 @@ internal fun StreamCard(
             StreamNameWithInstantService(
                 stream = stream,
                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
+                nameColor = foreground(MaterialTheme.colorScheme.onSurface),
             ) {
                 if (isCurrent && !currentLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -156,7 +166,7 @@ internal fun StreamCard(
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                     ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = foreground(MaterialTheme.colorScheme.onSurfaceVariant),
                 )
             }
 
@@ -190,7 +200,7 @@ internal fun StreamCard(
                 Text(
                     text = stream.addonName,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = foreground(MaterialTheme.colorScheme.onSurfaceVariant),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -198,6 +208,9 @@ internal fun StreamCard(
         }
     }
 }
+
+internal fun streamCardHasOutline(isCurrent: Boolean, outlined: Boolean, playerChoice: Boolean): Boolean =
+    outlined || (isCurrent && !playerChoice)
 
 @Composable
 internal fun StreamCardSkeleton(modifier: Modifier = Modifier) {
@@ -244,6 +257,7 @@ private fun StreamCardBadgeRow(
 private fun StreamNameWithInstantService(
     stream: StreamItem,
     appendInstantServiceToDefaultName: Boolean,
+    nameColor: Color,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
     val nameStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -271,7 +285,7 @@ private fun StreamNameWithInstantService(
             text = stream.streamLabel,
             modifier = Modifier.weight(1f, fill = false),
             style = nameStyle,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = nameColor,
         )
         AnimatedVisibility(
             visibleState = visibleState,
@@ -290,7 +304,7 @@ private fun StreamNameWithInstantService(
             Text(
                 text = " ${instantLabel.orEmpty()}",
                 style = nameStyle,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = nameColor,
             )
         }
         trailingContent()

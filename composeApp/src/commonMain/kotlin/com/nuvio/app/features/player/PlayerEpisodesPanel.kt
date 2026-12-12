@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
-import com.nuvio.app.core.ui.accentBorder
+import com.nuvio.app.core.ui.tonalChoiceFill
+import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -295,17 +296,18 @@ private fun EpisodeSeasonChip(
 ) {
     val tokens = MaterialTheme.nuvio
     val shape = RoundedCornerShape(24.dp)
+    val fill = tonalChoiceFill(tokens.colors.surfaceElevated, tokens.colors.accent, isSelected)
 
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (isSelected) Color(0xFFF5F5F5) else tokens.colors.surfaceCard)
+            .background(fill)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
         Text(
             text = label,
-            color = if (isSelected) Color.Black else tokens.colors.textSecondary,
+            color = tonalChoiceForeground(fill, if (isSelected) tokens.colors.textPrimary else tokens.colors.textSecondary),
             style = MaterialTheme.typography.labelLarge,
         )
     }
@@ -321,6 +323,7 @@ private fun EpisodeRow(
 ) {
     val tokens = MaterialTheme.nuvio
     val cardShape = RoundedCornerShape(16.dp)
+    val fill = tonalChoiceFill(tokens.colors.surfaceElevated, tokens.colors.accent, isCurrent)
     val shouldBlurArtwork = blurUnwatchedEpisodes && !isWatched
     val playingDescription = stringResource(Res.string.compose_player_playing)
     val episodeCode = when {
@@ -340,14 +343,7 @@ private fun EpisodeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(tokens.colors.surfaceCard)
-            .then(
-                if (isCurrent) {
-                    Modifier.accentBorder(width = 2.dp, fallback = tokens.colors.focusRing, shape = cardShape)
-                } else {
-                    Modifier
-                },
-            )
+            .background(fill)
             .semantics {
                 if (isCurrent) stateDescription = playingDescription
             }
@@ -400,7 +396,7 @@ private fun EpisodeRow(
         ) {
             Text(
                 text = localizedEpisodeTitle(episode.title, episode.episode) ?: episode.title,
-                color = tokens.colors.textPrimary,
+                color = tonalChoiceForeground(fill, tokens.colors.textPrimary),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -408,14 +404,14 @@ private fun EpisodeRow(
             episode.released?.takeIf { it.isNotBlank() }?.let { released ->
                 Text(
                     text = formatReleaseDateForDisplay(released),
-                    color = tokens.colors.textMuted,
+                    color = tonalChoiceForeground(fill, tokens.colors.textMuted),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             episode.overview?.takeIf { it.isNotBlank() }?.let { overview ->
                 Text(
                     text = overview,
-                    color = tokens.colors.textSecondary,
+                    color = tonalChoiceForeground(fill, tokens.colors.textSecondary),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.streams.LocalStreamSizeLabelFormat
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
@@ -140,6 +141,7 @@ internal fun PlayerStreamList(
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         isCurrent = index == currentStreamIndex,
                         currentLabel = currentLabel,
+                        playerChoiceParent = MaterialTheme.nuvio.colors.surfaceElevated,
                         onClick = { onStreamSelected(stream) },
                     )
                 }

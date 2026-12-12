@@ -22,6 +22,7 @@ import com.nuvio.app.core.ui.NuvioAccentFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import com.nuvio.app.core.ui.NuvioTonalSecondaryButton
 import com.nuvio.app.core.ui.NuvioOutlinedTextField as OutlinedTextField
 import com.nuvio.app.core.ui.NuvioAccentSwitch as Switch
 import androidx.compose.material3.SwitchDefaults
@@ -83,6 +84,7 @@ import nuvio.composeapp.generated.resources.usenet_move_up
 import nuvio.composeapp.generated.resources.usenet_priority
 import nuvio.composeapp.generated.resources.usenet_provider_connections
 import nuvio.composeapp.generated.resources.usenet_provider_host
+import nuvio.composeapp.generated.resources.usenet_provider_host_hint
 import nuvio.composeapp.generated.resources.usenet_provider_invalid
 import nuvio.composeapp.generated.resources.usenet_provider_password
 import nuvio.composeapp.generated.resources.usenet_provider_port
@@ -193,7 +195,7 @@ internal fun UsenetProviderSheet(
             UsenetTextField(name, { name = it; invalid = false }, stringResource(Res.string.usenet_source_name),
                 capitalization = KeyboardCapitalization.Words)
             UsenetTextField(host, { host = it; invalid = false; testResult = null }, stringResource(Res.string.usenet_provider_host),
-                keyboardType = KeyboardType.Uri)
+                keyboardType = KeyboardType.Uri, placeholder = stringResource(Res.string.usenet_provider_host_hint))
             Row(horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12)) {
                 UsenetTextField(port, { port = it.filter(Char::isDigit); invalid = false; testResult = null },
                     stringResource(Res.string.usenet_provider_port), keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f))
@@ -220,12 +222,13 @@ internal fun UsenetProviderSheet(
             UsenetPriorityChips(priority, stringResource(Res.string.usenet_provider_priority_hint)) { priority = it }
             UsenetSwitchLine(stringResource(Res.string.usenet_source_enabled), enabled) { enabled = it }
 
-            OutlinedButton(
+            NuvioTonalSecondaryButton(
+                parentSurface = tokens.colors.surfaceSheet,
                 onClick = {
                     val provider = entered()
                     if (provider == null) {
                         invalid = true
-                        return@OutlinedButton
+                        return@NuvioTonalSecondaryButton
                     }
                     testing = true
                     testResult = null
@@ -419,7 +422,8 @@ internal fun UsenetIndexerSheet(
             }
             UsenetSwitchLine(stringResource(Res.string.usenet_source_enabled), enabled) { enabled = it }
 
-            OutlinedButton(
+            NuvioTonalSecondaryButton(
+                parentSurface = tokens.colors.surfaceSheet,
                 onClick = {
                     testing = true
                     testPassed = null
@@ -582,6 +586,7 @@ private fun UsenetTextField(
     modifier: Modifier = Modifier.fillMaxWidth(),
     keyboardType: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    placeholder: String? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -589,6 +594,7 @@ private fun UsenetTextField(
         modifier = modifier,
         singleLine = true,
         label = { Text(label) },
+        placeholder = placeholder?.let { hint -> { Text(hint) } },
         keyboardOptions = KeyboardOptions(
             capitalization = capitalization,
             autoCorrectEnabled = false,

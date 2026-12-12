@@ -1,6 +1,7 @@
 package com.nuvio.app.features.player
 
-import com.nuvio.app.core.ui.accentBackground
+import com.nuvio.app.core.ui.tonalChoiceFill
+import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -249,21 +250,15 @@ private fun AddonFilterChip(
     iconModifier: Modifier = Modifier,
 ) {
     val tokens = MaterialTheme.nuvio
-    val containerColor = when {
-        hasError -> tokens.colors.danger.copy(alpha = 0.06f)
-        isSelected -> tokens.colors.accent
-        else -> tokens.colors.surfaceCard
-    }
-    val contentColor = when {
-        hasError -> tokens.colors.danger
-        isSelected -> tokens.colors.onAccent
-        else -> tokens.colors.textSecondary
-    }
+    val containerColor = if (hasError) tokens.colors.danger.copy(alpha = 0.06f)
+        else tonalChoiceFill(tokens.colors.surfaceElevated, tokens.colors.accent, isSelected)
+    val contentColor = if (hasError) tokens.colors.danger
+        else tonalChoiceForeground(containerColor, if (isSelected) tokens.colors.textPrimary else tokens.colors.textSecondary)
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .accentBackground(containerColor, active = isSelected && !hasError)
+            .background(containerColor)
             .then(
                 if (hasError) Modifier.border(1.dp, tokens.colors.danger.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
                 else Modifier,
