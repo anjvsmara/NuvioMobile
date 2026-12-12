@@ -38,7 +38,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.nuvio.app.core.ui.NuvioTonalFilterChip as FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.settings.settingsTonalFill
@@ -2002,7 +2002,7 @@ private fun TmdbQuickChips(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             chips.forEach { (chipLabel, value) ->
-                FilterChip(
+                androidx.compose.material3.FilterChip(
                     selected = false,
                     onClick = { onSelect(value) },
                     label = { Text(chipLabel) },

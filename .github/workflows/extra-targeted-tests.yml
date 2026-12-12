@@ -1,0 +1,98 @@
+name: Extra Targeted Host Tests (no APK)
+on:
+  push:
+    branches: ['checkpoint/collection-chip-pilot']
+permissions:
+  contents: read
+concurrency:
+  group: extra-collection-chip-tests
+  cancel-in-progress: true
+jobs:
+  targeted:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/collection-chip-pilot' && contains(github.event.head_commit.message, '[extra-targeted-tests]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TEST_SELECTOR: com.nuvio.app.features.collection.CollectionCommunityPolishTest
+    steps:
+      - name: Checkout exact revision without legacy submodules
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify reviewed parent and exact pilot diff
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = 'fccaf387864d2ed7ae1982bc90a61ba6af970c75'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-targeted-tests.yml' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/collection/CollectionCommunityPolishTest.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/AccentControls.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/collection/CollectionEditorScreen.kt' 'tools/extra-testing/report.py' 'tools/extra-testing/test_report.py')"
+          git diff --check HEAD^ HEAD
+      - name: Test the diagnostic reporter
+        run: python3 -m unittest discover -s tools/extra-testing -p 'test_*.py' -v
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Prepare non-production fixture configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch local.properties
+          cpus="$(nproc)"
+          ram_mib="$(awk '/^MemTotal:/ { print int($2/1024) }' /proc/meminfo)"
+          if (( ram_mib >= 14000 )); then
+            gradle_heap=8192
+            kotlin_heap=3072
+            workers=$(( cpus < 4 ? cpus : 4 ))
+          else
+            gradle_heap=4096
+            kotlin_heap=1536
+            workers=$(( cpus < 2 ? cpus : 2 ))
+          fi
+          sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
+      - name: Run selected Android host tests only
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf composeApp/build/test-results
+          start=$SECONDS
+          rc=0
+          ./gradlew :composeApp:testAndroidHostTest --tests "$TEST_SELECTOR" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --console=plain --stacktrace --build-cache > "$RUNNER_TEMP/extra-targeted-gradle.log" 2>&1 || rc=$?
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/extra-targeted-exit"
+          printf '%s\n' "$((SECONDS-start))" > "$RUNNER_TEMP/extra-targeted-seconds"
+          exit "$rc"
+      - name: Verify generated official membership default
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t configs < <(find composeApp/build/generated -name CommunityConfig.kt)
+          test "${#configs[@]}" = 1
+          grep -Fq 'const val DONATIONS_DONATE_URL = "https://nuvio.tv/support"' "${configs[0]}"
+          echo 'Official membership default verified.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Report selected tests even on failure
+        if: always()
+        shell: bash
+        run: |
+          python3 tools/extra-testing/report.py --root composeApp/build/test-results --selector "$TEST_SELECTOR" --methods collectionChipsPreserveSelectionAcrossThemes collectionChipUsesTonalSurface sharedChipPreservesIconsDisabledAndTheme sharedChipPreservesExplicitColorsAndDefaultTonalFill --exit-file "$RUNNER_TEMP/extra-targeted-exit" --seconds-file "$RUNNER_TEMP/extra-targeted-seconds" --log "$RUNNER_TEMP/extra-targeted-gradle.log" --output "$RUNNER_TEMP/extra-targeted-report" --sha "$GITHUB_SHA" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Upload sanitized diagnostic evidence only
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: extra-targeted-report
+          path: ${{ runner.temp }}/extra-targeted-report/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove raw test log
+        if: always()
+        run: rm -f "$RUNNER_TEMP/extra-targeted-gradle.log"
