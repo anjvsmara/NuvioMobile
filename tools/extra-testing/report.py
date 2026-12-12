@@ -59,7 +59,9 @@ def summarize(root, selector, methods, exit_code, log):
             result["issues"].append("Malformed, duplicate or unexpected report")
     if seen != methods or result["tests"] != len(methods):
         result["issues"].append("Selected test coverage incomplete")
-    if result["failures"] or result["errors"]:
+    if exit_code is None:
+        result["category"] = "not-run"
+    elif result["failures"] or result["errors"]:
         result["category"] = "test-failure"
     elif result["skipped"]:
         result["category"] = "unexpected-skip"
@@ -73,7 +75,7 @@ def markdown(result, sha, seconds):
     rows = ["## Extra targeted host tests", "",
             f"- Status: **{result['status']}** ({result['category']})",
             f"- Commit: {sha}", f"- Selector: {result['selector']}",
-            f"- Gradle exit: {result['gradle_exit']}; wall time: {seconds}s",
+            f"- Gradle exit: {result['gradle_exit'] if result['gradle_exit'] is not None else 'not run'}; wall time: {seconds}s",
             f"- Expected: {result['expected']}; reported: {result['tests']}",
             f"- Failures: {result['failures']}; errors: {result['errors']}; skipped: {result['skipped']}",
             f"- XML files: {result['files']}",
@@ -95,7 +97,7 @@ def main():
     args = p.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
         raise ValueError("Invalid source commit")
-    rc = int(args.exit_file.read_text()) if args.exit_file.is_file() else 125
+    rc = int(args.exit_file.read_text()) if args.exit_file.is_file() else None
     seconds = int(args.seconds_file.read_text()) if args.seconds_file.is_file() else 0
     log = args.log.read_text(errors="replace") if args.log.is_file() else ""
     result = summarize(args.root, args.selector, set(args.methods), rc, log)

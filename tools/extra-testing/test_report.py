@@ -23,6 +23,10 @@ class ReportTest(unittest.TestCase):
         self.write()
         self.assertEqual(self.result()["status"], "PASS")
 
+    def test_not_run(self):
+        self.assertEqual(self.result(None)["category"], "not-run")
+        self.assertEqual(self.result(None)["status"], "FAIL")
+
     def test_missing(self):
         self.assertEqual(self.result()["status"], "FAIL")
 
