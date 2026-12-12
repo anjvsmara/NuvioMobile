@@ -39,9 +39,7 @@ import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.nuvio.app.core.ui.NuvioTonalFilterChip as FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import com.nuvio.app.core.ui.nuvio
-import com.nuvio.app.features.settings.settingsTonalFill
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -2604,7 +2602,6 @@ private fun GenrePickerOptionRow(
 
 @Composable
 internal fun CollectionViewModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.nuvio.colors
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -2614,13 +2611,6 @@ internal fun CollectionViewModeChip(label: String, selected: Boolean, onClick: (
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         } else null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = settingsTonalFill(colors.surface, colors.accent, false),
-            selectedContainerColor = settingsTonalFill(colors.surface, colors.accent, true),
-            labelColor = colors.textMuted,
-            selectedLabelColor = colors.textPrimary,
-            selectedLeadingIconColor = colors.textPrimary,
-        ),
-        border = null,
+        parentSurface = MaterialTheme.nuvio.colors.surface,
     )
 }

@@ -3,6 +3,9 @@ package com.nuvio.app.features.collection
 import android.app.Application
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChipDefaults
@@ -22,6 +25,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.nuvio.app.core.ui.AppTheme
+import com.nuvio.app.core.ui.CustomThemeColors
+import com.nuvio.app.core.ui.ThemeColors
+import com.nuvio.app.core.ui.defaultNuvioThemeTokens
+import com.nuvio.app.core.ui.tonalChoiceFill
+import com.nuvio.app.core.ui.tonalChoiceForeground
+import com.nuvio.app.core.ui.choiceContrast
+import com.nuvio.app.core.ui.InactiveChoiceContrast
+import com.nuvio.app.core.ui.ActiveChoiceContrast
+import com.nuvio.app.core.ui.NuvioSurfaceCard
+import androidx.compose.ui.graphics.compositeOver
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.NuvioTonalFilterChip
 import com.nuvio.app.core.ui.nuvio
@@ -133,7 +146,7 @@ class CollectionCommunityPolishTest {
         compose.setContent {
             NuvioTheme(appTheme = AppTheme.MESSENGER) {
                 val colors = MaterialTheme.nuvio.colors
-                SideEffect { expected = settingsTonalFill(colors.surface, colors.accent, true) }
+                SideEffect { expected = tonalChoiceFill(colors.background, colors.accent, true) }
                 Row(Modifier.background(Color.Black)) {
                     Box(Modifier.testTag("defaultChip")) {
                         NuvioTonalFilterChip(true, {}, { Text("Default") })
@@ -161,5 +174,77 @@ class CollectionCommunityPolishTest {
         }
         assertTrue(containsFill("defaultChip", expected))
         assertTrue(containsFill("explicitChip", explicit))
+    }
+
+    @Test
+    fun tonalChoiceContrastAcrossThemesAndSurfaces() {
+        val customPalettes = listOf(
+            CustomThemeColors.Default,
+            CustomThemeColors.solid(0x000000),
+            CustomThemeColors.solid(0xFFFFFF),
+            CustomThemeColors.solid(0x151515),
+        )
+        for (theme in AppTheme.entries) {
+            for (custom in if (theme == AppTheme.CUSTOM) customPalettes else listOf(CustomThemeColors.Default)) {
+                for (amoled in listOf(false, true)) {
+                    val colors = defaultNuvioThemeTokens(
+                        ThemeColors.getColorPalette(theme, custom), amoled, null,
+                    ).colors
+                    for (parent in listOf(colors.background, colors.surface, colors.surfaceSheet, colors.surfaceCard, Color.White)) {
+                        val inactive = tonalChoiceFill(parent, colors.accent, false)
+                        val active = tonalChoiceFill(parent, colors.accent, true)
+                        assertTrue(choiceContrast(inactive, parent) >= InactiveChoiceContrast - 0.01f, "$theme inactive")
+                        assertTrue(choiceContrast(active, parent) >= ActiveChoiceContrast - 0.01f, "$theme active")
+                        assertTrue(choiceContrast(tonalChoiceForeground(inactive, colors.textMuted).compositeOver(inactive), inactive) >= 4.49f)
+                        assertTrue(choiceContrast(tonalChoiceForeground(active, colors.textPrimary).compositeOver(active), active) >= 4.49f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun unselectedChipRendersDistinctFillOnPageAndCard() {
+        var page = Color.Unspecified
+        var card = Color.Unspecified
+        var pageFill = Color.Unspecified
+        var cardFill = Color.Unspecified
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                val colors = MaterialTheme.nuvio.colors
+                SideEffect {
+                    page = colors.background
+                    card = colors.surface
+                    pageFill = tonalChoiceFill(page, colors.accent, false)
+                    cardFill = tonalChoiceFill(card, colors.accent, false)
+                }
+                Column(Modifier.background(colors.background)) {
+                    Box(Modifier.testTag("pageChoice").padding(4.dp)) {
+                        NuvioTonalFilterChip(false, {}, { Text("Public List") })
+                    }
+                    NuvioSurfaceCard {
+                        Box(Modifier.testTag("cardChoice").padding(4.dp)) {
+                            NuvioTonalFilterChip(false, {}, { Text("Cover") })
+                        }
+                    }
+                }
+            }
+        }
+        fun verify(tag: String, parent: Color, fill: Color) {
+            val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            fun near(a: Color, b: Color) =
+                kotlin.math.abs(a.red - b.red) < 0.015f &&
+                    kotlin.math.abs(a.green - b.green) < 0.015f &&
+                    kotlin.math.abs(a.blue - b.blue) < 0.015f
+            assertTrue(near(pixels[0, 0], parent), "$tag parent")
+            assertTrue((0 until pixels.height).any { y ->
+                (0 until pixels.width).any { x ->
+                    val actual = pixels[x, y]
+                    near(actual, fill) && choiceContrast(actual, pixels[0, 0]) >= 1.20f
+                }
+            }, "$tag fill must be distinct from rendered background")
+        }
+        verify("pageChoice", page, pageFill)
+        verify("cardChoice", card, cardFill)
     }
 }

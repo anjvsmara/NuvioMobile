@@ -1,6 +1,5 @@
 package com.nuvio.app.core.ui
 
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
@@ -221,11 +220,17 @@ internal fun NuvioAccentFilterChip(
     val themed = fill == scheme.primary || fill == scheme.primaryContainer || fill == tokens.colors.accent
     // Material draws the chip inside its minimum interactive bounds. Never paint the
     // outer modifier: that includes the extra touch-target padding.
-    val tonal = if (themed) colors.copy(
-        containerColor = lerp(tokens.colors.surface, Color.Black, 0.26f),
-        selectedContainerColor = lerp(tokens.colors.surface, tokens.colors.accent, 0.24f),
-        selectedLabelColor = tokens.colors.textPrimary,
-    ) else colors
+    val tonal = if (themed) {
+        val parent = LocalTonalChoiceParent.current ?: tokens.colors.surface
+        val inactive = tonalChoiceFill(parent, tokens.colors.accent, false)
+        val active = tonalChoiceFill(parent, tokens.colors.accent, true)
+        colors.copy(
+            containerColor = inactive,
+            selectedContainerColor = active,
+            labelColor = tonalChoiceForeground(inactive, tokens.colors.textMuted),
+            selectedLabelColor = tonalChoiceForeground(active, tokens.colors.textPrimary),
+        )
+    } else colors
     FilterChip(
         selected = selected,
         onClick = onClick,
@@ -238,7 +243,7 @@ internal fun NuvioAccentFilterChip(
     )
 }
 
-// Opt-in quiet tonal policy; legacy NuvioAccentFilterChip callers remain unchanged.
+// Opt-in quiet tonal policy; explicit styles remain native.
 @Composable
 internal fun NuvioTonalFilterChip(
     selected: Boolean,
@@ -255,17 +260,25 @@ internal fun NuvioTonalFilterChip(
     horizontalArrangement: Arrangement.Horizontal = FilterChipDefaults.horizontalArrangement(),
     contentPadding: PaddingValues = FilterChipDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
+    parentSurface: Color? = null,
 ) {
     val tokens = MaterialTheme.nuvio.colors
-    val resolved = colors ?: FilterChipDefaults.filterChipColors(
-        containerColor = lerp(tokens.surface, Color.Black, 0.26f),
-        selectedContainerColor = lerp(tokens.surface, tokens.accent, 0.24f),
-        labelColor = tokens.textMuted,
-        selectedLabelColor = tokens.textPrimary,
-        iconColor = tokens.textMuted,
-        selectedLeadingIconColor = tokens.textPrimary,
-        selectedTrailingIconColor = tokens.textPrimary,
-    )
+    val parent = parentSurface ?: LocalTonalChoiceParent.current ?: tokens.background
+    val resolved = colors ?: run {
+        val inactive = tonalChoiceFill(parent, tokens.accent, false)
+        val active = tonalChoiceFill(parent, tokens.accent, true)
+        val inactiveText = tonalChoiceForeground(inactive, tokens.textMuted)
+        val activeText = tonalChoiceForeground(active, tokens.textPrimary)
+        FilterChipDefaults.filterChipColors(
+            containerColor = inactive,
+            selectedContainerColor = active,
+            labelColor = inactiveText,
+            selectedLabelColor = activeText,
+            iconColor = inactiveText,
+            selectedLeadingIconColor = activeText,
+            selectedTrailingIconColor = activeText,
+        )
+    }
     FilterChip(
         selected = selected,
         onClick = onClick,
