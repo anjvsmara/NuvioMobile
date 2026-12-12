@@ -19,7 +19,7 @@ jobs:
           git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
           git -c submodule.recurse=false checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '11d75aa052d4361b466d2a728e1899c059de7fac'
+          test "$(git rev-parse HEAD^)" = '748a1e7fcba9d021b35273cf3f65a2053be22592'
           test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/extra-collection-chip-audit.yml'
           git diff --check HEAD^ HEAD
           git fetch --no-tags --depth=1 https://github.com/NuvioMedia/NuvioMobile.git refs/tags/1.1.0-beta.7:refs/tags/audit-beta7
@@ -52,3 +52,4 @@ jobs:
           PY
             rm -f "$out"
           done
+          cat "$GITHUB_STEP_SUMMARY"
