@@ -3,6 +3,7 @@ package com.nuvio.app.features.player
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
@@ -12,6 +13,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.compose_action_pause
+import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.NuvioLoadingIndicator
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,11 +51,35 @@ internal fun shouldShowPassiveRebufferIndicator(
 ): Boolean = shouldPlay && initialLoadCompleted && snapshot.isLoading &&
     !snapshot.isOpening && !snapshot.isEnded && !hasError && !inPip && !controlsOwnIndicator
 
+// A normal video pane owns the same visual for the entire eligible rebuffer.
+internal fun shouldUseSharedRebufferIndicator(
+    snapshot: PlayerPlaybackSnapshot,
+    shouldPlay: Boolean,
+    initialLoadCompleted: Boolean,
+    hasError: Boolean,
+    inPip: Boolean,
+    folded: Boolean,
+): Boolean = !folded && shouldShowPassiveRebufferIndicator(
+    snapshot, shouldPlay, initialLoadCompleted, hasError, inPip, controlsOwnIndicator = false,
+)
+
 @Composable
-internal fun BoxScope.PassiveRebufferIndicator() {
-    // No pointer input or playback action: safe even while controls are locked.
+internal fun BoxScope.PassiveRebufferIndicator(
+    hitSize: Dp = 52.dp,
+    onTogglePlayback: (() -> Unit)? = null,
+) {
+    // Change only input semantics. The visual and its animation stay at this call site.
+    val interaction = if (onTogglePlayback != null) {
+        val pauseLabel = stringResource(Res.string.compose_action_pause)
+        Modifier.clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onTogglePlayback)
+            .semantics { contentDescription = pauseLabel }
+    } else {
+        Modifier
+    }
     Box(
-        modifier = Modifier.align(Alignment.Center).size(52.dp)
+        modifier = Modifier.align(Alignment.Center).size(hitSize)
+            .then(interaction)
             .testTag("passive-rebuffer"),
         contentAlignment = Alignment.Center,
     ) {
@@ -67,6 +100,8 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     onUnlock: () -> Unit,
     showOpeningOverlay: Boolean,
     showPassiveRebufferIndicator: Boolean = false,
+    rebufferIndicatorHitSize: Dp = 52.dp,
+    onToggleRebufferPlayback: (() -> Unit)? = null,
     backdropArtwork: String?,
     logo: String?,
     title: String,
@@ -138,7 +173,10 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     }
 
     if (showPassiveRebufferIndicator) {
-        PassiveRebufferIndicator()
+        PassiveRebufferIndicator(
+            hitSize = rebufferIndicatorHitSize,
+            onTogglePlayback = onToggleRebufferPlayback,
+        )
     }
 
     P2pLoadingStatus(

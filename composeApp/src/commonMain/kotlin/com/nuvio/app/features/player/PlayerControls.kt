@@ -138,6 +138,7 @@ internal fun PlayerControlsShell(
     foldLayout: Boolean = false,
     gestureController: PlayerGestureController? = null,
     onWake: () -> Unit = {},
+    sharedRebufferIndicator: Boolean = false,
 ) {
     if (foldLayout) {
         FoldControls(
@@ -290,6 +291,7 @@ internal fun PlayerControlsShell(
                     CenterControls(
                         snapshot = playbackSnapshot,
                         metrics = metrics,
+                        sharedRebufferIndicator = sharedRebufferIndicator,
                         onSeekBack = {
                             if (!useLegacyLayout) onInteraction()
                             onSeekBack()
@@ -610,6 +612,7 @@ internal fun PlayerHeaderIconButton(
 private fun CenterControls(
     snapshot: PlayerPlaybackSnapshot,
     metrics: PlayerLayoutMetrics,
+    sharedRebufferIndicator: Boolean,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onTogglePlayback: () -> Unit,
@@ -626,12 +629,17 @@ private fun CenterControls(
             metrics = metrics,
             onClick = onSeekBack,
         )
-        PlayPauseControlButton(
-            isPlaying = snapshot.isPlaying,
-            isBuffering = snapshot.isLoading,
-            metrics = metrics,
-            onClick = onTogglePlayback,
-        )
+        if (sharedRebufferIndicator) {
+            // The video overlay owns the visual and the active Play/Pause hit target.
+            Spacer(Modifier.size(metrics.playIconSize + metrics.playButtonPadding * 2))
+        } else {
+            PlayPauseControlButton(
+                isPlaying = snapshot.isPlaying,
+                isBuffering = snapshot.isLoading,
+                metrics = metrics,
+                onClick = onTogglePlayback,
+            )
+        }
         SideControlButton(
             icon = Icons.Rounded.Forward10,
             contentDescription = stringResource(Res.string.compose_player_seek_forward_10),

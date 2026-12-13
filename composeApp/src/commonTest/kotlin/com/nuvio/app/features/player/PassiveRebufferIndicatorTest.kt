@@ -29,6 +29,28 @@ class PassiveRebufferIndicatorTest {
     }
 
     @Test
+    fun sharedRebufferIsIndependentOfControlsAndPreservesEligibility() {
+        val buffering = PlayerPlaybackSnapshot(isLoading = true, isOpening = false)
+        fun shared(
+            snapshot: PlayerPlaybackSnapshot = buffering,
+            playing: Boolean = true,
+            loaded: Boolean = true,
+            error: Boolean = false,
+            pip: Boolean = false,
+            folded: Boolean = false,
+        ) = shouldUseSharedRebufferIndicator(snapshot, playing, loaded, error, pip, folded)
+        assertTrue(shared())
+        assertFalse(shared(folded = true))
+        assertFalse(shared(playing = false))
+        assertFalse(shared(loaded = false))
+        assertFalse(shared(error = true))
+        assertFalse(shared(pip = true))
+        assertFalse(shared(buffering.copy(isLoading = false)))
+        assertFalse(shared(buffering.copy(isOpening = true)))
+        assertFalse(shared(buffering.copy(isEnded = true)))
+    }
+
+    @Test
     fun controlOwnershipCoversModernLegacyAndFoldVisibility() {
         for (visible in listOf(false, true)) {
             for (locked in listOf(false, true)) {

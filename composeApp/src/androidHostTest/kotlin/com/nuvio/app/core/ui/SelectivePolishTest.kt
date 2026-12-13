@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -445,6 +447,34 @@ class SelectivePolishTest {
         val pixels = compose.onNodeWithTag("passive-rebuffer").captureToImage().toPixelMap()
         // Inside the old circle but outside the 40dp spinner.
         assertEquals(videoColor, pixels[pixels.width / 2, pixels.height / 20])
+    }
+
+    @Test
+    fun sharedRebufferKeepsPositionWhileItsClickOwnershipChanges() {
+        val controlsVisible = mutableStateOf(true)
+        var clicks = 0
+        compose.setContent {
+            NuvioTheme {
+                Box(Modifier.size(160.dp)) {
+                    PassiveRebufferIndicator(
+                        hitSize = 68.dp,
+                        onTogglePlayback = if (controlsVisible.value) ({ clicks++ }) else null,
+                    )
+                }
+            }
+        }
+        val indicator = compose.onNodeWithTag("passive-rebuffer")
+        indicator.assertIsDisplayed().assertHasClickAction()
+        val visibleBounds = indicator.fetchSemanticsNode().boundsInRoot
+        indicator.performClick()
+        compose.runOnIdle { controlsVisible.value = false }
+        indicator.assertIsDisplayed().assertHasNoClickAction()
+        assertEquals(visibleBounds, indicator.fetchSemanticsNode().boundsInRoot)
+        compose.runOnIdle { controlsVisible.value = true }
+        indicator.assertIsDisplayed().assertHasClickAction()
+        assertEquals(visibleBounds, indicator.fetchSemanticsNode().boundsInRoot)
+        indicator.performClick()
+        compose.runOnIdle { assertEquals(2, clicks) }
     }
 
     @Test

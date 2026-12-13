@@ -140,6 +140,14 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     }
     val gestureCallbacks = rememberSurfaceGestureCallbacks()
     val fold = LocalFold.current?.takeIf { !isInPip }
+    val sharedRebufferIndicator = shouldUseSharedRebufferIndicator(
+        snapshot = playbackSnapshot,
+        shouldPlay = shouldPlay,
+        initialLoadCompleted = initialLoadCompleted,
+        hasError = errorMessage != null,
+        inPip = isInPip,
+        folded = fold != null,
+    )
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
     val playbackGesturesEnabled = initialLoadCompleted && errorMessage == null
@@ -313,6 +321,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
             displayedPositionMs = displayedPositionMs,
             isEpisode = isEpisode,
             folded = fold != null,
+            sharedRebufferIndicator = sharedRebufferIndicator,
             modifier = panelModifier,
         )
         Box(modifier = videoModifier) {
@@ -327,6 +336,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 p2pRebufferProgress = p2pRebufferProgress,
                 folded = fold != null,
                 isInPip = isInPip,
+                sharedRebufferIndicator = sharedRebufferIndicator,
             )
         }
     }
@@ -369,6 +379,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     displayedPositionMs: Long,
     isEpisode: Boolean,
     folded: Boolean,
+    sharedRebufferIndicator: Boolean,
     modifier: Modifier,
 ) {
     val isInPip = rememberIsInPictureInPicture()
@@ -416,6 +427,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else null,
             onInteraction = { controlsActivityTick += 1 },
             showPlaybackControls = controlsVisible,
+            sharedRebufferIndicator = sharedRebufferIndicator,
             onLockToggle = {
                 if (playerControlsLocked) unlockPlayerControls() else lockPlayerControls()
             },
@@ -567,8 +579,10 @@ private fun BoxScope.RenderPlaybackOverlays(
     p2pRebufferProgress: Float?,
     folded: Boolean,
     isInPip: Boolean,
+    sharedRebufferIndicator: Boolean,
 ) {
     runtime.run {
+        val controlsOwnIndicator = ownsControlLoadingIndicator(folded, isInPip)
         PlayerPlaybackOverlays(
             playerControlsLocked = playerControlsLocked,
             useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
@@ -580,14 +594,23 @@ private fun BoxScope.RenderPlaybackOverlays(
         horizontalSafePadding = horizontalSafePadding,
         onUnlock = { unlockPlayerControls() },
         showOpeningOverlay = playerSettingsUiState.showLoadingOverlay && !initialLoadCompleted && errorMessage == null,
-        showPassiveRebufferIndicator = shouldShowPassiveRebufferIndicator(
+        showPassiveRebufferIndicator = sharedRebufferIndicator || shouldShowPassiveRebufferIndicator(
             snapshot = playbackSnapshot,
             shouldPlay = shouldPlay,
             initialLoadCompleted = initialLoadCompleted,
             hasError = errorMessage != null,
             inPip = isInPip,
-            controlsOwnIndicator = ownsControlLoadingIndicator(folded, isInPip),
+            controlsOwnIndicator = controlsOwnIndicator,
         ),
+        rebufferIndicatorHitSize = if (sharedRebufferIndicator) {
+            maxOf(52.dp, metrics.playIconSize + metrics.playButtonPadding * 2)
+        } else 52.dp,
+        onToggleRebufferPlayback = if (sharedRebufferIndicator && controlsOwnIndicator) {
+            {
+                if (!playerSettingsUiState.useLegacyPlayerLayout) controlsActivityTick += 1
+                togglePlayback()
+            }
+        } else null,
         backdropArtwork = background ?: poster,
         logo = logo,
         title = title,
