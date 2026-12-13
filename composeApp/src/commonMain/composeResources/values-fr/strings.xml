@@ -514,6 +514,7 @@
     <string name="compose_settings_page_continue_watching">Continuer à regarder</string>
     <string name="compose_settings_page_debrid">Services connectés</string>
     <string name="compose_settings_page_homescreen">Disposition de l’accueil</string>
+    <string name="compose_settings_page_catalogs">Catalogues</string>
     <string name="compose_settings_page_integrations">Intégrations</string>
     <string name="compose_settings_page_licenses_attributions">Licences et attributions</string>
     <string name="compose_settings_page_mdblist_ratings">Notes MDBList</string>
@@ -881,6 +882,7 @@
     <string name="settings_content_discovery_homescreen_description">Ajuster la disposition de l’accueil, la visibilité du contenu et le comportement des affiches.</string>
     <string name="settings_content_discovery_meta_screen_description">Paramètres des écrans de détail et d’épisodes</string>
     <string name="settings_content_discovery_collections_description">Créez des regroupements de catalogues personnalisés avec des dossiers affichés à l’accueil.</string>
+    <string name="settings_content_discovery_catalogs_description">Choisissez, renommez et réorganisez les catalogues et les collections affichés à l’accueil.</string>
     <string name="settings_integrations_section_title">INTÉGRATIONS</string>
     <string name="settings_integrations_tmdb_description">Contrôles d’enrichissement des métadonnées</string>
     <string name="settings_integrations_mdblist_description">Fournisseurs de notes externes</string>
