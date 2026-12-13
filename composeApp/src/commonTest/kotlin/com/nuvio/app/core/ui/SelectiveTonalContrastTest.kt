@@ -74,7 +74,10 @@ class SelectiveTonalContrastTest {
                 assertTrue(contrast(inactive, colors.surface) >= InactiveChoiceContrast - 0.01f)
                 assertTrue(contrast(tonalChoiceForeground(inactive, colors.textPrimary).compositeOver(inactive), inactive) >= 4.5f)
                 assertTrue(contrast(tonalChoiceForeground(inactive, colors.textMuted).compositeOver(inactive), inactive) >= 4.5f)
-                assertEquals(colors.accent.copy(alpha = 0.08f), episodeCardStyleFill(colors.surface, colors.accent, true))
+                val active = episodeCardStyleFill(colors.surface, colors.accent, true)
+                assertEquals(settingsTonalFill(colors.surface, colors.accent, true), active)
+                assertTrue(contrast(active, inactive) >= 1.3f)
+                assertTrue(contrast(tonalChoiceForeground(active, colors.textPrimary).compositeOver(active), active) >= 4.5f)
             }
         }
         val blackParent = episodeCardStyleFill(Color.Black, Color.Black, false)

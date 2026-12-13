@@ -23,14 +23,13 @@ class EnhancedThemePaletteTest {
 
     @Test
     fun adaptedPresetsUseExactOpaqueStopsAndMatchingNativeAccent() {
-        val backgrounds = listOf(0x090E15, 0x0F0B14, 0x120A10, 0x081110, 0x120C09)
         val focusRings = listOf(0x38BDF8, 0xA855F7, 0xF472B6, 0x2DD4BF, 0xFB7185)
         assertEquals(expected.size, expected.keys.map { it.labelRes }.distinct().size)
         expected.entries.forEachIndexed { index, (theme, stops) ->
             val palette = ThemeColors.getColorPalette(theme)
             assertEquals(stops, palette.accentGradient.map { it.toArgb() and 0xFFFFFF }, theme.name)
             assertTrue(palette.accentGradient.all { it.alpha == 1f }, theme.name)
-            assertEquals(backgrounds[index], palette.background.toArgb() and 0xFFFFFF, theme.name)
+            assertEquals(NeutralDarkSurfaces.page, palette.background, theme.name)
             assertEquals(focusRings[index], palette.focusRing.toArgb() and 0xFFFFFF, theme.name)
             assertEquals(palette.secondary.toArgb() and 0xFFFFFF, palette.nativeAccentHex.drop(1).toInt(16))
             assertTrue(palette.accentBrush() !is SolidColor, theme.name)
