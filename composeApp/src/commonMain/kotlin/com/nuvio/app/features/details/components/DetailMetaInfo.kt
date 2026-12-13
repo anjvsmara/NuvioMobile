@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import com.nuvio.app.core.ui.heroMetaStatusGlass
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -123,7 +125,7 @@ fun DetailMetaInfo(
                     )
                 }
                 ageBadge?.let { badge ->
-                    DetailHeroMetaBadge(text = badge)
+                    DetailArtworkMetaBadge(text = badge)
                 }
                 if (validImdbRating != null) {
                     val imdbTextStyle = MaterialTheme.typography.titleMedium.copy(
@@ -291,6 +293,20 @@ internal fun MetaLabelValueRow(
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
+}
+
+// Detail has no local artwork Haze source for the metadata row. Reuse the
+// Home hero's neutral frost tint without creating a new capture layer.
+@Composable
+internal fun DetailArtworkMetaBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    DetailHeroMetaBadge(
+        text = text,
+        contentColor = Color.White,
+        modifier = modifier.clip(MetaBadgeShape).heroMetaStatusGlass(null),
+    )
 }
 
 @Composable

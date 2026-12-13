@@ -461,7 +461,7 @@ private fun TabletHeroMetaRow(meta: MetaDetails, showImdbRating: Boolean) {
             )
         }
         meta.ageRating?.takeIf { it.isNotBlank() }?.let { rating ->
-            DetailHeroMetaBadge(text = rating)
+            DetailArtworkMetaBadge(text = rating)
         }
         if (validImdbRating != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {

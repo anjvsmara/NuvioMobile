@@ -1,6 +1,8 @@
 package com.nuvio.app.core.ui
 
 import com.nuvio.app.features.settings.UsenetChip
+import com.nuvio.app.features.settings.DebugLogFilterChip
+import com.nuvio.app.features.details.components.DetailArtworkMetaBadge
 import com.nuvio.app.features.player.PassiveRebufferIndicator
 import kotlin.test.assertNotEquals
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -60,6 +62,57 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SelectivePolishTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun debugLogFilterChipsKeepSelectionAcrossThemeChanges() {
+        val selected = mutableStateOf("All")
+        val theme = mutableStateOf(AppTheme.MESSENGER)
+        val events = mutableListOf<String>()
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value) {
+                SettingsGroup(isTablet = false) {
+                    Row {
+                        listOf("All", "Warn").forEach { label ->
+                            DebugLogFilterChip(label, selected.value == label) {
+                                selected.value = label
+                                events += label
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("All").assertIsSelected()
+        compose.onNodeWithText("Warn").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText("All").assertIsNotSelected()
+        compose.runOnIdle { theme.value = AppTheme.WHITE }
+        compose.onNodeWithText("Warn").assertIsSelected()
+        compose.onNodeWithText("All").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(listOf("Warn", "All"), events) }
+    }
+
+    @Test
+    fun detailArtworkBadgeHasReadableFrostOnBrightAndDarkBackdrops() {
+        compose.setContent {
+            NuvioTheme {
+                Row {
+                    Box(Modifier.background(Color.White)) {
+                        DetailArtworkMetaBadge("TV-14", Modifier.testTag("detail-bright"))
+                    }
+                    Box(Modifier.background(Color.Black)) {
+                        DetailArtworkMetaBadge("TV-14", Modifier.testTag("detail-dark"))
+                    }
+                }
+            }
+        }
+        val bright = compose.onNodeWithTag("detail-bright").captureToImage().toPixelMap()
+        val dark = compose.onNodeWithTag("detail-dark").captureToImage().toPixelMap()
+        val brightFill = bright[bright.width / 2, 1]
+        val darkFill = dark[dark.width / 2, 1]
+        assertTrue(choiceContrast(Color.White, brightFill) >= 4.5f)
+        assertTrue(choiceContrast(Color.White, darkFill) >= 4.5f)
+        assertTrue(brightFill.luminance() > darkFill.luminance())
+    }
 
     @Test
     fun posterOptionsKeepNativeHeightAndVisualFillWhileSelectionRemainsClickable() {

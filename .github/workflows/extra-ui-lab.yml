@@ -16,15 +16,16 @@ jobs:
           set -euo pipefail
           git init .
           git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git fetch --no-tags --depth=3 origin "$GITHUB_SHA"
+          git fetch --no-tags --depth=4 origin "$GITHUB_SHA"
           git -c submodule.recurse=false checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = '6ca1b3521c494501d13f2f84c7090796adff11b3'
-          test "$(git rev-parse HEAD^^)" = '87c6dce352a4eea3ed66d6edf0b7717299fce4f9'
-          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-ui-lab.yml' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt')"
-          test "$(git diff --name-only HEAD^^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-ui-lab.yml' 'androidApp/build.gradle.kts' 'androidApp/src/debug/res/values/strings.xml' 'androidApp/src/full/AndroidManifest.xml' 'androidApp/src/main/AndroidManifest.xml' 'composeApp/src/androidFull/AndroidManifest.xml' 'composeApp/src/androidFull/kotlin/com/nuvio/app/core/build/AppFeaturePolicy.android.kt' 'composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt' 'composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/SelectivePolishTest.kt' 'composeApp/src/androidMain/res/values/colors.xml' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/CustomThemePalette.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Theme.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ThemeColors.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AboutSettingsPage.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/MetaScreenSettingsPage.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/core/ui/EnhancedThemePaletteTest.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/core/ui/NeutralSurfaceExperimentTest.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/core/ui/SelectiveTonalContrastTest.kt')"
+          test "$(git rev-parse HEAD^)" = '877e8a920b90392a3cd2107b4ac7f74916bf5289'
+          test "$(git rev-parse HEAD^^)" = '6ca1b3521c494501d13f2f84c7090796adff11b3'
+          test "$(git rev-parse HEAD^^^)" = '87c6dce352a4eea3ed66d6edf0b7717299fce4f9'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-ui-lab.yml' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/SelectivePolishTest.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailMetaInfo.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/TabletDetailHero.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeContinueWatchingSection.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DebugLogsSettingsPage.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/features/home/components/HomeContinueWatchingArtworkTest.kt')"
+          test "$(git diff --name-only HEAD^^^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-ui-lab.yml' 'androidApp/build.gradle.kts' 'androidApp/src/debug/res/values/strings.xml' 'androidApp/src/full/AndroidManifest.xml' 'androidApp/src/main/AndroidManifest.xml' 'composeApp/src/androidFull/AndroidManifest.xml' 'composeApp/src/androidFull/kotlin/com/nuvio/app/core/build/AppFeaturePolicy.android.kt' 'composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt' 'composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/SelectivePolishTest.kt' 'composeApp/src/androidMain/res/values/colors.xml' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/CustomThemePalette.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Theme.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/ThemeColors.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/DetailMetaInfo.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/TabletDetailHero.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/home/components/HomeContinueWatchingSection.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerControls.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AboutSettingsPage.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/DebugLogsSettingsPage.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/MetaScreenSettingsPage.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/core/ui/EnhancedThemePaletteTest.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/core/ui/NeutralSurfaceExperimentTest.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/core/ui/SelectiveTonalContrastTest.kt' 'composeApp/src/commonTest/kotlin/com/nuvio/app/features/home/components/HomeContinueWatchingArtworkTest.kt')"
           git diff --check HEAD^ HEAD
-          git diff --check HEAD^^ HEAD
+          git diff --check HEAD^^^ HEAD
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -62,9 +63,9 @@ jobs:
           sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
           printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
       - name: Run full Android host regression
-        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.app.versionName=1.1.0-beta.7 -Pnuvio.extra.versionCode=1 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.app.versionName=1.1.0-beta.7 -Pnuvio.extra.versionCode=2 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Build optimized ARM64 Lab
-        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.app.versionName=1.1.0-beta.7 -Pnuvio.extra.versionCode=1 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.app.versionName=1.1.0-beta.7 -Pnuvio.extra.versionCode=2 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Verify isolated package, manifest, signature and ABI
         shell: bash
         run: |
@@ -77,7 +78,7 @@ jobs:
           test -x "$aapt"; test -x "$apksigner"; test -x "$analyzer"
           "$apksigner" verify --print-certs "$src"
           "$aapt" dump badging "$src" > "$RUNNER_TEMP/lab-badging.txt"
-          grep -F "package: name='com.nuvio.anilist.uilab' versionCode='1' versionName='1.1.0-beta.7'" "$RUNNER_TEMP/lab-badging.txt"
+          grep -F "package: name='com.nuvio.anilist.uilab' versionCode='2' versionName='1.1.0-beta.7'" "$RUNNER_TEMP/lab-badging.txt"
           grep -F "application-label:'Nuvio UI Lab'" "$RUNNER_TEMP/lab-badging.txt"
           ! grep -q '^application-debuggable' "$RUNNER_TEMP/lab-badging.txt"
           "$analyzer" manifest print "$src" > "$RUNNER_TEMP/lab-manifest.xml"
@@ -106,13 +107,13 @@ jobs:
           print("Lab manifest/package/ABI isolation checks PASS")
           PY
           mkdir -p "$RUNNER_TEMP/ui-lab"
-          cp "$src" "$RUNNER_TEMP/ui-lab/Nuvio-UI-Lab-01-arm64.apk"
+          cp "$src" "$RUNNER_TEMP/ui-lab/Nuvio-UI-Lab-01-r3-arm64.apk"
           cd "$RUNNER_TEMP/ui-lab"
-          sha256sum Nuvio-UI-Lab-01-arm64.apk | tee SHA256SUMS.txt
+          sha256sum Nuvio-UI-Lab-01-r3-arm64.apk | tee SHA256SUMS.txt
       - name: Upload verified Lab only
         uses: actions/upload-artifact@v7
         with:
-          name: Nuvio-UI-Lab-01-arm64
+          name: Nuvio-UI-Lab-01-r3-arm64
           path: ${{ runner.temp }}/ui-lab/
           if-no-files-found: error
           retention-days: 14
