@@ -150,7 +150,7 @@ android {
         getByName("debug") {
             // Personal ARM64 APK: retain the existing package ID and runtime optimization.
             // CI requires the permanent key; local development may still use debug signing.
-            signingConfigs.findByName("extraTesting")?.let { signingConfig = it }
+            signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
             ndk {
                 abiFilters.clear()
@@ -197,7 +197,7 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
-        variant.applicationId.set("com.nuvio.anilist.testing")
+        variant.applicationId.set("com.nuvio.anilist.uilab")
         if (extraVersionCode != null) {
             variant.outputs.forEach { it.versionCode.set(extraVersionCode) }
         }

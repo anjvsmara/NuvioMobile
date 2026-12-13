@@ -41,6 +41,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.nuvio.app.core.ui.LocalInputSurface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -324,8 +325,8 @@ internal fun SettingsNavigationRow(
         ) {
             if (icon != null || iconPainter != null) {
                 Surface(
-                    modifier = Modifier.size(iconSize),
-                    color = tokens.colors.accent.copy(alpha = tokens.opacity.pressed),
+                    modifier = Modifier.size(iconSize).testTag("settings-navigation-icon"),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     shape = tokens.shapes.compactCard,
                 ) {
                     Row(
