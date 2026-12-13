@@ -1,0 +1,37 @@
+name: UI Color Inventory (read-only)
+on:
+  push:
+    branches: ['checkpoint/ui-color-inventory']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/ui-color-inventory' && contains(github.event.head_commit.message, '[ui-color-inventory]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '87c6dce352a4eea3ed66d6edf0b7717299fce4f9'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/ui-color-inventory.yml' 'tools/ui-color-inventory/inventory.py')"
+          git diff --check HEAD^ HEAD
+      - name: Verify scanner fixtures
+        run: python3 tools/ui-color-inventory/inventory.py --self-test
+      - name: Inventory pinned source
+        shell: bash
+        run: python3 tools/ui-color-inventory/inventory.py --pin '87c6dce352a4eea3ed66d6edf0b7717299fce4f9' --output "$RUNNER_TEMP/ui-color-inventory.json"
+      - name: Upload inventory metadata
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-color-inventory
+          path: ${{ runner.temp }}/ui-color-inventory.json
+          if-no-files-found: warn
+          retention-days: 14
