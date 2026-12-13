@@ -1,6 +1,8 @@
 package com.nuvio.app.core.ui
 
 import com.nuvio.app.features.settings.UsenetChip
+import com.nuvio.app.features.settings.DebugLogFilterChip
+import com.nuvio.app.features.details.components.DetailArtworkMetaBadge
 import com.nuvio.app.features.player.PassiveRebufferIndicator
 import kotlin.test.assertNotEquals
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -62,6 +64,57 @@ class SelectivePolishTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun debugLogFilterChipsKeepSelectionAcrossThemeChanges() {
+        val selected = mutableStateOf("All")
+        val theme = mutableStateOf(AppTheme.MESSENGER)
+        val events = mutableListOf<String>()
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value) {
+                SettingsGroup(isTablet = false) {
+                    Row {
+                        listOf("All", "Warn").forEach { label ->
+                            DebugLogFilterChip(label, selected.value == label) {
+                                selected.value = label
+                                events += label
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("All").assertIsSelected()
+        compose.onNodeWithText("Warn").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText("All").assertIsNotSelected()
+        compose.runOnIdle { theme.value = AppTheme.WHITE }
+        compose.onNodeWithText("Warn").assertIsSelected()
+        compose.onNodeWithText("All").performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(listOf("Warn", "All"), events) }
+    }
+
+    @Test
+    fun detailArtworkBadgeHasReadableFrostOnBrightAndDarkBackdrops() {
+        compose.setContent {
+            NuvioTheme {
+                Row {
+                    Box(Modifier.background(Color.White)) {
+                        DetailArtworkMetaBadge("TV-14", Modifier.testTag("detail-bright"))
+                    }
+                    Box(Modifier.background(Color.Black)) {
+                        DetailArtworkMetaBadge("TV-14", Modifier.testTag("detail-dark"))
+                    }
+                }
+            }
+        }
+        val bright = compose.onNodeWithTag("detail-bright").captureToImage().toPixelMap()
+        val dark = compose.onNodeWithTag("detail-dark").captureToImage().toPixelMap()
+        val brightFill = bright[bright.width / 2, 1]
+        val darkFill = dark[dark.width / 2, 1]
+        assertTrue(choiceContrast(Color.White, brightFill) >= 4.5f)
+        assertTrue(choiceContrast(Color.White, darkFill) >= 4.5f)
+        assertTrue(brightFill.luminance() > darkFill.luminance())
+    }
+
+    @Test
     fun posterOptionsKeepNativeHeightAndVisualFillWhileSelectionRemainsClickable() {
         val selected = mutableStateOf(true)
         compose.setContent {
@@ -118,6 +171,72 @@ class SelectivePolishTest {
             theme.value = AppTheme.MESSENGER
             assertEquals(listOf(LibraryViewMode.Cloud, LibraryViewMode.Saved), events)
         }
+        compose.onNodeWithText("Saved").assertIsSelected()
+    }
+
+    @Test
+    fun librarySourceTabsUseUniformBorderlessTonalFill() {
+        val mode = mutableStateOf(LibraryViewMode.Saved)
+        val theme = mutableStateOf(AppTheme.MESSENGER)
+        val amoled = mutableStateOf(false)
+        val servers = mutableStateOf(true)
+        var parent = Color.Unspecified
+        var accent = Color.Unspecified
+        val calls = mutableListOf<LibraryViewMode>()
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value, amoled = amoled.value) {
+                val background = MaterialTheme.colorScheme.background
+                val primary = MaterialTheme.colorScheme.primary
+                SideEffect {
+                    parent = background
+                    accent = primary
+                }
+                Box(Modifier.background(background)) {
+                    LibrarySourceSwitch(mode.value, showServers = servers.value, onModeSelected = {
+                        mode.value = it
+                        calls += it
+                    })
+                }
+            }
+        }
+        fun assertFill(label: String, selected: Boolean) {
+            val pixels = compose.onNodeWithText(label).captureToImage().toPixelMap()
+            val expected = tonalChoiceFill(parent, accent, selected)
+            val x = pixels.width / 2
+            // Sample the flat top edge and the padded interior, away from the glyphs.
+            // An accent outline would differ from the expected uniform fill.
+            for (y in listOf(0, 1, pixels.height / 6)) {
+                val actual = pixels[x, y]
+                assertTrue(kotlin.math.abs(actual.red - expected.red) <= 0.05f, "$label red y=$y")
+                assertTrue(kotlin.math.abs(actual.green - expected.green) <= 0.05f, "$label green y=$y")
+                assertTrue(kotlin.math.abs(actual.blue - expected.blue) <= 0.05f, "$label blue y=$y")
+            }
+        }
+        for (preset in listOf(AppTheme.MESSENGER, AppTheme.WHITE, AppTheme.CUSTOM)) {
+            for (black in listOf(false, true)) {
+                compose.runOnIdle {
+                    theme.value = preset
+                    amoled.value = black
+                    mode.value = LibraryViewMode.Saved
+                }
+                compose.onNodeWithText("Saved").assertIsSelected()
+                assertFill("Saved", true)
+                assertFill("Cloud", false)
+                assertFill("Servers", false)
+                compose.onNodeWithText("Cloud").performClick().assertIsSelected()
+                assertFill("Saved", false)
+                assertFill("Cloud", true)
+                compose.onNodeWithText("Servers").performClick()
+                assertFill("Servers", true)
+                assertFill("Cloud", false)
+            }
+        }
+        compose.runOnIdle {
+            mode.value = LibraryViewMode.Saved
+            servers.value = false
+            assertEquals(List(6) { listOf(LibraryViewMode.Cloud, LibraryViewMode.Servers) }.flatten(), calls)
+        }
+        compose.onNodeWithText("Servers").assertDoesNotExist()
         compose.onNodeWithText("Saved").assertIsSelected()
     }
 
@@ -335,7 +454,7 @@ class SelectivePolishTest {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 1.10").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio Extra 1.11").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 

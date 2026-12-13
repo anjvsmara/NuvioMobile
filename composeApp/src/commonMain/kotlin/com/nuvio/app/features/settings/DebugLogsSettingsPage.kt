@@ -1,8 +1,9 @@
 // Adapted from luqmanfadlli/NuvioMobile-Enhanced, GPL-3.0, commit ce591d05ae3486dd5fef1cd750d29ebadb7dc690.
 package com.nuvio.app.features.settings
 
-import com.nuvio.app.core.ui.themedBorderStroke
-import androidx.compose.foundation.clickable
+import com.nuvio.app.core.ui.nuvio
+import com.nuvio.app.core.ui.tonalChoiceForeground
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -238,18 +239,18 @@ private fun DebugLogFilterRow(
 }
 
 @Composable
-private fun DebugLogFilterChip(
+internal fun DebugLogFilterChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val colors = MaterialTheme.nuvio.colors
+    val fill = settingsTonalFill(colors.surface, colors.accent, selected)
     Surface(
-        color = if (selected) colorScheme.primaryContainer else colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        contentColor = if (selected) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant,
+        color = fill,
+        contentColor = tonalChoiceForeground(fill, if (selected) colors.textPrimary else colors.textMuted),
         shape = RoundedCornerShape(999.dp),
-        border = if (selected) themedBorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.55f)) else null,
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.selectable(selected = selected, onClick = onClick),
     ) {
         Text(
             text = label,

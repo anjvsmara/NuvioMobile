@@ -2,6 +2,14 @@ package com.nuvio.app.core.ui
 
 import androidx.compose.ui.graphics.Color
 
+internal object NeutralDarkSurfaces {
+    val page = Color(0xFF0C0C0E)
+    val panel = Color(0xFF18181B)
+    val card = Color(0xFF242427)
+    val control = Color(0xFF29292D)
+    val raised = Color(0xFF323236)
+}
+
 data class ThemeColorPalette(
     val secondary: Color,
     val secondaryVariant: Color,
@@ -11,9 +19,9 @@ data class ThemeColorPalette(
     val onSecondaryVariant: Color = Color.White,
     val focusRing: Color,
     val focusBackground: Color,
-    val background: Color = Color(0xFF0D0D0D),
-    val backgroundElevated: Color = Color(0xFF1A1A1A),
-    val backgroundCard: Color = Color(0xFF242424),
+    val background: Color = NeutralDarkSurfaces.page,
+    val backgroundElevated: Color = NeutralDarkSurfaces.panel,
+    val backgroundCard: Color = NeutralDarkSurfaces.card,
     val accentIconColor: Color? = null,
     val accentIconBackground: Color? = null,
 )
@@ -35,9 +43,9 @@ object ThemeColors {
         onSecondaryVariant = Color.White,
         focusRing = Color(0xFFFFD45C),
         focusBackground = Color(0xFF3D2D1A),
-        background = Color(0xFF0F0E0B),
-        backgroundElevated = Color(0xFF1D1A14),
-        backgroundCard = Color(0xFF262116),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Jade = ThemeColorPalette(
@@ -49,9 +57,9 @@ object ThemeColors {
         onSecondaryVariant = Color(0xFF111111),
         focusRing = Color(0xFF7BF08D),
         focusBackground = Color(0xFF153A2C),
-        background = Color(0xFF0B0F0D),
-        backgroundElevated = Color(0xFF141D18),
-        backgroundCard = Color(0xFF16251D),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val RoseGold = ThemeColorPalette(
@@ -63,9 +71,9 @@ object ThemeColors {
         onSecondaryVariant = Color.White,
         focusRing = Color(0xFFFFB37A),
         focusBackground = Color(0xFF442037),
-        background = Color(0xFF100C0F),
-        backgroundElevated = Color(0xFF1F161D),
-        backgroundCard = Color(0xFF281A24),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val ArcticBlue = ThemeColorPalette(
@@ -77,9 +85,9 @@ object ThemeColors {
         onSecondaryVariant = Color.White,
         focusRing = Color(0xFF4DE3FF),
         focusBackground = Color(0xFF172844),
-        background = Color(0xFF0B0E14),
-        backgroundElevated = Color(0xFF141A24),
-        backgroundCard = Color(0xFF161E2A),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Graphite = ThemeColorPalette(
@@ -91,9 +99,9 @@ object ThemeColors {
         onSecondaryVariant = Color(0xFFFFFFFF),
         focusRing = Color(0xFFF3F5F7),
         focusBackground = Color(0xFF30343A),
-        background = Color(0xFF0C0D0F),
-        backgroundElevated = Color(0xFF17191D),
-        backgroundCard = Color(0xFF20242A),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Crimson = ThemeColorPalette(
@@ -102,9 +110,9 @@ object ThemeColors {
         nativeAccentHex = "#E53935",
         focusRing = Color(0xFFFF5252),
         focusBackground = Color(0xFF3D1A1A),
-        background = Color(0xFF0D0D0D),
-        backgroundElevated = Color(0xFF1A1A1A),
-        backgroundCard = Color(0xFF241A1A),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Ocean = ThemeColorPalette(
@@ -113,9 +121,9 @@ object ThemeColors {
         nativeAccentHex = "#1E88E5",
         focusRing = Color(0xFF42A5F5),
         focusBackground = Color(0xFF1A2D3D),
-        background = Color(0xFF0D0D0F),
-        backgroundElevated = Color(0xFF1A1A1E),
-        backgroundCard = Color(0xFF1A1F24),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Violet = ThemeColorPalette(
@@ -124,9 +132,9 @@ object ThemeColors {
         nativeAccentHex = "#8E24AA",
         focusRing = Color(0xFFAB47BC),
         focusBackground = Color(0xFF2D1A3D),
-        background = Color(0xFF0D0D0F),
-        backgroundElevated = Color(0xFF1A1A1E),
-        backgroundCard = Color(0xFF1F1A24),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Emerald = ThemeColorPalette(
@@ -135,9 +143,9 @@ object ThemeColors {
         nativeAccentHex = "#43A047",
         focusRing = Color(0xFF66BB6A),
         focusBackground = Color(0xFF1A3D1E),
-        background = Color(0xFF0D0D0D),
-        backgroundElevated = Color(0xFF1A1A1A),
-        backgroundCard = Color(0xFF1A241A),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Amber = ThemeColorPalette(
@@ -146,9 +154,9 @@ object ThemeColors {
         nativeAccentHex = "#FB8C00",
         focusRing = Color(0xFFFFA726),
         focusBackground = Color(0xFF3D2D1A),
-        background = Color(0xFF0F0D0D),
-        backgroundElevated = Color(0xFF1E1A1A),
-        backgroundCard = Color(0xFF24201A),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Rose = ThemeColorPalette(
@@ -157,9 +165,9 @@ object ThemeColors {
         nativeAccentHex = "#D81B60",
         focusRing = Color(0xFFEC407A),
         focusBackground = Color(0xFF3D1A2D),
-        background = Color(0xFF0D0D0D),
-        backgroundElevated = Color(0xFF1A1A1A),
-        backgroundCard = Color(0xFF241A1F),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val White = ThemeColorPalette(
@@ -170,9 +178,9 @@ object ThemeColors {
         onSecondaryVariant = Color(0xFF111111),
         focusRing = Color(0xFFFFFFFF),
         focusBackground = Color(0xFF303030),
-        background = Color(0xFF0D0D0D),
-        backgroundElevated = Color(0xFF1A1A1A),
-        backgroundCard = Color(0xFF222222),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     // Five palettes and gradient stops adapted from AKRusso/NuvioMobile-Enhanced (GPL-3.0).
@@ -196,9 +204,9 @@ object ThemeColors {
         accentIconColor = Color.Black,
         focusRing = Color(0xFF38BDF8),
         focusBackground = Color(0xFF132B45),
-        background = Color(0xFF090E15),
-        backgroundElevated = Color(0xFF131A23),
-        backgroundCard = Color(0xFF192432),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Amethyst = ThemeColorPalette(
@@ -219,9 +227,9 @@ object ThemeColors {
         accentIconBackground = Color(0xFF8B5CF6),
         focusRing = Color(0xFFA855F7),
         focusBackground = Color(0xFF281A3D),
-        background = Color(0xFF0F0B14),
-        backgroundElevated = Color(0xFF1B1522),
-        backgroundCard = Color(0xFF251B2F),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Blossom = ThemeColorPalette(
@@ -241,9 +249,9 @@ object ThemeColors {
         accentIconColor = Color.Black,
         focusRing = Color(0xFFF472B6),
         focusBackground = Color(0xFF3D1830),
-        background = Color(0xFF120A10),
-        backgroundElevated = Color(0xFF21141D),
-        backgroundCard = Color(0xFF2D1926),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Lagoon = ThemeColorPalette(
@@ -263,9 +271,9 @@ object ThemeColors {
         accentIconColor = Color.Black,
         focusRing = Color(0xFF2DD4BF),
         focusBackground = Color(0xFF123A3A),
-        background = Color(0xFF081110),
-        backgroundElevated = Color(0xFF121E1D),
-        backgroundCard = Color(0xFF182A28),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     val Sunset = ThemeColorPalette(
@@ -285,9 +293,9 @@ object ThemeColors {
         accentIconColor = Color.Black,
         focusRing = Color(0xFFFB7185),
         focusBackground = Color(0xFF402019),
-        background = Color(0xFF120C09),
-        backgroundElevated = Color(0xFF211713),
-        backgroundCard = Color(0xFF2D1E18),
+        background = NeutralDarkSurfaces.page,
+        backgroundElevated = NeutralDarkSurfaces.panel,
+        backgroundCard = NeutralDarkSurfaces.card,
     )
 
     fun getColorPalette(

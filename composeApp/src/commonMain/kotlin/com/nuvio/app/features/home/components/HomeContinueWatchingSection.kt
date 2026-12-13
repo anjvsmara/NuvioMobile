@@ -3,6 +3,7 @@ package com.nuvio.app.features.home.components
 import com.nuvio.app.core.ui.opaqueEpisodeBadgeStops
 import com.nuvio.app.core.ui.opaqueEpisodeBadgeTextColor
 import com.nuvio.app.core.ui.appTheme
+import com.nuvio.app.core.ui.AppTheme
 import com.nuvio.app.core.ui.usesEnhancedAccent
 import com.nuvio.app.core.ui.softArtworkStatusGlass
 import com.nuvio.app.core.ui.themePalette
@@ -1221,6 +1222,10 @@ private fun continueWatchingBadgeBackground(item: ContinueWatchingItem): Color =
     else -> MaterialTheme.colorScheme.background.copy(alpha = 0.80f)
 }
 
+// White is a preset-specific status exception, not a change to the theme accent.
+internal fun newEpisodeBadgePrimary(theme: AppTheme, primary: Color): Color =
+    if (theme == AppTheme.WHITE) ContinueWatchingNewEpisodeBadgeColor else primary
+
 // Presentation only; keep premiere/new-season precedence and progress badges.
 internal fun ContinueWatchingItem.usesNewEpisodeAccentGlass(): Boolean =
     progressFraction <= 0f && isReleaseAlert && !isPremiere && !isNewSeasonRelease
@@ -1235,8 +1240,9 @@ private fun Modifier.continueWatchingArtworkStatusGlass(
         return softArtworkStatusGlass(state, tint, semantic = item.isPremiere || item.isNewSeasonRelease)
     }
     val palette = MaterialTheme.themePalette
-    val enhanced = MaterialTheme.appTheme.usesEnhancedAccent
-    val primary = MaterialTheme.colorScheme.primary
+    val theme = MaterialTheme.appTheme
+    val enhanced = theme.usesEnhancedAccent
+    val primary = newEpisodeBadgePrimary(theme, MaterialTheme.colorScheme.primary)
     val stops = remember(palette, enhanced, primary) {
         opaqueEpisodeBadgeStops(palette, enhanced, primary)
     }
@@ -1248,7 +1254,8 @@ private fun Modifier.continueWatchingArtworkStatusGlass(
 @Composable
 private fun continueWatchingBadgeContentColor(item: ContinueWatchingItem): Color =
     if (item.usesNewEpisodeAccentGlass()) {
-        opaqueEpisodeBadgeTextColor(MaterialTheme.colorScheme.primary, MaterialTheme.appTheme.usesEnhancedAccent)
+        val theme = MaterialTheme.appTheme
+        opaqueEpisodeBadgeTextColor(newEpisodeBadgePrimary(theme, MaterialTheme.colorScheme.primary), theme.usesEnhancedAccent)
     } else Color.White
 
 @Composable

@@ -22,10 +22,13 @@ class SelectiveTonalContrastTest {
                 assertTrue(contrast(active, colors.surface) >= ActiveChoiceContrast - 0.01f, "Active separation $theme")
                 assertTrue(contrast(tonalChoiceForeground(inactive, colors.textMuted).compositeOver(inactive), inactive) >= 4.5f, "Inactive label $theme")
                 assertTrue(contrast(tonalChoiceForeground(active, colors.textPrimary).compositeOver(active), active) >= 4.5f, "Selected label $theme")
-                val washedSurface = colors.accent.copy(alpha = 0.16f).compositeOver(colors.surfaceCard)
-                assertTrue(contrast(colors.textPrimary, washedSurface) >= 4.5f, "Library label $theme")
-                val indicator = colors.accent.withAccentLuminance(0.37f)
-                assertTrue(contrast(indicator, washedSurface) >= 3f, "Library outline $theme")
+                val libraryInactive = tonalChoiceFill(colors.background, colors.accent, false)
+                val libraryActive = tonalChoiceFill(colors.background, colors.accent, true)
+                assertTrue(contrast(libraryInactive, colors.background) >= InactiveChoiceContrast - 0.01f, "Library inactive $theme")
+                assertTrue(contrast(libraryActive, colors.background) >= ActiveChoiceContrast - 0.01f, "Library active $theme")
+                assertTrue(contrast(libraryActive, libraryInactive) >= 1.3f, "Library selected separation $theme")
+                assertTrue(contrast(tonalChoiceForeground(libraryActive, colors.textPrimary).compositeOver(libraryActive), libraryActive) >= 4.5f, "Library selected label $theme")
+                assertTrue(contrast(tonalChoiceForeground(libraryInactive, colors.textMuted).compositeOver(libraryInactive), libraryInactive) >= 4.5f, "Library inactive label $theme")
             }
         }
     }
@@ -74,7 +77,10 @@ class SelectiveTonalContrastTest {
                 assertTrue(contrast(inactive, colors.surface) >= InactiveChoiceContrast - 0.01f)
                 assertTrue(contrast(tonalChoiceForeground(inactive, colors.textPrimary).compositeOver(inactive), inactive) >= 4.5f)
                 assertTrue(contrast(tonalChoiceForeground(inactive, colors.textMuted).compositeOver(inactive), inactive) >= 4.5f)
-                assertEquals(colors.accent.copy(alpha = 0.08f), episodeCardStyleFill(colors.surface, colors.accent, true))
+                val active = episodeCardStyleFill(colors.surface, colors.accent, true)
+                assertEquals(settingsTonalFill(colors.surface, colors.accent, true), active)
+                assertTrue(contrast(active, inactive) >= 1.3f)
+                assertTrue(contrast(tonalChoiceForeground(active, colors.textPrimary).compositeOver(active), active) >= 4.5f)
             }
         }
         val blackParent = episodeCardStyleFill(Color.Black, Color.Black, false)

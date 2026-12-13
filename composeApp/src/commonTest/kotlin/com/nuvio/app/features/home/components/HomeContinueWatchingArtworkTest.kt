@@ -1,6 +1,14 @@
 package com.nuvio.app.features.home.components
 
+import androidx.compose.ui.graphics.Color
+import com.nuvio.app.core.ui.AppTheme
+import com.nuvio.app.core.ui.ThemeColors
+import com.nuvio.app.core.ui.choiceContrast
+import com.nuvio.app.core.ui.opaqueEpisodeBadgeStops
+import com.nuvio.app.core.ui.opaqueEpisodeBadgeTextColor
+import com.nuvio.app.core.ui.usesEnhancedAccent
 import com.nuvio.app.features.watchprogress.ContinueWatchingItem
+import kotlin.test.assertEquals
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -74,6 +82,26 @@ class HomeContinueWatchingArtworkTest {
         assertFalse(release.copy(isNewSeasonRelease = true).usesNewEpisodeAccentGlass())
         assertFalse(release.copy(isReleaseAlert = false, isNextUp = true).usesNewEpisodeAccentGlass())
         assertFalse(release.copy(progressFraction = 0.5f).usesNewEpisodeAccentGlass())
+    }
+
+    @Test
+    fun whitePresetUsesBlueNewEpisodeBadgeWithoutChangingOtherThemes() {
+        for (theme in AppTheme.entries) {
+            val palette = ThemeColors.getColorPalette(theme)
+            val enhanced = theme.usesEnhancedAccent
+            val primary = newEpisodeBadgePrimary(theme, palette.secondary)
+            val stops = opaqueEpisodeBadgeStops(palette, enhanced, primary)
+            val foreground = opaqueEpisodeBadgeTextColor(primary, enhanced)
+            if (theme == AppTheme.WHITE) {
+                assertEquals(listOf(Color(0xFF1D4ED8)), stops)
+                assertEquals(Color.White, foreground)
+                assertTrue(choiceContrast(foreground, stops.single()) >= 4.5f)
+            } else {
+                assertEquals(opaqueEpisodeBadgeStops(palette, enhanced, palette.secondary), stops)
+                assertEquals(opaqueEpisodeBadgeTextColor(palette.secondary, enhanced), foreground)
+            }
+        }
+        assertEquals(Color.White, newEpisodeBadgePrimary(AppTheme.CUSTOM, Color.White))
     }
 
     private fun item(progressFraction: Float, thumbnail: String = "thumb.jpg") = ContinueWatchingItem(

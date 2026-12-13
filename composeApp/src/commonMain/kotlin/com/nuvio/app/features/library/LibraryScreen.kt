@@ -1,13 +1,11 @@
 package com.nuvio.app.features.library
 
-import androidx.compose.ui.graphics.Color
-import com.nuvio.app.core.ui.navigationGlassSelectedFill
-import com.nuvio.app.core.ui.withAccentLuminance
+import com.nuvio.app.core.ui.tonalChoiceFill
+import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.selectable
 import com.nuvio.app.core.ui.NuvioAccentLinearProgressIndicator
-import com.nuvio.app.core.ui.themedBorderStroke
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -787,13 +785,13 @@ internal fun LibrarySourceSwitch(
         LibraryChip(
             label = stringResource(Res.string.library_source_saved),
             selected = selectedMode == LibraryViewMode.Saved,
-            frostedTab = true,
+            tabSemantics = true,
             onClick = { onModeSelected(LibraryViewMode.Saved) },
         )
         LibraryChip(
             label = stringResource(Res.string.library_source_cloud),
             selected = selectedMode == LibraryViewMode.Cloud,
-            frostedTab = true,
+            tabSemantics = true,
             onClick = { onModeSelected(LibraryViewMode.Cloud) },
         )
         if (showServers) {
@@ -903,27 +901,19 @@ private fun LibraryChip(
     selected: Boolean,
     loading: Boolean = false,
     error: Boolean = false,
-    frostedTab: Boolean = false,
+    tabSemantics: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val frost = frostedTab && selected
+    val fill = tonalChoiceFill(colorScheme.background, colorScheme.primary, selected)
     val shape = RoundedCornerShape(18.dp)
-    val input = if (frostedTab) Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
+    val input = if (tabSemantics) Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
     else Modifier.clickable(onClick = onClick)
     Surface(
         modifier = Modifier.clip(shape).then(input),
         shape = shape,
-        color = when {
-            frost -> navigationGlassSelectedFill(colorScheme.background, colorScheme.primary)
-            selected -> colorScheme.primaryContainer
-            else -> colorScheme.surfaceContainerLow
-        },
-        border = when {
-            frost -> themedBorderStroke(1.dp, colorScheme.primary.withAccentLuminance(0.37f))
-            selected -> themedBorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.45f))
-            else -> null
-        },
+        color = fill,
+        border = null,
     ) {
         Text(
             text = label,
@@ -933,9 +923,10 @@ private fun LibraryChip(
             style = MaterialTheme.typography.labelMedium,
             color = when {
                 error -> colorScheme.error
-                frost -> Color.White
-                selected -> colorScheme.onPrimaryContainer
-                else -> colorScheme.onSurfaceVariant
+                else -> tonalChoiceForeground(
+                    fill,
+                    if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                )
             },
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,

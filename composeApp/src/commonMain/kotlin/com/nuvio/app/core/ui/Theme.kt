@@ -41,7 +41,7 @@ val MaterialTheme.appTheme: AppTheme
 private fun contentColorFor(background: Color): Color =
     if (background.luminance() > 0.5f) Color(0xFF111111) else Color(0xFFF5F7F8)
 
-private fun buildColorScheme(palette: ThemeColorPalette, amoled: Boolean = false) = darkColorScheme(
+internal fun buildColorScheme(palette: ThemeColorPalette, amoled: Boolean = false) = darkColorScheme(
     primary = palette.secondary,
     onPrimary = palette.onSecondary,
     primaryContainer = palette.focusBackground,
@@ -53,6 +53,16 @@ private fun buildColorScheme(palette: ThemeColorPalette, amoled: Boolean = false
     surface = palette.backgroundElevated,
     onSurface = Color(0xFFF5F7F8),
     surfaceVariant = palette.backgroundCard,
+    surfaceTint = Color.Transparent,
+    surfaceDim = NeutralDarkSurfaces.page,
+    surfaceBright = NeutralDarkSurfaces.raised,
+    surfaceContainerLowest = if (amoled) Color.Black else NeutralDarkSurfaces.page,
+    surfaceContainerLow = NeutralDarkSurfaces.panel,
+    surfaceContainer = NeutralDarkSurfaces.card,
+    surfaceContainerHigh = NeutralDarkSurfaces.control,
+    surfaceContainerHighest = NeutralDarkSurfaces.raised,
+    inverseSurface = Color(0xFFF5F7F8),
+    inverseOnSurface = Color(0xFF111111),
     onSurfaceVariant = Color(0xFF969CA3),
     outline = Color(0xFF252A2A),
     error = Color(0xFFE36A8A),

@@ -900,12 +900,7 @@ internal fun LockedPlayerOverlay(
 ) {
     val durationMs = playbackSnapshot.durationMs.coerceAtLeast(1L)
     val sliderColors = SliderDefaults.colors(
-        thumbColor = Color.White,
-        activeTrackColor = Color.White,
-        inactiveTrackColor = Color.White.copy(alpha = 0.28f),
-        disabledThumbColor = Color.White,
-        disabledActiveTrackColor = Color.White,
-        disabledInactiveTrackColor = Color.White.copy(alpha = 0.28f),
+        disabledThumbColor = MaterialTheme.colorScheme.primary,
     )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -969,17 +964,19 @@ internal fun LockedPlayerOverlay(
                 .padding(bottom = metrics.sliderBottomOffset),
         ) {
             if (useLegacyLayout) {
+                val seekState = remember(durationMs) { SliderState(trackRange = 0f..durationMs.toFloat()) }
+                seekState.value = displayedPositionMs.coerceIn(0L, durationMs).toFloat()
                 Slider(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(metrics.sliderTouchHeight)
                         .graphicsLayer(scaleY = metrics.sliderScaleY),
-                    value = displayedPositionMs.coerceIn(0L, durationMs).toFloat(),
+                    state = seekState,
                     onValueChange = {},
                     onValueChangeFinished = {},
-                    valueRange = 0f..durationMs.toFloat(),
                     enabled = false,
                     colors = sliderColors,
+                    track = { sliderState -> PlayerProgressTrack(sliderState) },
                 )
                 Row(
                     modifier = Modifier
