@@ -175,6 +175,72 @@ class SelectivePolishTest {
     }
 
     @Test
+    fun librarySourceTabsUseUniformBorderlessTonalFill() {
+        val mode = mutableStateOf(LibraryViewMode.Saved)
+        val theme = mutableStateOf(AppTheme.MESSENGER)
+        val amoled = mutableStateOf(false)
+        val servers = mutableStateOf(true)
+        var parent = Color.Unspecified
+        var accent = Color.Unspecified
+        val calls = mutableListOf<LibraryViewMode>()
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value, amoled = amoled.value) {
+                val background = MaterialTheme.colorScheme.background
+                val primary = MaterialTheme.colorScheme.primary
+                SideEffect {
+                    parent = background
+                    accent = primary
+                }
+                Box(Modifier.background(background)) {
+                    LibrarySourceSwitch(mode.value, showServers = servers.value, onModeSelected = {
+                        mode.value = it
+                        calls += it
+                    })
+                }
+            }
+        }
+        fun assertFill(label: String, selected: Boolean) {
+            val pixels = compose.onNodeWithText(label).captureToImage().toPixelMap()
+            val expected = tonalChoiceFill(parent, accent, selected)
+            val x = pixels.width / 2
+            // Sample the flat top edge and the padded interior, away from the glyphs.
+            // An accent outline would differ from the expected uniform fill.
+            for (y in listOf(0, 1, pixels.height / 6)) {
+                val actual = pixels[x, y]
+                assertTrue(kotlin.math.abs(actual.red - expected.red) <= 0.05f, "$label red y=$y")
+                assertTrue(kotlin.math.abs(actual.green - expected.green) <= 0.05f, "$label green y=$y")
+                assertTrue(kotlin.math.abs(actual.blue - expected.blue) <= 0.05f, "$label blue y=$y")
+            }
+        }
+        for (preset in listOf(AppTheme.MESSENGER, AppTheme.WHITE, AppTheme.CUSTOM)) {
+            for (black in listOf(false, true)) {
+                compose.runOnIdle {
+                    theme.value = preset
+                    amoled.value = black
+                    mode.value = LibraryViewMode.Saved
+                }
+                compose.onNodeWithText("Saved").assertIsSelected()
+                assertFill("Saved", true)
+                assertFill("Cloud", false)
+                assertFill("Servers", false)
+                compose.onNodeWithText("Cloud").performClick().assertIsSelected()
+                assertFill("Saved", false)
+                assertFill("Cloud", true)
+                compose.onNodeWithText("Servers").performClick()
+                assertFill("Servers", true)
+                assertFill("Cloud", false)
+            }
+        }
+        compose.runOnIdle {
+            mode.value = LibraryViewMode.Saved
+            servers.value = false
+            assertEquals(List(6) { listOf(LibraryViewMode.Cloud, LibraryViewMode.Servers) }.flatten(), calls)
+        }
+        compose.onNodeWithText("Servers").assertDoesNotExist()
+        compose.onNodeWithText("Saved").assertIsSelected()
+    }
+
+    @Test
     fun jumpPageLabelHasOnlyPageNumbersAndUnairedTileIsStillSelectable() {
         val episodes = (1..26).map { number ->
             MetaVideo("fixture-$number", "Episode $number", available = number != 26, season = 1, episode = number)
