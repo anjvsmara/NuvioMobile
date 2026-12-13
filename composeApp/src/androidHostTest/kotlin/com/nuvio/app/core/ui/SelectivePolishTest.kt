@@ -13,6 +13,10 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performTextInput
 import com.nuvio.app.features.settings.tonalSettingsInputColors
 import android.app.Application
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.graphics.painter.ColorPainter
+import com.nuvio.app.features.settings.SettingsNavigationRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -474,6 +478,73 @@ class SelectivePolishTest {
         indicator.assertIsDisplayed().assertHasClickAction()
         assertEquals(visibleBounds, indicator.fetchSemanticsNode().boundsInRoot)
         indicator.performClick()
+        compose.runOnIdle { assertEquals(2, clicks) }
+    }
+
+    @Test
+    fun settingsNavigationIconTileStaysNeutralAcrossThemesAndLayouts() {
+        val theme = mutableStateOf(AppTheme.WHITE)
+        val amoled = mutableStateOf(false)
+        val tablet = mutableStateOf(false)
+        val custom = mutableStateOf(CustomThemeColors.Default)
+        var accent = Color.Unspecified
+        val brand = Color(0xFFEF732C)
+        var clicks = 0
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value, amoled = amoled.value, customThemeColors = custom.value) {
+                val currentAccent = MaterialTheme.nuvio.colors.accent
+                SideEffect { accent = currentAccent }
+                SettingsGroup(isTablet = tablet.value) {
+                    SettingsNavigationRow("Vector", null, icon = Icons.Filled.PlayArrow,
+                        isTablet = tablet.value, onClick = { clicks++ })
+                    SettingsNavigationRow("Painter", null, iconPainter = ColorPainter(brand),
+                        isTablet = tablet.value, onClick = { clicks++ })
+                    SettingsNavigationRow("Disabled", null, icon = Icons.Filled.PlayArrow,
+                        enabled = false, isTablet = tablet.value, onClick = { clicks++ })
+                }
+            }
+        }
+        fun near(expected: Color, actual: Color) {
+            assertEquals(expected.red, actual.red, absoluteTolerance = 0.04f)
+            assertEquals(expected.green, actual.green, absoluteTolerance = 0.04f)
+            assertEquals(expected.blue, actual.blue, absoluteTolerance = 0.04f)
+        }
+        fun checkTiles(enhanced: Boolean) {
+            val tiles = compose.onAllNodes(androidx.compose.ui.test.hasTestTag("settings-navigation-icon"),
+                useUnmergedTree = true)
+            val vector = tiles[0].captureToImage().toPixelMap()
+            val painter = tiles[1].captureToImage().toPixelMap()
+            val neutral = Color(0xFF323236)
+            for (pixels in listOf(vector, painter)) {
+                near(neutral, pixels[pixels.width / 2, pixels.height / 10])
+            }
+            val glyph = vector[vector.width / 2, vector.height / 2]
+            if (enhanced) {
+                assertTrue(glyph.luminance() > neutral.luminance() + 0.3f, "Gradient glyph must stay readable")
+            } else {
+                near(accent, glyph)
+            }
+            near(brand, painter[painter.width / 2, painter.height / 2])
+        }
+        for (wide in listOf(false, true)) {
+            for (black in listOf(false, true)) {
+                for (preset in listOf(AppTheme.WHITE, AppTheme.OCEAN, AppTheme.JADE, AppTheme.MESSENGER, AppTheme.CUSTOM)) {
+                    compose.runOnIdle {
+                        tablet.value = wide
+                        amoled.value = black
+                        theme.value = preset
+                        custom.value = CustomThemeColors.Default
+                    }
+                    checkTiles(preset == AppTheme.MESSENGER)
+                }
+            }
+        }
+        // Dark custom colors must not tint the tile. Glyph policy is deliberately unchanged.
+        compose.runOnIdle { custom.value = CustomThemeColors.solid(0x101010) }
+        checkTiles(false)
+        compose.onNodeWithText("Vector").assertIsEnabled().performClick()
+        compose.onNodeWithText("Painter").assertIsEnabled().performClick()
+        compose.onNodeWithText("Disabled").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(2, clicks) }
     }
 
