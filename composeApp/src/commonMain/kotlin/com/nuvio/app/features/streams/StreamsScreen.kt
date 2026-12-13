@@ -255,10 +255,11 @@ fun StreamsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        val isTabletLayout = maxWidth >= 768.dp
+        val isTabletLayout = usesWideStreamLayout(maxWidth)
 
         if (isTabletLayout) {
             TabletStreamsLayout(
+                backgroundMode = streamDisplaySettings.backgroundMode,
                 isEpisode = isEpisode,
                 title = if (isEpisode) headerDisplayTitle else title,
                 logo = logo,

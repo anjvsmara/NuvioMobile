@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.SideEffect
+import kotlin.test.assertTrue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +29,40 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StreamHeaderArtworkTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun wideBackdropStopsComposingArtworkImmediatelyInNormalMode() {
+        val mode = mutableStateOf(StreamBackgroundMode.Normal)
+        var expected = Color.Unspecified
+        compose.setContent {
+            NuvioTheme {
+                val background = MaterialTheme.colorScheme.background
+                SideEffect { expected = background }
+                Box(Modifier.size(240.dp, 140.dp)) {
+                    TabletStreamBackdrop(
+                        backgroundMode = mode.value,
+                        background = "android.resource://android/${android.R.drawable.ic_menu_gallery}",
+                        poster = null,
+                    )
+                }
+            }
+        }
+        fun assertNormal() {
+            compose.onNodeWithTag("wide-stream-artwork").assertDoesNotExist()
+            val image = compose.onNodeWithTag("wide-stream-normal-background")
+                .assertIsDisplayed().captureToImage().toPixelMap()
+            val pixel = image[image.width / 2, image.height / 2]
+            assertTrue(kotlin.math.abs(pixel.red - expected.red) < 0.02f)
+            assertTrue(kotlin.math.abs(pixel.green - expected.green) < 0.02f)
+            assertTrue(kotlin.math.abs(pixel.blue - expected.blue) < 0.02f)
+        }
+        assertNormal()
+        compose.runOnIdle { mode.value = StreamBackgroundMode.Cinematic }
+        compose.onNodeWithTag("wide-stream-artwork").assertIsDisplayed()
+        compose.onNodeWithTag("wide-stream-normal-background").assertDoesNotExist()
+        compose.runOnIdle { mode.value = StreamBackgroundMode.Normal }
+        assertNormal()
+    }
 
     @Test
     fun cinematicHeaderStillComposesArtworkWhenRenderBlurIsSupported() {

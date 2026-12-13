@@ -41,7 +41,10 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import com.nuvio.app.core.ui.nuvio
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import coil3.compose.AsyncImage
@@ -58,8 +61,13 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
 
+internal fun usesWideStreamLayout(width: Dp): Boolean = width >= 768.dp
+
+internal fun usesWideCinematicBackground(mode: StreamBackgroundMode): Boolean = mode == StreamBackgroundMode.Cinematic
+
 @Composable
 internal fun TabletStreamsLayout(
+    backgroundMode: StreamBackgroundMode,
     isEpisode: Boolean,
     title: String,
     logo: String?,
@@ -79,71 +87,15 @@ internal fun TabletStreamsLayout(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val cinematic = usesWideCinematicBackground(backgroundMode)
     val hazeState = rememberHazeState()
-    val tabletBackdrop = remember(background, poster) {
-        background ?: poster
-    }
-    var backdropVisible by remember(tabletBackdrop) { mutableStateOf(false) }
-
-    LaunchedEffect(tabletBackdrop) {
-        backdropVisible = tabletBackdrop == null
-        if (tabletBackdrop != null) {
-            backdropVisible = true
-        }
-    }
-
-    val backdropAlpha by animateFloatAsState(
-        targetValue = if (backdropVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 520),
-        label = "tablet_backdrop_alpha",
-    )
-    val backdropScale by animateFloatAsState(
-        targetValue = if (backdropVisible) 1f else 1.05f,
-        animationSpec = tween(durationMillis = 620),
-        label = "tablet_backdrop_scale",
-    )
-
     Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeSource(state = hazeState),
-        ) {
-            if (tabletBackdrop != null) {
-                AsyncImage(
-                    model = tabletBackdrop,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = backdropAlpha
-                            scaleX = backdropScale
-                            scaleY = backdropScale
-                        },
-                    contentScale = ContentScale.Crop,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = 0.2f),
-                                Color.Black.copy(alpha = 0.4f),
-                                Color.Black.copy(alpha = 0.6f),
-                            ),
-                        ),
-                    ),
-            )
-        }
+        TabletStreamBackdrop(
+            backgroundMode = backgroundMode,
+            background = background,
+            poster = poster,
+            modifier = if (cinematic) Modifier.hazeSource(state = hazeState) else Modifier,
+        )
 
         val verticalBar = LocalVerticalBarPadding.current
         val layoutDirection = LocalLayoutDirection.current
@@ -187,13 +139,18 @@ internal fun TabletStreamsLayout(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(24.dp))
-                        .hazeEffect(state = hazeState) {
-                            inputScale = HazeInputScale.Fixed(0.66f)
-                            blurRadius = 56.dp
-                        }
-                        .background(Color.Black.copy(alpha = 0.36f)),
+                        .then(
+                            if (cinematic) {
+                                Modifier.hazeEffect(state = hazeState) {
+                                    inputScale = HazeInputScale.Fixed(0.66f)
+                                    blurRadius = 56.dp
+                                }.background(Color.Black.copy(alpha = 0.36f))
+                            } else {
+                                Modifier.background(MaterialTheme.nuvio.colors.surface)
+                            },
+                        ),
                 ) {
-                    CompositionLocalProvider(LocalOnBackdrop provides true) {
+                    CompositionLocalProvider(LocalOnBackdrop provides cinematic) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -235,6 +192,86 @@ internal fun TabletStreamsLayout(
             }
         }
     }
+}
+
+@Composable
+internal fun TabletStreamBackdrop(
+    backgroundMode: StreamBackgroundMode,
+    background: String?,
+    poster: String?,
+    modifier: Modifier = Modifier,
+) {
+    if (!usesWideCinematicBackground(backgroundMode)) {
+        Box(
+            modifier = modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .testTag("wide-stream-normal-background"),
+        )
+        return
+    }
+
+    val tabletBackdrop = remember(background, poster) {
+        background ?: poster
+    }
+    var backdropVisible by remember(tabletBackdrop) { mutableStateOf(false) }
+
+    LaunchedEffect(tabletBackdrop) {
+        backdropVisible = tabletBackdrop == null
+        if (tabletBackdrop != null) {
+            backdropVisible = true
+        }
+    }
+
+    val backdropAlpha by animateFloatAsState(
+        targetValue = if (backdropVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 520),
+        label = "tablet_backdrop_alpha",
+    )
+    val backdropScale by animateFloatAsState(
+        targetValue = if (backdropVisible) 1f else 1.05f,
+        animationSpec = tween(durationMillis = 620),
+        label = "tablet_backdrop_scale",
+    )
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+    ) {
+        if (tabletBackdrop != null) {
+            AsyncImage(
+                model = tabletBackdrop,
+                contentDescription = null,
+                modifier = Modifier.testTag("wide-stream-artwork")
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = backdropAlpha
+                        scaleX = backdropScale
+                        scaleY = backdropScale
+                    },
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.2f),
+                            Color.Black.copy(alpha = 0.4f),
+                            Color.Black.copy(alpha = 0.6f),
+                        ),
+                    ),
+                ),
+        )
+    }
+
 }
 
 @Composable

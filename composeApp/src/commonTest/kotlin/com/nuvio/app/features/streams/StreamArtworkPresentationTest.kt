@@ -1,11 +1,21 @@
 package com.nuvio.app.features.streams
 
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class StreamArtworkPresentationTest {
+    @Test
+    fun wideStreamLayoutHonorsModeWithoutChangingWidthThreshold() {
+        assertFalse(usesWideStreamLayout(767.dp))
+        assertTrue(usesWideStreamLayout(768.dp))
+        assertTrue(usesWideStreamLayout(1000.dp))
+        assertFalse(usesWideCinematicBackground(StreamBackgroundMode.Normal))
+        assertTrue(usesWideCinematicBackground(StreamBackgroundMode.Cinematic))
+    }
+
     @Test
     fun episodeArtworkPrecedesDistinctTitleFallbacks() {
         assertEquals(listOf("episode", "backdrop", "poster"), streamArtworkCandidates(true, "episode", "backdrop", "poster"))

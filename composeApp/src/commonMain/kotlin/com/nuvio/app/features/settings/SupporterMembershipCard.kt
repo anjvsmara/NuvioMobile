@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.nuvio.app.core.ui.NuvioAccentButton
+import com.nuvio.app.core.ui.nuvio
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -53,11 +54,6 @@ import nuvio.composeapp.generated.resources.community_membership_you_are
 import nuvio.composeapp.generated.resources.community_view_supporter_membership
 import org.jetbrains.compose.resources.stringResource
 
-private val CardColor = Color(0xFF07080B)
-private val PrimaryTextColor = Color(0xFFF6F7F9)
-private val SecondaryTextColor = Color.White.copy(alpha = 0.65f)
-private val TertiaryTextColor = Color.White.copy(alpha = 0.52f)
-
 @Composable
 internal fun SupporterMembershipCard(
     state: MembershipOverviewState,
@@ -71,7 +67,7 @@ internal fun SupporterMembershipCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(CardColor),
+            .background(MaterialTheme.nuvio.colors.surface),
     ) {
         when {
             state.isLoading -> LoadingMembershipContent(isTablet = isTablet)
@@ -145,14 +141,14 @@ private fun MembershipLoadErrorContent(
         Text(
             text = stringResource(Res.string.community_membership_title),
             style = MaterialTheme.typography.headlineSmall,
-            color = PrimaryTextColor,
+            color = MaterialTheme.nuvio.colors.textPrimary,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = stringResource(Res.string.community_membership_unable_load),
             style = MaterialTheme.typography.bodyMedium,
-            color = SecondaryTextColor,
+            color = MaterialTheme.nuvio.colors.textMuted,
         )
         Spacer(modifier = Modifier.height(20.dp))
         MembershipRefreshButton(
@@ -176,14 +172,14 @@ private fun NonMemberContent(
         Text(
             text = stringResource(Res.string.community_membership_title),
             style = MaterialTheme.typography.headlineSmall,
-            color = PrimaryTextColor,
+            color = MaterialTheme.nuvio.colors.textPrimary,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = stringResource(Res.string.community_membership_description),
             style = MaterialTheme.typography.bodyMedium,
-            color = SecondaryTextColor,
+            color = MaterialTheme.nuvio.colors.textMuted,
         )
         MembershipStatusError(visible = hasError)
         if (showAction) {
@@ -217,14 +213,14 @@ private fun ConnectedMembershipContent(
         Text(
             text = stringResource(Res.string.community_membership_connected_title),
             style = MaterialTheme.typography.headlineSmall,
-            color = PrimaryTextColor,
+            color = MaterialTheme.nuvio.colors.textPrimary,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = stringResource(Res.string.community_membership_connected_description),
             style = MaterialTheme.typography.bodyMedium,
-            color = SecondaryTextColor,
+            color = MaterialTheme.nuvio.colors.textMuted,
         )
         MembershipStatusError(visible = hasError)
         Spacer(modifier = Modifier.height(24.dp))
@@ -260,7 +256,7 @@ private fun ActiveSubscriptionContent(
             Text(
                 text = stringResource(Res.string.community_membership_supporter_since, date),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TertiaryTextColor,
+                color = MaterialTheme.nuvio.colors.textMuted,
             )
         }
         MembershipStatusError(visible = hasError)
@@ -295,7 +291,7 @@ private fun GrantMembershipContent(
             Text(
                 text = stringResource(Res.string.community_membership_supporter_since, date),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TertiaryTextColor,
+                color = MaterialTheme.nuvio.colors.textMuted,
             )
         }
         MembershipStatusError(visible = hasError)
@@ -377,7 +373,7 @@ private fun TierTitle(
         Text(
             text = stringResource(Res.string.community_membership_you_are),
             style = MaterialTheme.typography.headlineSmall,
-            color = PrimaryTextColor,
+            color = MaterialTheme.nuvio.colors.textPrimary,
             fontWeight = FontWeight.SemiBold,
         )
         Row {
@@ -390,14 +386,14 @@ private fun TierTitle(
             Text(
                 text = ".",
                 style = MaterialTheme.typography.headlineSmall,
-                color = PrimaryTextColor,
+                color = MaterialTheme.nuvio.colors.textPrimary,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         Text(
             text = stringResource(Res.string.community_membership_thank_you),
             style = MaterialTheme.typography.headlineSmall,
-            color = PrimaryTextColor,
+            color = MaterialTheme.nuvio.colors.textPrimary,
             fontWeight = FontWeight.SemiBold,
         )
     }
@@ -461,7 +457,7 @@ private fun MembershipRefreshButton(
     TextButton(
         onClick = onRefresh,
         enabled = !isRefreshing,
-        colors = ButtonDefaults.textButtonColors(contentColor = SecondaryTextColor),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.nuvio.colors.textMuted),
     ) {
         Text(
             stringResource(
@@ -492,14 +488,10 @@ private fun MembershipButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Button(
+    NuvioAccentButton(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.heightIn(min = 44.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = PrimaryTextColor,
-            contentColor = CardColor,
-        ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
     ) {
         Text(label)

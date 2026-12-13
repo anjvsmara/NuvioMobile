@@ -39,6 +39,11 @@ import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.NuvioTonalFilterChip
 import com.nuvio.app.core.ui.nuvio
 import com.nuvio.app.features.settings.settingsTonalFill
+import com.nuvio.app.features.settings.SupporterMembershipCard
+import com.nuvio.app.features.membership.MembershipOverview
+import com.nuvio.app.features.membership.MembershipOverviewState
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsDisplayed
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import org.junit.Rule
@@ -52,6 +57,62 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CollectionCommunityPolishTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun membershipPrimaryActionFollowsThemeAndPreservesGuards() {
+        val theme = mutableStateOf(AppTheme.WHITE)
+        val enabled = mutableStateOf(true)
+        val visible = mutableStateOf(true)
+        val overview = mutableStateOf(MembershipOverviewState(overview = MembershipOverview(), isLoading = false))
+        var clicks = 0
+        var refreshes = 0
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value) {
+                SupporterMembershipCard(
+                    state = overview.value,
+                    isTablet = false,
+                    showAction = visible.value,
+                    actionEnabled = enabled.value,
+                    onAction = { clicks++ },
+                    onRefresh = { refreshes++ },
+                )
+            }
+        }
+        val label = "View Supporter Membership"
+        fun fill(): Color {
+            val pixels = compose.onNodeWithText(label).captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, pixels.height / 5]
+        }
+        compose.onNodeWithText(label).assertIsEnabled()
+        val white = fill()
+        compose.runOnIdle { theme.value = AppTheme.MESSENGER }
+        val messenger = fill()
+        assertTrue(kotlin.math.abs(white.red - messenger.red) > 0.15f ||
+            kotlin.math.abs(white.green - messenger.green) > 0.15f ||
+            kotlin.math.abs(white.blue - messenger.blue) > 0.15f)
+        compose.onNodeWithText(label).performClick()
+        compose.runOnIdle {
+            kotlin.test.assertEquals(1, clicks)
+            enabled.value = false
+        }
+        compose.onNodeWithText(label).assertIsNotEnabled()
+        compose.runOnIdle { visible.value = false }
+        compose.onNodeWithText(label).assertDoesNotExist()
+        compose.runOnIdle {
+            visible.value = true
+            enabled.value = true
+            overview.value = MembershipOverviewState(
+                overview = MembershipOverview(providerConnected = true), isLoading = false,
+            )
+        }
+        compose.onNodeWithText(label).assertIsEnabled().performClick()
+        compose.runOnIdle {
+            kotlin.test.assertEquals(2, clicks)
+            overview.value = MembershipOverviewState(overview = null, isLoading = false)
+        }
+        compose.onNodeWithText(label).assertDoesNotExist()
+        compose.runOnIdle { kotlin.test.assertEquals(0, refreshes) }
+    }
 
     @Test
     fun collectionChipsPreserveSelectionAcrossThemes() {
