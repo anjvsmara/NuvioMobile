@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.auth.isAnonymous
+import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
 import com.nuvio.app.core.sync.ProfileSettingsSync
@@ -38,8 +39,11 @@ import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,6 +53,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -73,6 +79,7 @@ object ProfileRepository {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val log = Logger.withTag("ProfileRepository")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val profileCreationMutex = Mutex()
     private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }
 
     private val _state = MutableStateFlow(ProfileState())
@@ -244,32 +251,95 @@ object ProfileRepository {
         avatarId: String? = null,
         avatarUrl: String? = null,
         usesPrimaryAddons: Boolean = false,
-    ) {
-        val existing = _state.value.profiles
-        val nextIndex = ((1..MAX_PROFILES).toSet() - existing.map { it.profileIndex }.toSet()).minOrNull() ?: return
+    ): ProfileCreationResult = profileCreationMutex.withLock {
+        val auth = AuthRepository.state.value as? AuthState.Authenticated
+            ?: return@withLock ProfileCreationResult.SignInRequired
+        if (auth.userId.isBlank() || loadedCacheForUserId != auth.userId) {
+            return@withLock ProfileCreationResult.Failed
+        }
+        val backend = ServerConfigurationRepository.active.value
+        val client = if (auth.isAnonymous) null else SupabaseProvider.client
+        val session = client?.auth?.sessionStatus?.value as? SessionStatus.Authenticated
+        if (client != null && session?.session?.user?.id != auth.userId) {
+            return@withLock ProfileCreationResult.SignInRequired
+        }
+        val localProfiles = _state.value.profiles
+        fun isCurrent(): Boolean =
+            AuthRepository.state.value === auth &&
+                loadedCacheForUserId == auth.userId &&
+                ServerConfigurationRepository.active.value === backend &&
+                (client == null || (SupabaseProvider.client === client &&
+                    client.auth.sessionStatus.value === session)) &&
+                _state.value.profiles === localProfiles
 
-        val allPayloads = existing.map { profile ->
-            ProfilePushPayload(
-                profileIndex = profile.profileIndex,
-                name = profile.name,
-                avatarColorHex = profile.avatarColorHex,
-                usesPrimaryAddons = profile.usesPrimaryAddons,
-                usesPrimaryPlugins = profile.usesPrimaryPlugins,
-                avatarId = profile.avatarId,
-                avatarUrl = profile.avatarUrl,
-                profileBackgroundId = profile.profileBackgroundId,
-                profileBackgroundUrl = profile.profileBackgroundUrl,
+        try {
+            if (!isCurrent()) return@withLock ProfileCreationResult.Failed
+            // Read authoritative slots first; never treat an unsuccessful read as an empty account.
+            val existing = if (client == null) {
+                localProfiles
+            } else {
+                client.postgrest.rpc("sync_pull_profiles").decodeList<NuvioProfile>()
+            }
+            if (!isCurrent() || !validProfileCreationSnapshot(existing, auth.userId)) {
+                return@withLock ProfileCreationResult.Failed
+            }
+            val nextIndex = nextProfileCreationIndex(existing)
+                ?: return@withLock ProfileCreationResult.LimitReached
+
+            val allPayloads = existing.map { profile ->
+                ProfilePushPayload(
+                    profileIndex = profile.profileIndex,
+                    name = profile.name,
+                    avatarColorHex = profile.avatarColorHex,
+                    usesPrimaryAddons = profile.usesPrimaryAddons,
+                    usesPrimaryPlugins = profile.usesPrimaryPlugins,
+                    avatarId = profile.avatarId,
+                    avatarUrl = profile.avatarUrl,
+                    profileBackgroundId = profile.profileBackgroundId,
+                    profileBackgroundUrl = profile.profileBackgroundUrl,
+                )
+            } + ProfilePushPayload(
+                profileIndex = nextIndex,
+                name = name,
+                avatarColorHex = avatarColorHex,
+                usesPrimaryAddons = usesPrimaryAddons,
+                avatarId = avatarId,
+                avatarUrl = avatarUrl,
             )
-        } + ProfilePushPayload(
-            profileIndex = nextIndex,
-            name = name,
-            avatarColorHex = avatarColorHex,
-            usesPrimaryAddons = usesPrimaryAddons,
-            avatarId = avatarId,
-            avatarUrl = avatarUrl,
-        )
 
-        pushProfiles(allPayloads)
+            if (client == null) {
+                if (!isCurrent()) return@withLock ProfileCreationResult.Failed
+                applyPayloadsLocally(allPayloads)
+                return@withLock ProfileCreationResult.Created
+            }
+
+            val params = buildJsonObject {
+                put("p_client_max_profiles", MAX_PROFILES)
+                put("p_profiles", json.encodeToJsonElement(allPayloads))
+                putSyncOriginClientId()
+            }
+            if (!isCurrent()) return@withLock ProfileCreationResult.Failed
+            client.postgrest.rpc("sync_push_profiles", params)
+            if (!isCurrent()) return@withLock ProfileCreationResult.Failed
+            val profiles = client.postgrest.rpc("sync_pull_profiles").decodeList<NuvioProfile>()
+                .sortedBy { it.profileIndex }
+            if (!isCurrent() || !validProfileCreationSnapshot(profiles, auth.userId) ||
+                profiles.none { it.profileIndex == nextIndex && it.name == name }
+            ) return@withLock ProfileCreationResult.Failed
+
+            val selected = profiles.find { it.profileIndex == activeProfileIndex } ?: profiles.firstOrNull()
+            invalidateCalendarIfSelectionChanges(selected)
+            _state.value = _state.value.copy(profiles = profiles, isLoaded = true, activeProfile = selected)
+            selected?.let { activeProfileIndex = it.profileIndex }
+            persist()
+            ProfileCreationResult.Created
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // This request may belong to a retired session; do not sign out a newer one here.
+            log.w { "Profile creation could not be confirmed" }
+            ProfileCreationResult.Failed
+        }
     }
 
     suspend fun updateProfile(
