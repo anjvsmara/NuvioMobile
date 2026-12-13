@@ -1,6 +1,5 @@
 package com.nuvio.app.features.details
 
-import co.touchlab.kermit.Logger
 import com.nuvio.app.features.library.LibraryClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -16,7 +15,6 @@ object ImdbEpisodeRatingsRepository {
         val expiresAtMs: Long,
     )
 
-    private val log = Logger.withTag("ImdbEpisodeRatingsRepo")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutex = Mutex()
     private val cache = mutableMapOf<String, CacheEntry>()
@@ -37,7 +35,7 @@ object ImdbEpisodeRatingsRepository {
         val normalizedTmdbId = tmdbId?.takeIf { it > 0 }
         if (normalizedImdbId == null && normalizedTmdbId == null) return emptyList()
 
-        val cacheKey = normalizedImdbId?.let { "imdb:$it" } ?: "tmdb:$normalizedTmdbId"
+        val cacheKey = normalizedTmdbId?.let { "tmdb:$it" } ?: "imdb:$normalizedImdbId"
         val now = currentTimeMs()
         mutex.withLock {
             cache[cacheKey]?.let { cached ->
@@ -82,14 +80,14 @@ object ImdbEpisodeRatingsRepository {
         imdbId: String?,
         tmdbId: Int?,
     ): List<ExternalEpisodeRating> {
-        if (!imdbId.isNullOrBlank()) {
-            val primary = toEpisodeRatings(ImdbTapframeApi.getSeasonRatings(imdbId))
-            if (primary.any { it.rating != null }) return primary
-            log.w { "Primary episode ratings empty for imdbId=$imdbId, trying fallback" }
-        }
-
+        // Beta 8 uses SeriesGraph directly when a TMDB ID is known. Retain the
+        // IMDb-only route for titles without a TMDB mapping.
         if (tmdbId != null) {
             return toEpisodeRatings(SeriesGraphApi.getSeasonRatings(tmdbId))
+        }
+
+        if (!imdbId.isNullOrBlank()) {
+            return toEpisodeRatings(ImdbTapframeApi.getSeasonRatings(imdbId))
         }
 
         return emptyList()

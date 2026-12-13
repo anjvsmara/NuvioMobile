@@ -22,6 +22,23 @@ class SimklProjectionsTest {
     }
 
     @Test
+    fun `dropped titles do not count as saved for the library badge`() {
+        val snapshot = SimklSyncSnapshot(entries = listOf(
+            entry(type = SimklMediaType.SHOWS, status = SimklListStatus.WATCHING, id = 2090, imdb = "tt1520211"),
+            entry(type = SimklMediaType.SHOWS, status = SimklListStatus.DROPPED, id = 2091, imdb = "tt1520212"),
+            entry(type = SimklMediaType.ANIME, status = SimklListStatus.DROPPED, id = 39687, imdb = "tt2560140", mal = 16498),
+        ))
+        for (preference in SimklAnimeIdPreference.entries) {
+            val lookup = snapshot.libraryMembershipLookup(preference)
+            assertTrue(lookup.contains("tt1520211", "series"))
+            assertFalse(lookup.contains("tt1520212", "series"))
+            assertFalse(lookup.contains("tt2560140", "anime"))
+            assertFalse(lookup.contains("mal:16498", "anime"))
+        }
+        assertTrue(snapshot.toSimklLibraryProjection().items.any { it.id == "tt1520212" })
+    }
+
+    @Test
     fun `library projection exposes every populated status with attribution`() {
         val plan = entry(
             type = SimklMediaType.MOVIES,

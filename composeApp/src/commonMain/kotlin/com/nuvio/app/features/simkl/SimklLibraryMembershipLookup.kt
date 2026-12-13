@@ -15,6 +15,7 @@ internal fun SimklSyncSnapshot.libraryMembershipLookup(
     val keys = HashSet<String>()
     entries.forEach { entry ->
         if (simklLibraryStatusDefinitions.none { it.status == entry.status }) return@forEach
+        if (entry.status == SimklListStatus.DROPPED) return@forEach
         val media = entry.media ?: return@forEach
         val type = if (entry.isMovieEntry()) "movie" else "series"
         val types = if (entry.mediaType == SimklMediaType.ANIME) listOf(type, "anime") else listOf(type)
