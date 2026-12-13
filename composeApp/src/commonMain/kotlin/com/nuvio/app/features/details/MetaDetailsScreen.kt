@@ -63,6 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -193,7 +194,9 @@ import com.nuvio.app.features.watching.application.WatchingActions
 import com.nuvio.app.features.watching.application.WatchingState
 import com.kmpalette.rememberDominantColorState
 import com.kmpalette.extensions.painter.rememberPainterDominantColorState
+import com.nuvio.app.navigation.DetailEpisodeFocus
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.getString
@@ -215,6 +218,7 @@ fun MetaDetailsScreen(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier,
+    episodeFocus: DetailEpisodeFocus? = null,
 ) {
     val playbackAvailability = rememberPlaybackAvailability()
     val shuffleProfile by remember {
@@ -281,6 +285,8 @@ fun MetaDetailsScreen(
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val actionProfile = profileState.activeProfile?.let { it.id to it.userId }
     val actionSelection by CalendarRuntimeRepository.selection.collectAsStateWithLifecycle()
+    val focusSelection = remember(type, id, episodeFocus) { actionProfile to actionSelection }
+    var initialEpisodeFocusHandled by rememberSaveable(type, id, episodeFocus) { mutableStateOf(false) }
     var selectedEpisodeForActions by remember(type, id, actionProfile, actionSelection) { mutableStateOf<MetaVideo?>(null) }
     var selectedEpisodeZoomAnchor by remember(type, id, actionProfile, actionSelection) { mutableStateOf<PosterZoomAnchor?>(null) }
     var episodeToRate by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
@@ -728,7 +734,11 @@ fun MetaDetailsScreen(
                 var selectedEpisodeListSeason by rememberSaveable(meta.id) {
                     mutableStateOf<Int?>(null)
                 }
-                val defaultEpisodeListSeason = seriesAction?.seasonNumber
+                val focusedEpisode = remember(episodeListGroupedEpisodes, episodeFocus, actionProfile, actionSelection, focusSelection) {
+                    episodeFocus?.takeIf { focusSelection == (actionProfile to actionSelection) }
+                        ?.let { resolveDetailEpisodeFocus(episodeListGroupedEpisodes, it) }
+                }
+                val defaultEpisodeListSeason = (focusedEpisode?.first ?: seriesAction?.seasonNumber)
                     ?.takeIf { it in episodeListGroupedEpisodes }
                     ?: episodeListSeasons.firstOrNull()
                 val currentEpisodeListSeason = selectedEpisodeListSeason
@@ -1086,6 +1096,32 @@ fun MetaDetailsScreen(
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val colorScheme = MaterialTheme.colorScheme
                     val useTabletLayout = minOf(maxWidth, maxHeight) >= 600.dp
+                    val sectionSettings = if (useTabletLayout) {
+                        metaScreenSettingsUiState.copy(
+                            items = metaScreenSettingsUiState.items.filterNot { it.key in tabletHeroSectionKeys },
+                        )
+                    } else {
+                        metaScreenSettingsUiState
+                    }
+                    val sectionGroups = configuredDetailSectionGroups(sectionSettings) { key ->
+                        metaSectionHasContent(
+                            key = key,
+                            meta = meta,
+                            hasProductionSection = hasProductionSection,
+                            hasTrailersSection = hasTrailersSection,
+                            hasEpisodes = hasEpisodes,
+                            hasAdditionalInfoSection = hasAdditionalInfoSection,
+                            hasCollectionSection = hasCollectionSection,
+                            hasMoreLikeThisSection = hasMoreLikeThisSection,
+                            shouldShowComments = shouldShowComments,
+                            comments = comments,
+                            isCommentsLoading = isCommentsLoading,
+                            commentsError = commentsError,
+                        )
+                    }
+                    val episodeSectionIndex = sectionGroups.indexOfFirst { group ->
+                        group.sections.any { it.key == MetaScreenSectionKey.EPISODES }
+                    }
                     val screenHeight = maxHeight
                     val isTablet = useTabletLayout || maxWidth >= 720.dp
                     val contentHorizontalPadding = if (isTablet) 32.dp else 18.dp
@@ -1142,6 +1178,30 @@ fun MetaDetailsScreen(
                             listState.requestScrollToItem(anchor + target, offset)
                         }
                         pendingSeasonJump = null
+                    }
+                    val focusedRowIndex = focusedEpisode?.takeIf { it.first == currentEpisodeListSeason }
+                        ?.let { sortedNavigationEpisodes.indexOf(it.second) } ?: -1
+                    LaunchedEffect(focusedEpisode, episodeSectionIndex, focusedRowIndex, horizontalEpisodes, actionProfile, actionSelection) {
+                        val (season, video) = focusedEpisode ?: return@LaunchedEffect
+                        if (initialEpisodeFocusHandled || episodeSectionIndex < 0 || focusedRowIndex < 0) return@LaunchedEffect
+                        val destination = if (horizontalEpisodes) {
+                            1 + episodeSectionIndex
+                        } else {
+                            // One hero, one item per preceding group, optional season header, navigation toolbar.
+                            1 + episodeSectionIndex + (if (episodeListSeasons.size > 1) 1 else 0) + 1 + focusedRowIndex
+                        }
+                        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > destination }
+                        initialEpisodeFocusHandled = true
+                        if (listState.isScrollInProgress || listState.firstVisibleItemIndex != 0 ||
+                            listState.firstVisibleItemScrollOffset != 0
+                        ) return@LaunchedEffect
+                        if (horizontalEpisodes) {
+                            pendingHorizontalJump = HorizontalEpisodeJump(++horizontalJumpSequence, season, video)
+                            listState.scrollToItem(destination)
+                        } else {
+                            val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                            listState.scrollToItem(destination, offset)
+                        }
                     }
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
                     val backdropUrl = meta.background ?: meta.poster
@@ -1389,13 +1449,9 @@ fun MetaDetailsScreen(
                                     }
 
                                     configuredMetaSectionItems(
-                                        settings = if (useTabletLayout) {
-                                            metaScreenSettingsUiState.copy(
-                                                items = metaScreenSettingsUiState.items.filterNot { it.key in tabletHeroSectionKeys },
-                                            )
-                                        } else {
-                                            metaScreenSettingsUiState
-                                        },
+                                        settings = sectionSettings,
+                                        sectionGroups = sectionGroups,
+                                        preferEpisodesTab = focusedEpisode != null,
                                         isMdbListActive = mdbListSettings.isActive,
                                         meta = meta,
                                         isTablet = isTablet,
@@ -2232,6 +2288,8 @@ private fun MetaDetails.toMetaPreview(): MetaPreview =
 
 private fun LazyListScope.configuredMetaSectionItems(
     settings: MetaScreenSettingsUiState,
+    sectionGroups: List<DetailSectionGroup>,
+    preferEpisodesTab: Boolean,
     isMdbListActive: Boolean,
     meta: MetaDetails,
     isTablet: Boolean,
@@ -2291,23 +2349,6 @@ private fun LazyListScope.configuredMetaSectionItems(
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
 ) {
-    val enabledItems = settings.items.filter { it.enabled }
-    fun sectionHasContent(key: MetaScreenSectionKey): Boolean =
-        metaSectionHasContent(
-            key = key,
-            meta = meta,
-            hasProductionSection = hasProductionSection,
-            hasTrailersSection = hasTrailersSection,
-            hasEpisodes = hasEpisodes,
-            hasAdditionalInfoSection = hasAdditionalInfoSection,
-            hasCollectionSection = hasCollectionSection,
-            hasMoreLikeThisSection = hasMoreLikeThisSection,
-            shouldShowComments = shouldShowComments,
-            comments = comments,
-            isCommentsLoading = isCommentsLoading,
-            commentsError = commentsError,
-        )
-
     fun addSectionItem(
         key: String,
         sectionItems: List<MetaScreenSectionItem>,
@@ -2323,6 +2364,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                         items = sectionItems,
                         tabLayout = forceTabLayout,
                     ),
+                    preferEpisodesTab = preferEpisodesTab,
                     isMdbListActive = isMdbListActive,
                     meta = meta,
                     isTablet = isTablet,
@@ -2441,62 +2483,46 @@ private fun LazyListScope.configuredMetaSectionItems(
         }
     }
 
-    fun addStandaloneSection(
-        section: MetaScreenSectionItem,
-        key: String,
-        forceTabLayout: Boolean = false,
-    ) {
-        if (section.key == MetaScreenSectionKey.EPISODES && settings.episodeCardStyle == MetaEpisodeCardStyle.List) {
-            addLazyEpisodeListItems(key)
+    sectionGroups.forEach { group ->
+        if (settings.episodeCardStyle == MetaEpisodeCardStyle.List &&
+            group.sections.singleOrNull()?.key == MetaScreenSectionKey.EPISODES
+        ) {
+            addLazyEpisodeListItems(group.key)
         } else {
-            addSectionItem(
-                key = key,
-                sectionItems = listOf(section),
-                forceTabLayout = forceTabLayout,
-            )
+            addSectionItem(group.key, group.sections, group.forceTabLayout)
         }
     }
+}
 
+private data class DetailSectionGroup(
+    val key: String,
+    val sections: List<MetaScreenSectionItem>,
+    val forceTabLayout: Boolean,
+)
+
+private fun configuredDetailSectionGroups(
+    settings: MetaScreenSettingsUiState,
+    sectionHasContent: (MetaScreenSectionKey) -> Boolean,
+): List<DetailSectionGroup> = buildList {
+    val enabledItems = settings.items.filter { it.enabled }
     if (!settings.tabLayout) {
-        enabledItems
-            .filter { sectionHasContent(it.key) }
-            .forEach { section ->
-                addStandaloneSection(
-                    section = section,
-                    key = "detail-section-${section.key.name}",
-                )
-            }
-        return
-    }
-
-    val processedGroups = mutableSetOf<Int>()
-    enabledItems.forEach { section ->
-        val groupId = section.tabGroupForRendering(settings.episodeCardStyle)
-        if (groupId == null) {
-            if (sectionHasContent(section.key)) {
-                addStandaloneSection(
-                    section = section,
-                    key = "detail-section-${section.key.name}",
-                    forceTabLayout = true,
-                )
-            }
-        } else if (groupId !in processedGroups) {
-            processedGroups.add(groupId)
-            val groupMembers = enabledItems.filter { item ->
-                item.tabGroupForRendering(settings.episodeCardStyle) == groupId && sectionHasContent(item.key)
-            }
-            if (groupMembers.isNotEmpty()) {
-                if (groupMembers.size == 1) {
-                    addStandaloneSection(
-                        section = groupMembers.single(),
-                        key = "detail-section-group-$groupId",
-                    )
-                } else {
-                    addSectionItem(
-                        key = "detail-section-group-$groupId",
-                        sectionItems = groupMembers,
-                        forceTabLayout = true,
-                    )
+        enabledItems.filter { sectionHasContent(it.key) }.forEach { section ->
+            add(DetailSectionGroup("detail-section-${section.key.name}", listOf(section), false))
+        }
+    } else {
+        val processedGroups = mutableSetOf<Int>()
+        enabledItems.forEach { section ->
+            val groupId = section.tabGroupForRendering(settings.episodeCardStyle)
+            if (groupId == null) {
+                if (sectionHasContent(section.key)) {
+                    add(DetailSectionGroup("detail-section-${section.key.name}", listOf(section), true))
+                }
+            } else if (processedGroups.add(groupId)) {
+                val members = enabledItems.filter { item ->
+                    item.tabGroupForRendering(settings.episodeCardStyle) == groupId && sectionHasContent(item.key)
+                }
+                if (members.isNotEmpty()) {
+                    add(DetailSectionGroup("detail-section-group-$groupId", members, members.size > 1))
                 }
             }
         }
@@ -2566,6 +2592,7 @@ private fun metaSectionHasContent(
 @OptIn(ExperimentalSharedTransitionApi::class)
 private fun ConfiguredMetaSections(
     settings: MetaScreenSettingsUiState,
+    preferEpisodesTab: Boolean,
     isMdbListActive: Boolean,
     meta: MetaDetails,
     isTablet: Boolean,
@@ -2792,6 +2819,9 @@ private fun ConfiguredMetaSections(
                 } else {
                     TabbedSectionGroup(
                         tabs = groupMembers.map { it.key to it.title },
+                        initialTab = MetaScreenSectionKey.EPISODES.takeIf {
+                            preferEpisodesTab && groupMembers.any { section -> section.key == it }
+                        },
                     ) { activeKey ->
                         RenderSection(activeKey, showHeader = false)
                     }
@@ -2805,13 +2835,14 @@ private fun ConfiguredMetaSections(
 @Composable
 private fun TabbedSectionGroup(
     tabs: List<Pair<MetaScreenSectionKey, String>>,
+    initialTab: MetaScreenSectionKey?,
     content: @Composable (MetaScreenSectionKey) -> Unit,
 ) {
     if (tabs.isEmpty()) return
 
-    var selectedIndex by remember { mutableIntStateOf(0) }
-    val clampedIndex = selectedIndex.coerceIn(0, tabs.lastIndex)
-    if (clampedIndex != selectedIndex) selectedIndex = clampedIndex
+    var selectedTab by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeTab = selectedTab ?: initialTab?.name
+    val selectedIndex = tabs.indexOfFirst { it.first.name == activeTab }.coerceAtLeast(0)
 
     val headerColor = MaterialTheme.colorScheme.onBackground
 
@@ -2828,7 +2859,7 @@ private fun TabbedSectionGroup(
             )
 
             Row(verticalAlignment = Alignment.CenterVertically) {
-                tabs.forEachIndexed { index, (_, title) ->
+                tabs.forEachIndexed { index, (key, title) ->
                     if (index > 0) {
                         Text(
                             text = "|",
@@ -2851,7 +2882,7 @@ private fun TabbedSectionGroup(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                            ) { selectedIndex = index },
+                            ) { selectedTab = key.name },
                     )
                 }
             }
