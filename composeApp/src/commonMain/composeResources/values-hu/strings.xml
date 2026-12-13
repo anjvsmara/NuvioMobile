@@ -561,7 +561,7 @@
     <string name="settings_advanced_section_diagnostics">DIAGNOSZTIKA</string>
     <string name="settings_advanced_section_cache">GYORSÍTÓTÁR</string>
     <string name="settings_advanced_remember_last_profile">Utolsó profil megjegyzése</string>
-    <string name="settings_advanced_remember_last_profile_description">Indításkor az utoljára használt profil automatikus kiválasztása</string>
+    <string name="settings_advanced_remember_last_profile_description">Indításkor a legutóbb kiválasztott profil nyílik meg. Zárolt profilnál továbbra is meg kell adni a PIN-kódot.</string>
     <string name="settings_advanced_sentry_reports">Sentry-összeomlási jelentések</string>
     <string name="settings_advanced_sentry_reports_subtitle">Összeomlás- és lefagyásjelentések (ANR) küldése, csak biztonságos környezeti adatokkal. Alapértelmezés szerint be van kapcsolva.</string>
     <string name="sentry_enable_dialog_title">Bekapcsolod az összeomlási jelentéseket?</string>
@@ -2659,4 +2659,6 @@
         <item quantity="one">%1$d epizód</item>
         <item quantity="other">%1$d epizód</item>
     </plurals>
+    <string name="cd_in_library">A könyvtárban</string>
+    <string name="settings_poster_show_library_badge">„A könyvtárban” jelvény megjelenítése</string>
 </resources>

@@ -561,7 +561,7 @@
     <string name="settings_advanced_section_diagnostics">DIAGNOSTICS</string>
     <string name="settings_advanced_section_cache">CACHE</string>
     <string name="settings_advanced_remember_last_profile">Remember Last Profile</string>
-    <string name="settings_advanced_remember_last_profile_description">Remember last selected profile at startup</string>
+    <string name="settings_advanced_remember_last_profile_description">Open the last selected profile at startup. A locked profile still asks for its PIN.</string>
     <string name="settings_advanced_sentry_reports">Sentry Crash Reports</string>
     <string name="settings_advanced_sentry_reports_subtitle">Send crash and ANR reports with safe context. On by default.</string>
     <string name="sentry_enable_dialog_title">Turn on crash reports?</string>
@@ -2730,4 +2730,9 @@
     <string name="settings_continue_watching_show_premieres_title">Show Premieres in Continue Watching</string>
     <string name="settings_continue_watching_show_premieres_description">Show the first episode of new series from your library in Continue Watching.</string>
     <string name="settings_meta_hero_trailer_playback_description_direct_only">Play trailer previews in the metadata hero when a trailer is available. Requires a meta addon that returns direct trailer streams, YouTube trailers are not supported in this version.</string>
+    <string name="downloads_torrent_waiting">Waiting for another download from this torrent</string>
+    <string name="profile_create_failed">Couldn’t create the profile. Please try again.</string>
+    <string name="profile_create_limit_reached">All profile slots are in use. Remove a profile before creating another.</string>
+    <string name="profile_create_sign_in_required">Sign in to create a profile.</string>
+    <string name="downloads_enqueue_p2p_disabled">Turn on P2P streaming in settings to download torrents</string>
 </resources>

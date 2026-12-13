@@ -561,7 +561,7 @@
     <string name="settings_advanced_section_diagnostics">CHẨN ĐOÁN</string>
     <string name="settings_advanced_section_cache">BỘ NHỚ ĐỆM</string>
     <string name="settings_advanced_remember_last_profile">Nhớ hồ sơ gần nhất</string>
-    <string name="settings_advanced_remember_last_profile_description">Nhớ hồ sơ được chọn lần cuối khi khởi động</string>
+    <string name="settings_advanced_remember_last_profile_description">Mở hồ sơ đã chọn gần nhất khi khởi động. Hồ sơ bị khóa vẫn sẽ yêu cầu mã PIN.</string>
     <string name="settings_advanced_sentry_reports">Báo cáo sự cố Sentry</string>
     <string name="settings_advanced_sentry_reports_subtitle">Gửi báo cáo sự cố và lỗi ứng dụng không phản hồi kèm thông tin an toàn. Bật theo mặc định.</string>
     <string name="sentry_enable_dialog_title">Bật báo cáo sự cố?</string>
@@ -2659,4 +2659,6 @@
         <item quantity="one">%1$d tập</item>
         <item quantity="other">%1$d tập</item>
     </plurals>
+    <string name="cd_in_library">Trong thư viện</string>
+    <string name="settings_poster_show_library_badge">Hiển thị nhãn &quot;Trong thư viện&quot;</string>
 </resources>

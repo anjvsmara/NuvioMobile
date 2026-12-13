@@ -561,7 +561,7 @@
     <string name="settings_advanced_section_diagnostics">DIAGNOSTICS</string>
     <string name="settings_advanced_section_cache">CACHE</string>
     <string name="settings_advanced_remember_last_profile">Mémoriser le dernier profil</string>
-    <string name="settings_advanced_remember_last_profile_description">Mémoriser le dernier profil sélectionné au démarrage.</string>
+    <string name="settings_advanced_remember_last_profile_description">Ouvrir le dernier profil sélectionné au démarrage. Un profil verrouillé demande toujours son code PIN.</string>
     <string name="settings_advanced_sentry_reports">Rapports de plantage Sentry</string>
     <string name="settings_advanced_sentry_reports_subtitle">Envoyer les rapports de plantage et d’ANR avec un contexte sécurisé. Activé par défaut.</string>
     <string name="sentry_enable_dialog_title">Activer les rapports de plantage&#160;?</string>
@@ -2659,4 +2659,6 @@
         <item quantity="one">%1$d épisode</item>
         <item quantity="other">%1$d épisodes</item>
     </plurals>
+    <string name="cd_in_library">Dans la bibliothèque</string>
+    <string name="settings_poster_show_library_badge">Afficher le badge «&#160;Dans la bibliothèque&#160;»</string>
 </resources>
