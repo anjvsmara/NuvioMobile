@@ -1225,9 +1225,16 @@ fun MetaDetailsScreen(
                     } else {
                         listEpisodeScrollOffset
                     }
+                    // Hero and bottom spacer are always present. List episodes replace one
+                    // section with the toolbar, rows, and optional season selector.
+                    val expectedFocusItemCount = 2 + sectionGroups.size +
+                        if (!horizontalEpisodes && episodeSectionIndex >= 0 && navigationEpisodes.isNotEmpty()) {
+                            sortedNavigationEpisodes.size + if (episodeListSeasons.size > 1) 1 else 0
+                        } else 0
                     LaunchedEffect(
                         listState, focusedEpisode, episodeSectionIndex, focusedRowIndex, horizontalEpisodes,
                         episodeListSeasons.size, focusItemKey, focusScrollOffset, keepInitialEpisodeInView,
+                        expectedFocusItemCount,
                         actionProfile, actionSelection,
                     ) {
                         val (season, video) = focusedEpisode ?: return@LaunchedEffect
@@ -1240,14 +1247,21 @@ fun MetaDetailsScreen(
                             // One hero, one item per preceding group, optional season header, navigation toolbar.
                             1 + episodeSectionIndex + (if (episodeListSeasons.size > 1) 1 else 0) + 1 + focusedRowIndex
                         }
-                        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > destination }
+                        // A late section can shift the target index before the lazy layout
+                        // measures the new item provider. Do not scroll against the old count.
+                        snapshotFlow { listState.layoutInfo.totalItemsCount }
+                            .first { it == expectedFocusItemCount && it > destination }
                         if (!keepInitialEpisodeInView) return@LaunchedEffect
-                        if (listState.isScrollInProgress || (!initialEpisodeFocusHandled &&
-                                (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0))
+                        if (!initialEpisodeFocusHandled && (listState.isScrollInProgress ||
+                                listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0)
                         ) {
                             cancelInitialEpisodeFocus()
                             return@LaunchedEffect
                         }
+                        // User browsing still cancels focus via the existing nested-scroll
+                        // observer. A programmatic reanchor must not cancel its own successor.
+                        snapshotFlow { !listState.isScrollInProgress || !keepInitialEpisodeInView }.first { it }
+                        if (!keepInitialEpisodeInView) return@LaunchedEffect
                         if (!initialEpisodeFocusHandled && horizontalEpisodes) {
                             pendingHorizontalJump = HorizontalEpisodeJump(++horizontalJumpSequence, season, video)
                         }
@@ -1262,9 +1276,8 @@ fun MetaDetailsScreen(
                         var positionedOffset = focusedOffset()
                         snapshotFlow { focusedOffset() }.collect { offset ->
                             if (keepInitialEpisodeInView && offset != positionedOffset) {
-                                if (listState.isScrollInProgress) {
-                                    cancelInitialEpisodeFocus()
-                                } else {
+                                snapshotFlow { !listState.isScrollInProgress || !keepInitialEpisodeInView }.first { it }
+                                if (keepInitialEpisodeInView && focusedOffset() != positionedOffset) {
                                     listState.scrollToItem(destination, scrollOffset = focusScrollOffset)
                                     positionedOffset = focusedOffset()
                                 }
