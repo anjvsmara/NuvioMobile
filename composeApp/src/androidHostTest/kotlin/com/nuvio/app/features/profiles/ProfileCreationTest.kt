@@ -11,6 +11,10 @@ import com.nuvio.app.core.network.ServerConfiguration
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.ServerConfigurationStorage
 import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.features.downloads.DownloadItem
+import com.nuvio.app.features.downloads.DownloadStatus
+import com.nuvio.app.features.downloads.DownloadTorrentSource
+import com.nuvio.app.features.downloads.TorrentDownloadAdmission
 import com.russhwolf.settings.SettingsInitializer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -180,6 +184,43 @@ class ProfileCreationTest {
         assertFalse(target.isCurrent())
         assertFalse(ProfileRepository.verifyPin(target, "1234").unlocked)
         assertEquals(0, account.pinVerifyCount)
+    }
+
+    @Test
+    fun implicitProfileReplacementRevokesTorrentAdmissionEvenAfterAba() = withTestAccount(listOf(LockedProfile)) { account ->
+        account.rejectProfileReads = false
+        ProfileRepository.pullProfiles()
+        val owner = "a".repeat(64)
+        val item = DownloadItem(
+            id = "fixture", contentType = "movie", parentMetaId = "fixture",
+            parentMetaType = "movie", videoId = "fixture", title = "Fixture",
+            streamTitle = "Fixture", providerName = "Fixture", sourceUrl = "",
+            fileName = "td_${owner}_fixture.mkv", status = DownloadStatus.Downloading,
+            createdAtEpochMs = 0L, updatedAtEpochMs = 0L,
+            torrentSource = DownloadTorrentSource("0".repeat(40), fileIdx = 0),
+            torrentOwnerKey = owner, torrentAttemptKey = "1".repeat(32),
+        )
+        try {
+            assertTrue(TorrentDownloadAdmission.admit(item) { true })
+            account.replaceProfile(LockedProfile.copy(name = "Renamed"))
+            ProfileRepository.pullProfiles()
+            assertTrue(TorrentDownloadAdmission.isAdmitted(item))
+
+            account.replaceProfile(LockedProfile.copy(id = "replacement"))
+            ProfileRepository.pullProfiles()
+            assertFalse(TorrentDownloadAdmission.isAdmitted(item))
+
+            account.replaceProfile(LockedProfile)
+            ProfileRepository.pullProfiles()
+            assertFalse(TorrentDownloadAdmission.isAdmitted(item))
+
+            val newAttempt = item.copy(torrentAttemptKey = "2".repeat(32))
+            assertTrue(TorrentDownloadAdmission.admit(newAttempt) { true })
+            assertFalse(TorrentDownloadAdmission.isAdmitted(item))
+            assertTrue(TorrentDownloadAdmission.isAdmitted(newAttempt))
+        } finally {
+            TorrentDownloadAdmission.revokeAll()
+        }
     }
 
     @Test
