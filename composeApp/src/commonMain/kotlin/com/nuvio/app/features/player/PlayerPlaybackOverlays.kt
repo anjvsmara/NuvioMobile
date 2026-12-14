@@ -51,7 +51,7 @@ internal fun shouldShowPassiveRebufferIndicator(
 ): Boolean = shouldPlay && initialLoadCompleted && snapshot.isLoading &&
     !snapshot.isOpening && !snapshot.isEnded && !hasError && !inPip && !controlsOwnIndicator
 
-// A normal video pane owns the same visual for the entire eligible rebuffer.
+// A normal video pane owns the same visual during eligible startup and rebuffering.
 internal fun shouldUseSharedRebufferIndicator(
     snapshot: PlayerPlaybackSnapshot,
     shouldPlay: Boolean,
@@ -59,9 +59,13 @@ internal fun shouldUseSharedRebufferIndicator(
     hasError: Boolean,
     inPip: Boolean,
     folded: Boolean,
-): Boolean = !folded && shouldShowPassiveRebufferIndicator(
-    snapshot, shouldPlay, initialLoadCompleted, hasError, inPip, controlsOwnIndicator = false,
-)
+    showLoadingOverlay: Boolean = true,
+): Boolean = !folded && (
+    shouldShowPassiveRebufferIndicator(
+        snapshot, shouldPlay, initialLoadCompleted, hasError, inPip, controlsOwnIndicator = false,
+    ) || (!showLoadingOverlay && !initialLoadCompleted && shouldPlay && snapshot.isLoading &&
+        !snapshot.isEnded && !hasError && !inPip)
+    )
 
 @Composable
 internal fun BoxScope.PassiveRebufferIndicator(

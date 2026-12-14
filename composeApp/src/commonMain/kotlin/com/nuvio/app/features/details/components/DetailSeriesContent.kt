@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.features.anilist.ANILIST_SOURCE_NEXT
 import com.nuvio.app.features.anilist.episodeReleaseForDisplay
 import kotlinx.coroutines.flow.first
 import com.nuvio.app.core.format.formatCompactReleaseDate
@@ -99,6 +100,12 @@ import kotlin.math.roundToInt
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
 
 private val log = Logger.withTag("SeriesContent")
+
+// Presentation only: percent-only remote progress does not need an episode duration.
+internal fun episodeCardProgressFraction(entry: WatchProgressEntry?, isWatched: Boolean): Float? {
+    if (entry == null || isWatched || entry.isEffectivelyCompleted || entry.source == ANILIST_SOURCE_NEXT) return null
+    return entry.progressFraction.takeIf { it.isFinite() && it > 0f && it < 1f }
+}
 
 @Composable
 internal fun DetailSeriesContent(
@@ -835,11 +842,11 @@ private fun EpisodeHorizontalCard(
     val formattedDate = displayRelease?.let { formatCompactReleaseDate(it) }
     val runtimeLabel = remember(video.runtime) { video.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime) }
     val imageUrl = video.thumbnail ?: fallbackImage
-    val visibleProgressEntry = progressEntry?.takeIf { it.durationMs > 0L && !it.isCompleted }
+    val visibleProgress = episodeCardProgressFraction(progressEntry, isWatched)
     val progressBarHeight = 4.dp
     val progressBarContentSpacing = 6.dp
     val progressBarBottomSpacing = 8.dp
-    val contentBottomPadding = if (visibleProgressEntry != null) {
+    val contentBottomPadding = if (visibleProgress != null) {
         progressBarContentSpacing + progressBarHeight + progressBarBottomSpacing
     } else {
         metrics.contentBottomPadding
@@ -989,9 +996,9 @@ private fun EpisodeHorizontalCard(
             }
         }
 
-        visibleProgressEntry?.let { entry ->
+        visibleProgress?.let { fraction ->
             NuvioProgressBar(
-                progress = entry.progressFraction,
+                progress = fraction,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
@@ -1390,11 +1397,10 @@ private fun EpisodeListCard(
             }
         }
 
-        progressEntry
-            ?.takeIf { it.durationMs > 0L && !it.isCompleted }
-            ?.let { entry ->
+        episodeCardProgressFraction(progressEntry, isWatched)
+            ?.let { fraction ->
                 NuvioProgressBar(
-                    progress = entry.progressFraction,
+                    progress = fraction,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .width(sizing.imageWidth - 24.dp)

@@ -51,6 +51,41 @@ class PassiveRebufferIndicatorTest {
     }
 
     @Test
+    fun startupSharesIndicatorOnlyWhenArtworkIsDisabledAndEligible() {
+        for (opening in listOf(false, true)) {
+            for (playing in listOf(false, true)) {
+                for (loading in listOf(false, true)) {
+                    for (ended in listOf(false, true)) {
+                        for (error in listOf(false, true)) {
+                            for (pip in listOf(false, true)) {
+                                for (folded in listOf(false, true)) {
+                                    for (artwork in listOf(false, true)) {
+                                        val expected = !artwork && playing && loading && !ended && !error && !pip && !folded
+                                        assertEquals(expected, shouldUseSharedRebufferIndicator(
+                                            PlayerPlaybackSnapshot(isLoading = loading, isOpening = opening, isEnded = ended),
+                                            playing, false, error, pip, folded, showLoadingOverlay = artwork,
+                                        ))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun ongoingRebufferIsUnchangedWithArtworkDisabled() {
+        val buffering = PlayerPlaybackSnapshot(isLoading = true, isOpening = false)
+        for (artwork in listOf(false, true)) {
+            assertTrue(shouldUseSharedRebufferIndicator(buffering, true, true, false, false, false, artwork))
+            assertFalse(shouldUseSharedRebufferIndicator(buffering.copy(isOpening = true), true, true, false, false, false, artwork))
+            assertFalse(shouldUseSharedRebufferIndicator(buffering, true, true, false, false, true, artwork))
+        }
+    }
+
+    @Test
     fun controlOwnershipCoversModernLegacyAndFoldVisibility() {
         for (visible in listOf(false, true)) {
             for (locked in listOf(false, true)) {

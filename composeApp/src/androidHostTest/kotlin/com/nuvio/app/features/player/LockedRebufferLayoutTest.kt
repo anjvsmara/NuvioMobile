@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,6 +27,46 @@ import kotlin.test.assertTrue
 @Config(sdk = [34], application = Application::class, qualifiers = "en-rUS-w640dp-h360dp-land")
 class LockedRebufferLayoutTest {
     @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun startupIndicatorStaysCenteredAcrossControlAndLockTransitions() {
+        val controls = mutableStateOf(true)
+        val locked = mutableStateOf(false)
+        val loading = mutableStateOf(true)
+        val artwork = mutableStateOf(false)
+        var toggles = 0
+        compose.setContent {
+            NuvioTheme {
+                Box(Modifier.size(480.dp, 270.dp).testTag("startup-pane")) {
+                    val snapshot = PlayerPlaybackSnapshot(isLoading = loading.value, isOpening = true)
+                    val shared = shouldUseSharedRebufferIndicator(
+                        snapshot, true, false, false, false, false, showLoadingOverlay = artwork.value,
+                    )
+                    val ownsControl = playerControlsOwnLoadingIndicator(
+                        controls.value, locked.value, false, false, false, false,
+                    )
+                    if (shared) PassiveRebufferIndicator(
+                        onTogglePlayback = if (ownsControl) { { toggles += 1 } } else null,
+                    )
+                }
+            }
+        }
+        val indicator = compose.onNodeWithTag("passive-rebuffer")
+        val initial = indicator.assertIsDisplayed().getUnclippedBoundsInRoot()
+        indicator.performClick()
+        for ((visible, isLocked) in listOf(false to false, true to true, false to true, true to false)) {
+            compose.runOnIdle { controls.value = visible; locked.value = isLocked }
+            compose.onAllNodesWithTag("passive-rebuffer").assertCountEquals(1)
+            assertEquals(initial, indicator.assertIsDisplayed().getUnclippedBoundsInRoot())
+        }
+        indicator.performClick()
+        compose.runOnIdle { assertEquals(2, toggles); artwork.value = true }
+        indicator.assertDoesNotExist()
+        compose.runOnIdle { artwork.value = false }
+        indicator.assertIsDisplayed()
+        compose.runOnIdle { loading.value = false }
+        indicator.assertDoesNotExist()
+    }
 
     @Test
     fun lockedUnlockStaysAtSideAndClickableDuringRebufferInBothLayouts() {

@@ -79,6 +79,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
@@ -1159,7 +1160,7 @@ fun MetaDetailsScreen(
                     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                     val episodeToolbarTop = (statusTop - 6.dp).coerceAtLeast(statusTop * 0.8f) + 56.dp
                     val episodeToolbarTopPx = with(density) { episodeToolbarTop.roundToPx() }
-                    val listEpisodeScrollOffset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() + 8.dp.roundToPx() }
+                    val listEpisodeScrollOffset = episodeListFocusOffsetPx(episodeToolbarTopPx, density)
                     val listToolbarPinned by remember(listState, episodeToolbarTopPx, currentEpisodeListSeason) {
                         derivedStateOf {
                             val visible = listState.layoutInfo.visibleItemsInfo
@@ -2219,6 +2220,10 @@ fun MetaDetailsScreen(
         }
     }
 }
+
+// Leave a small peek of the previous episode below the sticky toolbar.
+internal fun episodeListFocusOffsetPx(toolbarTopPx: Int, density: Density): Int =
+    -toolbarTopPx - with(density) { 56.dp.roundToPx() + 36.dp.roundToPx() }
 
 private fun MetaDetails.isSeriesLikeForEpisodeRatings(): Boolean {
     val hasNumberedEpisodes = videos.any { it.season != null && it.episode != null }

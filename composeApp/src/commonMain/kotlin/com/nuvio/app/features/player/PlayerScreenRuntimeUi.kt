@@ -147,6 +147,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         hasError = errorMessage != null,
         inPip = isInPip,
         folded = fold != null,
+        showLoadingOverlay = playerSettingsUiState.showLoadingOverlay,
     )
     val videoModifier = if (fold != null) Modifier.fillMaxWidth().height(fold.top) else Modifier.fillMaxSize()
     val panelModifier = if (fold != null) Modifier.fillMaxSize().padding(top = fold.bottom) else Modifier.fillMaxSize()
