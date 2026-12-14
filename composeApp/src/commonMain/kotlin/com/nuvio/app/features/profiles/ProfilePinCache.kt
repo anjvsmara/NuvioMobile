@@ -8,7 +8,15 @@ internal data class CachedProfilePinPayload(
     val salt: String,
     val digest: String,
     val profileUpdatedAt: String = "",
-)
+    // Old payloads decode with incomplete identity and cannot authorize access.
+    val ownerId: String = "",
+    val backendFingerprint: String = "",
+    val profileInstanceId: String = "",
+    val profileIndex: Int = 0,
+) {
+    val identity: ProfilePinIdentity
+        get() = ProfilePinIdentity(ownerId, backendFingerprint, profileIndex, profileInstanceId, profileUpdatedAt)
+}
 
 internal fun generateProfilePinSalt(): String {
     val first = Random.nextLong().toULong().toString(16)

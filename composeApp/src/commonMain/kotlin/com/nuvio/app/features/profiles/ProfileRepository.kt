@@ -4,6 +4,7 @@ import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.auth.isAnonymous
+import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.core.poster.CustomPosterUrlRepository
@@ -423,25 +424,67 @@ object ProfileRepository {
     }
 
     suspend fun verifyPin(profileIndex: Int, pin: String): PinVerifyResult {
-        if (AuthRepository.state.value !is AuthState.Authenticated) {
-            return verifyPinLocally(profileIndex, pin)
+        val denied = PinVerifyResult(unlocked = false)
+        val snapshot = _state.value
+        val profile = snapshot.profiles.singleOrNull { it.profileIndex == profileIndex } ?: return denied
+        val owner = loadedCacheForUserId ?: return denied
+        val auth = AuthRepository.state.value
+        val backend = ServerConfigurationRepository.active.value
+        val identity = profilePinIdentity(profile, owner, backend.backendUrl) ?: return denied
+        if (auth is AuthState.Authenticated && (auth.isAnonymous || auth.userId != owner)) return denied
+
+        fun isCurrent(): Boolean =
+            _state.value === snapshot && loadedCacheForUserId == owner &&
+                AuthRepository.state.value === auth && ServerConfigurationRepository.active.value === backend
+
+        fun offlineResult(): PinVerifyResult {
+            if (!isCurrent() || !NetworkStatusRepository.uiState.value.isOfflineLike) return denied
+            return verifyPinLocally(profile, identity, pin).takeIf { isCurrent() } ?: denied
         }
 
-        return runCatching {
+        if (auth !is AuthState.Authenticated) return offlineResult()
+
+        val client = SupabaseProvider.client
+        val session = client.auth.sessionStatus.value as? SessionStatus.Authenticated
+        if (session?.session?.user?.id != owner) return offlineResult()
+
+        fun isCurrentOnline(): Boolean =
+            isCurrent() && SupabaseProvider.client === client && client.auth.sessionStatus.value === session
+
+        fun matchesServerProfile(candidate: NuvioProfile?): Boolean =
+            candidate != null && candidate.pinEnabled == profile.pinEnabled &&
+                profilePinIdentity(candidate, owner, backend.backendUrl)?.let(identity::accepts) == true
+
+        var serverReadCompleted = false
+        return try {
+            if (!isCurrentOnline()) return denied
+            val before = client.postgrest.rpc("sync_pull_profiles").decodeList<NuvioProfile>()
+                .singleOrNull { it.profileIndex == profileIndex }
+            serverReadCompleted = true
+            if (!isCurrentOnline() || !matchesServerProfile(before)) return denied
+
             val params = buildJsonObject {
                 put("p_profile_id", profileIndex)
                 put("p_pin", pin)
             }
-            val result = SupabaseProvider.client.postgrest.rpc("verify_profile_pin", params)
-            result.decodeSingle<PinVerifyResult>().also { verifyResult ->
-                if (verifyResult.unlocked) {
-                    pullProfiles()
-                    rememberVerifiedPin(profileIndex = profileIndex, pin = pin)
-                }
-            }
-        }.getOrElse { e ->
-            log.e(e) { "Failed to verify pin" }
-            verifyPinLocally(profileIndex, pin)
+            val verified = client.postgrest.rpc("verify_profile_pin", params).decodeSingle<PinVerifyResult>()
+            if (!isCurrentOnline()) return denied
+            if (!verified.unlocked) return verified
+
+            // The RPC addresses a numeric slot. Confirm that it still identifies
+            // the same server row and revision before accepting or caching success.
+            val after = client.postgrest.rpc("sync_pull_profiles").decodeList<NuvioProfile>()
+                .singleOrNull { it.profileIndex == profileIndex }
+            if (!isCurrentOnline() || !matchesServerProfile(after)) return denied
+            if (profile.pinEnabled) rememberVerifiedPin(identity, pin)
+            verified.takeIf { isCurrentOnline() } ?: denied
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.w { "Profile PIN verification could not be confirmed" }
+            // Never turn a server rejection, or an ambiguous completed request,
+            // into an offline unlock. Offline fallback is only for a failed first read.
+            if (!serverReadCompleted && isCurrentOnline()) offlineResult() else denied
         }
     }
 
@@ -456,9 +499,11 @@ object ProfileRepository {
                 put("p_pin", pin)
                 currentPin?.let { put("p_current_pin", it) }
             }
+            // The previous cache must not survive a PIN change. Only the
+            // identity-confirmed verification path may establish a new cache.
+            ProfilePinCacheStorage.removePayload(profileIndex)
             SupabaseProvider.client.postgrest.rpc("set_profile_pin", params)
             pullProfiles()
-            rememberVerifiedPin(profileIndex = profileIndex, pin = pin)
             PinVerifyResult(unlocked = true)
         }.onFailure { e ->
             log.e(e) { "Failed to set pin" }
@@ -581,54 +626,47 @@ object ProfileRepository {
         syncPinCache(profiles)
     }
 
-    private fun rememberVerifiedPin(profileIndex: Int, pin: String) {
-        val profile = _state.value.profiles.find { it.profileIndex == profileIndex }
+    private fun profilePinIdentity(profile: NuvioProfile, owner: String, backendUrl: String): ProfilePinIdentity? {
+        if (profile.userId != owner || backendUrl.isBlank()) return null
+        return ProfilePinIdentity(
+            ownerId = owner,
+            backendFingerprint = ProfilePinCrypto.sha256Hex(backendUrl.trim().trimEnd('/')),
+            profileIndex = profile.profileIndex,
+            instanceId = profile.id,
+            revision = profile.updatedAt,
+        ).takeIf { it.isComplete }
+    }
+
+    private fun rememberVerifiedPin(identity: ProfilePinIdentity, pin: String) {
+        if (!identity.isComplete) return
         val salt = generateProfilePinSalt()
         val payload = CachedProfilePinPayload(
             salt = salt,
-            digest = hashProfilePin(profileIndex = profileIndex, salt = salt, pin = pin),
-            profileUpdatedAt = profile?.updatedAt.orEmpty(),
+            digest = hashProfilePin(profileIndex = identity.profileIndex, salt = salt, pin = pin),
+            profileUpdatedAt = identity.revision,
+            ownerId = identity.ownerId,
+            backendFingerprint = identity.backendFingerprint,
+            profileInstanceId = identity.instanceId,
+            profileIndex = identity.profileIndex,
         )
-        ProfilePinCacheStorage.savePayload(profileIndex, json.encodeToString(payload))
+        ProfilePinCacheStorage.savePayload(identity.profileIndex, json.encodeToString(payload))
     }
 
-    private fun verifyPinLocally(profileIndex: Int, pin: String): PinVerifyResult {
-        val profile = _state.value.profiles.find { it.profileIndex == profileIndex }
-        if (profile == null) {
-            return PinVerifyResult(unlocked = false)
-        }
-        if (!profile.pinEnabled) {
-            return PinVerifyResult(unlocked = true)
-        }
+    private fun verifyPinLocally(profile: NuvioProfile, identity: ProfilePinIdentity, pin: String): PinVerifyResult {
+        if (!profile.pinEnabled) return PinVerifyResult(unlocked = true)
 
-        val payload = ProfilePinCacheStorage.loadPayload(profileIndex).orEmpty().trim()
-        if (payload.isEmpty()) {
+        val payload = ProfilePinCacheStorage.loadPayload(identity.profileIndex).orEmpty().trim()
+        val cached = runCatching {
+            json.decodeFromString<CachedProfilePinPayload>(payload)
+        }.getOrNull()
+        if (cached == null || !identity.accepts(cached.identity)) {
             return PinVerifyResult(
                 unlocked = false,
                 message = localizedString(Res.string.profile_pin_offline_verification_requires_online),
             )
         }
 
-        val cached = runCatching {
-            json.decodeFromString<CachedProfilePinPayload>(payload)
-        }.getOrNull() ?: return PinVerifyResult(
-            unlocked = false,
-            message = localizedString(Res.string.profile_pin_offline_verification_requires_online),
-        )
-
-        if (
-            cached.profileUpdatedAt.isNotBlank() &&
-            profile.updatedAt.isNotBlank() &&
-            cached.profileUpdatedAt != profile.updatedAt
-        ) {
-            ProfilePinCacheStorage.removePayload(profileIndex)
-            return PinVerifyResult(
-                unlocked = false,
-                message = localizedString(Res.string.profile_pin_changed_requires_refresh),
-            )
-        }
-
-        val digest = hashProfilePin(profileIndex = profileIndex, salt = cached.salt, pin = pin)
+        val digest = hashProfilePin(profileIndex = identity.profileIndex, salt = cached.salt, pin = pin)
         return if (digest == cached.digest) {
             PinVerifyResult(unlocked = true)
         } else {
@@ -637,29 +675,22 @@ object ProfileRepository {
     }
 
     private fun syncPinCache(profiles: List<NuvioProfile>) {
-        val profilesByIndex = profiles.associateBy { it.profileIndex }
+        val owner = loadedCacheForUserId.orEmpty()
+        val backend = ServerConfigurationRepository.active.value.backendUrl
         for (profileIndex in 1..MAX_PROFILES) {
-            val profile = profilesByIndex[profileIndex]
-            if (profile == null || !profile.pinEnabled) {
+            val profile = profiles.singleOrNull { it.profileIndex == profileIndex }
+            val identity = profile?.takeIf { it.pinEnabled }?.let { profilePinIdentity(it, owner, backend) }
+            if (identity == null) {
                 ProfilePinCacheStorage.removePayload(profileIndex)
                 continue
             }
 
             val raw = ProfilePinCacheStorage.loadPayload(profileIndex).orEmpty().trim()
             if (raw.isEmpty()) continue
-
             val cached = runCatching {
                 json.decodeFromString<CachedProfilePinPayload>(raw)
-            }.getOrNull() ?: run {
-                ProfilePinCacheStorage.removePayload(profileIndex)
-                continue
-            }
-
-            if (
-                cached.profileUpdatedAt.isNotBlank() &&
-                profile.updatedAt.isNotBlank() &&
-                cached.profileUpdatedAt != profile.updatedAt
-            ) {
+            }.getOrNull()
+            if (cached == null || !identity.accepts(cached.identity)) {
                 ProfilePinCacheStorage.removePayload(profileIndex)
             }
         }
