@@ -3,6 +3,8 @@ package com.nuvio.app.core.sync
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.core.network.ServerConfiguration
+import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.core.network.SupabaseProvider
 import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsStorage
@@ -35,9 +37,15 @@ import com.nuvio.app.features.trakt.TraktSettingsStorage
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesStorage
 import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepository
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
 import kotlin.concurrent.Volatile
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -45,7 +53,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -67,6 +74,8 @@ object ProfileSettingsSync {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val log = Logger.withTag("ProfileSettingsSync")
     private val syncMutex = Mutex()
+    private val selectionLock = SynchronizedObject()
+    private val selectionGate = ProfileSettingsSelectionGate()
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -78,7 +87,7 @@ object ProfileSettingsSync {
     @Volatile
     private var isServerSyncInFlight: Boolean = false
 
-    @Volatile
+    // Protected by selectionLock; never transfer a skip signature to another selection.
     private var skipNextPushSignature: String? = null
 
     private var observeJob: Job? = null
@@ -92,38 +101,98 @@ object ProfileSettingsSync {
     }
 
     fun clearAccountState() {
+        beginProfileChange()
         observeJob?.cancel()
         observeJob = null
-        skipNextPushSignature = null
         ProviderCredentialSync.clearAccountState()
         MediaServerSync.clearAccountState()
     }
 
+    /** Close admission before the active profile index or its repositories change. */
+    internal fun beginProfileChange(): Long = synchronized(selectionLock) {
+        skipNextPushSignature = null
+        selectionGate.begin()
+    }
+
+    /** A stale completion must not reopen a newer selection. */
+    internal fun completeProfileChange(ticket: Long) = synchronized(selectionLock) {
+        val profile = ProfileRepository.state.value.activeProfile ?: return@synchronized
+        if (profile.profileIndex != ProfileRepository.activeProfileId) return@synchronized
+        selectionGate.complete(ticket, profile.userId, profile.profileIndex, profile.id)
+        Unit
+    }
+
     fun onProfileChanged() {
         if (observeJob?.isActive != true) return
-        skipNextPushSignature = currentObservedStateSignature()
+        synchronized(selectionLock) {
+            skipNextPushSignature = currentObservedStateSignature()
+        }
         ProviderCredentialSync.onProfileChanged()
     }
 
+    private class SyncScope(
+        val selection: ProfileSettingsSelection,
+        val auth: AuthState.Authenticated,
+        val backend: ServerConfiguration,
+        val client: SupabaseClient,
+        val session: SessionStatus.Authenticated,
+    ) {
+        fun sameContext(other: SyncScope): Boolean =
+            selection == other.selection && auth === other.auth && backend === other.backend &&
+                client === other.client && session === other.session
+    }
+
+    private fun captureScope(): SyncScope? = synchronized(selectionLock) {
+        val selected = selectionGate.current ?: return@synchronized null
+        val auth = AuthRepository.state.value as? AuthState.Authenticated ?: return@synchronized null
+        if (auth.isAnonymous || auth.userId != selected.ownerId) return@synchronized null
+        val backend = ServerConfigurationRepository.active.value
+        val client = SupabaseProvider.client
+        val session = client.auth.sessionStatus.value as? SessionStatus.Authenticated ?: return@synchronized null
+        if (session.session.user?.id != auth.userId) return@synchronized null
+        SyncScope(selected, auth, backend, client, session).takeIf { isCurrentLocked(it) }
+    }
+
+    private fun isCurrentLocked(owner: SyncScope): Boolean {
+        val active = ProfileRepository.state.value.activeProfile ?: return false
+        return selectionGate.current == owner.selection &&
+            ProfileRepository.activeProfileId == owner.selection.profileIndex &&
+            active.profileIndex == owner.selection.profileIndex &&
+            active.userId == owner.selection.ownerId && active.id == owner.selection.instanceId &&
+            AuthRepository.state.value === owner.auth &&
+            ServerConfigurationRepository.active.value === owner.backend &&
+            SupabaseProvider.client === owner.client &&
+            owner.client.auth.sessionStatus.value === owner.session
+    }
+
+    private fun isCurrent(owner: SyncScope): Boolean = synchronized(selectionLock) {
+        isCurrentLocked(owner)
+    }
+
+    private fun exportForScope(owner: SyncScope): MobileProfileSettingsBlob? = synchronized(selectionLock) {
+        if (!isCurrentLocked(owner)) return@synchronized null
+        exportSettingsBlob().takeIf { isCurrentLocked(owner) }
+    }
+
     suspend fun pull(profileId: Int): Boolean {
-        ensureRepositoriesLoaded()
+        val owner = captureScope()?.takeIf { it.selection.profileIndex == profileId } ?: return false
         return syncMutex.withLock {
-            if (ProfileRepository.activeProfileId != profileId) {
+            if (!isCurrent(owner)) {
                 log.d { "pull(profileId=$profileId) — skipped because profile is no longer active" }
                 return@withLock false
             }
             isServerSyncInFlight = true
             try {
-                val localBlob = exportSettingsBlob()
-                if (ProfileRepository.activeProfileId != profileId) return@withLock false
+                val localBlob = exportForScope(owner) ?: return@withLock false
                 val localSignature = buildSignature(localBlob)
 
                 val params = buildJsonObject {
                     put("p_profile_id", profileId)
                     put("p_platform", MOBILE_SYNC_PLATFORM)
                 }
-                val result = SupabaseProvider.client.postgrest.rpc("sync_pull_profile_settings_blob", params)
-                if (ProfileRepository.activeProfileId != profileId) return@withLock false
+                if (!isCurrent(owner)) return@withLock false
+                val result = owner.client.postgrest.rpc("sync_pull_profile_settings_blob", params)
+                if (!isCurrent(owner)) return@withLock false
                 val response = result.decodeList<SettingsBlobResponse>().firstOrNull()
                 val remoteJson = response?.settingsJson
 
@@ -146,15 +215,23 @@ object ProfileSettingsSync {
                         return@withLock false
                     }
 
-                    if (ProfileRepository.activeProfileId != profileId) return@withLock false
-                    applyRemoteBlob(remoteBlob)
-                    skipNextPushSignature = currentObservedStateSignature()
+                    // Serialize synchronous storage application with profile-switch admission closure.
+                    val applied = synchronized(selectionLock) {
+                        if (!isCurrentLocked(owner)) return@synchronized false
+                        applyRemoteBlob(remoteBlob)
+                        if (!isCurrentLocked(owner)) return@synchronized false
+                        skipNextPushSignature = currentObservedStateSignature()
+                        true
+                    }
+                    if (!applied) return@withLock false
                 } finally {
                     isApplyingRemoteBlob = false
                 }
 
                 log.i { "pull(profileId=$profileId) — applied remote settings blob" }
                 true
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 log.e(error) { "pull(profileId=$profileId) — FAILED" }
                 false
@@ -165,19 +242,23 @@ object ProfileSettingsSync {
     }
 
     suspend fun pushCurrentProfileToRemote(): Boolean {
-        ensureRepositoriesLoaded()
-        return syncMutex.withLock {
-            runCatching {
-                val profileId = ProfileRepository.activeProfileId
-                val blob = exportSettingsBlob()
-                if (ProfileRepository.activeProfileId != profileId) return@runCatching false
-                pushToRemoteLocked(profileId, blob)
-                true
-            }.onFailure { error ->
-                log.e(error) { "pushCurrentProfileToRemote() — FAILED" }
-            }.getOrDefault(false)
-        }
+        val owner = captureScope() ?: return false
+        return pushForScope(owner)
     }
+
+    private suspend fun pushForScope(owner: SyncScope, expectedSignature: String? = null): Boolean =
+        syncMutex.withLock {
+            try {
+                val blob = exportForScope(owner) ?: return@withLock false
+                if (expectedSignature != null && buildSignature(blob) != expectedSignature) return@withLock false
+                pushToRemoteLocked(owner, blob)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                log.e(error) { "pushCurrentProfileToRemote() — FAILED" }
+                false
+            }
+        }
 
     @OptIn(FlowPreview::class)
     private fun observeLocalChangesAndPush() {
@@ -206,33 +287,47 @@ object ProfileSettingsSync {
         )
 
         observeJob = scope.launch {
-            combine(signatureFlows) { currentObservedStateSignature() }
-                .distinctUntilChanged()
+            var lastSyncedScope = captureScope()
+            var lastSyncedSignature = lastSyncedScope?.let { exportForScope(it)?.let(::buildSignature) }
+            combine(signatureFlows) { captureScope() }
                 .drop(1)
                 .debounce(PUSH_DEBOUNCE_MS)
-                .collect { signature ->
-                    val authState = AuthRepository.state.value
-                    if (authState !is AuthState.Authenticated || authState.isAnonymous) return@collect
+                .collect { owner ->
+                    if (owner == null || !isCurrent(owner)) return@collect
                     if (isApplyingRemoteBlob || isServerSyncInFlight) return@collect
-                    if (signature != currentObservedStateSignature()) return@collect
-                    if (signature == skipNextPushSignature) {
+                    // Original Beta 8 computes the expensive signature after debounce.
+                    // Retain the captured selection and check the same scope again under the RPC mutex.
+                    val signature = exportForScope(owner)?.let(::buildSignature) ?: return@collect
+                    if (lastSyncedScope?.sameContext(owner) == true && signature == lastSyncedSignature) return@collect
+                    val skip = synchronized(selectionLock) {
+                        if (!isCurrentLocked(owner)) return@synchronized true
+                        val matches = signature == skipNextPushSignature
                         skipNextPushSignature = null
-                        return@collect
+                        matches
                     }
-                    pushCurrentProfileToRemote()
+                    if (skip || pushForScope(owner, expectedSignature = signature)) {
+                        if (isCurrent(owner)) {
+                            lastSyncedScope = owner
+                            lastSyncedSignature = signature
+                        }
+                    }
                 }
         }
     }
 
-    private suspend fun pushToRemoteLocked(profileId: Int, blob: MobileProfileSettingsBlob) {
+    private suspend fun pushToRemoteLocked(owner: SyncScope, blob: MobileProfileSettingsBlob): Boolean {
+        val profileId = owner.selection.profileIndex
         val params = buildJsonObject {
             put("p_profile_id", profileId)
             put("p_platform", MOBILE_SYNC_PLATFORM)
             put("p_settings_json", json.encodeToJsonElement(MobileProfileSettingsBlob.serializer(), blob))
             putSyncOriginClientId()
         }
-        SupabaseProvider.client.postgrest.rpc("sync_push_profile_settings_blob", params)
+        if (!isCurrent(owner)) return false
+        owner.client.postgrest.rpc("sync_push_profile_settings_blob", params)
+        if (!isCurrent(owner)) return false
         log.d { "pushToRemoteLocked(profileId=$profileId) — success" }
+        return true
     }
 
     private fun exportSettingsBlob(): MobileProfileSettingsBlob {

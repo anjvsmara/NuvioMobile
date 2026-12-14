@@ -107,6 +107,7 @@ object ProfileRepository {
 
     fun ensureLoaded(userId: String) {
         if (loadedCacheForUserId == userId && _state.value.isLoaded) return
+        ProfileSettingsSync.beginProfileChange()
         CalendarRuntimeRepository.invalidate()
 
         val stored = decodeStoredPayload()
@@ -127,6 +128,7 @@ object ProfileRepository {
     }
 
     fun clearInMemory() {
+        ProfileSettingsSync.beginProfileChange()
         CalendarRuntimeRepository.invalidate()
         loadedCacheForUserId = null
         activeProfileIndex = 1
@@ -174,6 +176,7 @@ object ProfileRepository {
     }
 
     fun selectProfile(profileIndex: Int) {
+        val settingsTransition = ProfileSettingsSync.beginProfileChange()
         val calendarTransition = CalendarRuntimeRepository.invalidate()
         activeProfileIndex = profileIndex
         CustomPosterUrlRepository.onProfileChanged()
@@ -224,6 +227,7 @@ object ProfileRepository {
                 calendarTransition, selected.userId.ifBlank { loadedCacheForUserId.orEmpty() }, profileIndex, selected.id,
             )
         }
+        ProfileSettingsSync.completeProfileChange(settingsTransition)
     }
 
     suspend fun pushProfiles(profiles: List<ProfilePushPayload>) {
@@ -383,7 +387,10 @@ object ProfileRepository {
     }
 
     suspend fun deleteProfile(profileIndex: Int) {
-        if (profileIndex == activeProfileIndex) CalendarRuntimeRepository.invalidate()
+        if (profileIndex == activeProfileIndex) {
+            ProfileSettingsSync.beginProfileChange()
+            CalendarRuntimeRepository.invalidate()
+        }
         if (AuthRepository.state.value.isAnonymous) {
             CalendarRuntimeRepository.removeGuestProfileCache(profileIndex)
             val remaining = _state.value.profiles.filter { it.profileIndex != profileIndex }
@@ -552,10 +559,14 @@ object ProfileRepository {
         val previous = _state.value.activeProfile
         if (previous?.profileIndex != next?.profileIndex || previous?.userId != next?.userId ||
             previous?.id != next?.id
-        ) CalendarRuntimeRepository.invalidate()
+        ) {
+            ProfileSettingsSync.beginProfileChange()
+            CalendarRuntimeRepository.invalidate()
+        }
     }
 
     private fun applyStoredPayload(stored: StoredProfilePayload) {
+        ProfileSettingsSync.beginProfileChange()
         CalendarRuntimeRepository.invalidate()
         val profiles = stored.profiles.sortedBy { it.profileIndex }
         activeProfileIndex = stored.activeProfileIndex
