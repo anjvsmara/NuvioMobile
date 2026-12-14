@@ -60,6 +60,10 @@ internal actual object DownloadsPlatformDownloader {
                 }.collect()
         }
         return object : DownloadsTaskHandle {
+            override fun detach() {
+                observer.cancel()
+            }
+
             override fun cancel() {
                 observer.cancel()
                 if (scheduler.store.get(request.destinationFileName)?.generation == transfer.generation) {

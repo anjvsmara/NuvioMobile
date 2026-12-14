@@ -51,6 +51,7 @@ data class DownloadItem(
     val errorMessage: String? = null,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
+    val torrentSource: DownloadTorrentSource? = null,
 ) {
     val isEpisode: Boolean
         get() = seasonNumber != null && episodeNumber != null
@@ -86,6 +87,14 @@ data class DownloadsUiState(
     val completedItems: List<DownloadItem>
         get() = items.filter { it.status == DownloadStatus.Completed }
 }
+
+@Serializable
+data class DownloadTorrentSource(
+    val infoHash: String,
+    val fileIdx: Int? = null,
+    val filename: String? = null,
+    val trackers: List<String> = emptyList(),
+)
 
 enum class DownloadEnqueueResult {
     Started,

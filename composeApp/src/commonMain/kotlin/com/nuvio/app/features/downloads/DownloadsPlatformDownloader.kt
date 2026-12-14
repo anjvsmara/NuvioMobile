@@ -10,6 +10,9 @@ internal data class DownloadPlatformRequest(
 
 internal interface DownloadsTaskHandle {
     fun cancel()
+
+    /** Stop delivery to the retired UI selection. Android keeps its OS job. */
+    fun detach() = cancel()
 }
 
 internal expect object DownloadsPlatformDownloader {
