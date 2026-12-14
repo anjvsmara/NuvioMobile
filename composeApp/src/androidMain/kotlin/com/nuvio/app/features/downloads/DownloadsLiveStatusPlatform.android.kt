@@ -41,11 +41,14 @@ internal actual object DownloadsLiveStatusPlatform {
             .toMutableSet()
 
         val activeItems = items.filter { item ->
-            item.status == DownloadStatus.Downloading ||
-                item.status == DownloadStatus.Paused ||
-                item.status == DownloadStatus.Failed
+            (item.torrentSource == null || TorrentDownloadAdmission.isAdmitted(item)) &&
+                (item.status == DownloadStatus.Downloading ||
+                    item.status == DownloadStatus.Paused ||
+                    item.status == DownloadStatus.Failed)
         }
-        val managedIds = DownloadsPlatformDownloader.managedTransfers().map { it.item.id }.toSet()
+        val managedIds = DownloadsPlatformDownloader.managedTransfers()
+            .filter { it.item.torrentSource == null || TorrentDownloadAdmission.isAdmitted(it.item) }
+            .map { it.item.id }.toSet()
 
         val trackedNow = managedIds.toMutableSet()
         activeItems.filterNot { it.id in managedIds }.forEach { item ->
@@ -71,6 +74,7 @@ internal actual object DownloadsLiveStatusPlatform {
         val staleIds = trackedBefore - trackedNow
         staleIds.forEach { downloadId ->
             manager.cancel(notificationId(downloadId))
+            manager.cancel(notificationId("inactive:$downloadId"))
             lastRenderStateById.remove(downloadId)
         }
 
@@ -81,6 +85,10 @@ internal actual object DownloadsLiveStatusPlatform {
     }
 
     internal fun notifyTransfer(item: DownloadItem) {
+        if (item.torrentSource != null && !TorrentDownloadAdmission.isAdmitted(item)) {
+            removeNotification(item.id)
+            return
+        }
         val context = appContext ?: return
         if (!canPostNotifications(context)) return
         val manager = NotificationManagerCompat.from(context)

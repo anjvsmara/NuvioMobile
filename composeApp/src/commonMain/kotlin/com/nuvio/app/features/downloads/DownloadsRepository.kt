@@ -512,7 +512,11 @@ object DownloadsRepository {
 
     private fun startDownload(item: DownloadItem) {
         val selection = loadedSelection ?: return
-        if (!isReady() || (item.torrentSource != null && !TorrentDownloadAdmission.isAdmitted(item))) return
+        if (!isReady()) return
+        if (item.torrentSource != null && !TorrentDownloadAdmission.isAdmitted(item)) {
+            mutateItem(item.id) { it.copy(status = DownloadStatus.Paused, errorMessage = null) }
+            return
+        }
         val attempt = attempts.begin(item.id)
         detachedHandles.remove(item.fileName)
         val request = DownloadPlatformRequest(item)
@@ -594,7 +598,11 @@ object DownloadsRepository {
         } catch (error: Throwable) {
             attempts.finish(attempt)
             TorrentDownloadAdmission.revoke(item)
-            throw error
+            if (item.torrentSource == null || error !is Exception) throw error
+            if (loadedSelection === selection && selection.isCurrent()) {
+                mutateItem(item.id) { it.copy(status = DownloadStatus.Paused, errorMessage = null) }
+            }
+            return
         }
 
         // A platform can finish synchronously before start() returns.

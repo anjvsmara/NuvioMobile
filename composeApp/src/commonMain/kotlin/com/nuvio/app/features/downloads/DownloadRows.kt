@@ -22,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,8 @@ import nuvio.composeapp.generated.resources.episodes_cd_watched
 import nuvio.composeapp.generated.resources.home_continue_watching_watched
 import nuvio.composeapp.generated.resources.media_movie
 import nuvio.composeapp.generated.resources.media_series
+import nuvio.composeapp.generated.resources.player_torrent_connecting_peers
+import nuvio.composeapp.generated.resources.player_torrent_peer_info
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -79,6 +82,15 @@ internal fun ActiveDownloadRow(
                 )
             } else {
                 StatusText(text = activeStatusText(item, speedBytesPerSecond))
+                if (item.torrentSource != null && item.status == DownloadStatus.Downloading) {
+                    val statsByAttempt by TorrentDownloadAdmission.stats.collectAsState()
+                    val stats = item.torrentAttemptKey?.let(statsByAttempt::get)
+                    StatusText(text = if (stats == null || stats.connectedPeers <= 0) {
+                        stringResource(Res.string.player_torrent_connecting_peers)
+                    } else {
+                        stringResource(Res.string.player_torrent_peer_info, stats.connectedSeeds, stats.connectedPeers)
+                    })
+                }
             }
         },
         trailing = {

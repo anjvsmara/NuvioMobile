@@ -111,6 +111,44 @@ class AndroidDownloadLifecycleTest {
     }
 
     @Test
+    fun torrentWorkerRequiresLivePermitAfterProcessStateIsLost() {
+        val scheduler = AndroidDownloadScheduler(RuntimeEnvironment.getApplication())
+        val owner = "a".repeat(64)
+        val item = downloadItem().copy(
+            fileName = "td_${owner}_permit.mkv",
+            torrentSource = DownloadTorrentSource("0".repeat(40), fileIdx = 0),
+            torrentOwnerKey = owner,
+            torrentAttemptKey = "1".repeat(32),
+        )
+        try {
+            assertTrue(TorrentDownloadAdmission.admit(item) { true })
+            val transfer = scheduler.store.begin(item)
+            assertTrue(scheduler.canExecute(transfer))
+            TorrentDownloadAdmission.revokeAll()
+            assertFalse(scheduler.canExecute(transfer))
+            assertEquals(DownloadStatus.Paused, scheduler.store.get(item.fileName)?.item?.status)
+        } finally {
+            TorrentDownloadAdmission.revokeAll()
+        }
+    }
+
+    @Test
+    fun newTorrentAttemptHasNewSchedulerGeneration() {
+        val store = AndroidDownloadStore(temporary.newFolder())
+        val owner = "a".repeat(64)
+        val item = downloadItem().copy(
+            fileName = "td_${owner}_resume.mkv",
+            torrentSource = DownloadTorrentSource("0".repeat(40), fileIdx = 0),
+            torrentOwnerKey = owner,
+            torrentAttemptKey = "1".repeat(32),
+        )
+        val first = store.begin(item)
+        val second = store.begin(item.copy(torrentAttemptKey = "2".repeat(32)))
+        assertNotEquals(first.generation, second.generation)
+        assertEquals(second, store.get(item.fileName))
+    }
+
+    @Test
     fun backgroundExecutionDoesNotNeedRepositoryOrActivityCallbacks(): Unit = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         MockWebServer().use { server ->

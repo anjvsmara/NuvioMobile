@@ -126,7 +126,8 @@ internal class AndroidDownloadScheduler(val context: Context) {
         if (paused.item.status != DownloadStatus.Paused) return
         TorrentDownloadAdmission.revoke(transfer.item)
         cancelScheduled(transfer)
-        DownloadsLiveStatusPlatform.notifyTransfer(paused.item)
+        if (paused.item.torrentSource == null) DownloadsLiveStatusPlatform.notifyTransfer(paused.item)
+        else DownloadsLiveStatusPlatform.removeNotification(paused.item.id)
     }
 
     @Synchronized
@@ -168,7 +169,25 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 .build()
         } else downloadHttpClient
         try {
-            DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+            if (torrentSource == null) {
+                DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+            } else {
+                kotlinx.coroutines.coroutineScope {
+                    val watcher = launch {
+                        while (true) {
+                            check(isActive(transfer) && TorrentDownloadAdmission.isAdmitted(transfer.item)) {
+                                "Torrent download admission expired"
+                            }
+                            kotlinx.coroutines.delay(250L)
+                        }
+                    }
+                    try {
+                        DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+                    } finally {
+                        watcher.cancel()
+                    }
+                }
+            }
             currentCoroutineContext().ensureActive()
             if (!canExecute(transfer)) return@withLock false
             var lastProgressAt = 0L

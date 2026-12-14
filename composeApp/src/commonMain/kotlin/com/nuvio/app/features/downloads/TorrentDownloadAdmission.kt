@@ -24,29 +24,34 @@ internal object TorrentDownloadAdmission {
     fun admit(item: DownloadItem, isCurrent: () -> Boolean): Boolean = synchronized(lock) {
         val identity = identity(item) ?: return@synchronized false
         if (!gate.admit(item.fileName, identity, isCurrent)) return@synchronized false
-        _stats.value = _stats.value - item.fileName
+        _stats.value = _stats.value - identity.attemptKey
         true
     }
 
     fun isAdmitted(item: DownloadItem): Boolean = synchronized(lock) {
         val identity = identity(item) ?: return@synchronized false
-        gate.accepts(item.fileName, identity)
+        gate.accepts(item.fileName, identity).also { if (!it) _stats.value = _stats.value - identity.attemptKey }
     }
 
     fun withAdmission(item: DownloadItem, action: () -> Unit): Boolean = synchronized(lock) {
         val identity = identity(item) ?: return@synchronized false
-        if (!gate.accepts(item.fileName, identity)) return@synchronized false
+        if (!gate.accepts(item.fileName, identity)) {
+            _stats.value = _stats.value - identity.attemptKey
+            return@synchronized false
+        }
         action()
         true
     }
 
     fun updateStats(item: DownloadItem, stats: P2pDownloadStreamStats) {
-        withAdmission(item) { _stats.value = _stats.value + (item.fileName to stats) }
+        val attemptKey = item.torrentAttemptKey ?: return
+        withAdmission(item) { _stats.value = _stats.value + (attemptKey to stats) }
     }
 
     fun revoke(item: DownloadItem) = synchronized(lock) {
         val identity = identity(item) ?: return@synchronized
-        if (gate.revoke(item.fileName, identity)) _stats.value = _stats.value - item.fileName
+        gate.revoke(item.fileName, identity)
+        _stats.value = _stats.value - identity.attemptKey
     }
 
     fun revokeAll() = synchronized(lock) {
