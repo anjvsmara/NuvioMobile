@@ -227,7 +227,7 @@ object ProfileRepository {
                 calendarTransition, selected.userId.ifBlank { loadedCacheForUserId.orEmpty() }, profileIndex, selected.id,
             )
         }
-        ProfileSettingsSync.completeProfileChange(settingsTransition)
+        ProfileSettingsSync.completeProfileChange(settingsTransition, selectedProfile)
     }
 
     suspend fun pushProfiles(profiles: List<ProfilePushPayload>) {

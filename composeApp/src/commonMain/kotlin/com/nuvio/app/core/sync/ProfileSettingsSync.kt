@@ -18,6 +18,7 @@ import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.notifications.EpisodeReleaseNotificationsRepository
 import com.nuvio.app.features.player.PlayerSettingsStorage
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.core.ui.CardDepthStyleRepository
 import com.nuvio.app.core.ui.CardDepthStyleStorage
@@ -76,6 +77,7 @@ object ProfileSettingsSync {
     private val syncMutex = Mutex()
     private val selectionLock = SynchronizedObject()
     private val selectionGate = ProfileSettingsSelectionGate()
+    private var selectionBackend: ServerConfiguration? = null
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -111,22 +113,27 @@ object ProfileSettingsSync {
     /** Close admission before the active profile index or its repositories change. */
     internal fun beginProfileChange(): Long = synchronized(selectionLock) {
         skipNextPushSignature = null
+        selectionBackend = ServerConfigurationRepository.active.value
         selectionGate.begin()
     }
 
     /** A stale completion must not reopen a newer selection. */
-    internal fun completeProfileChange(ticket: Long) = synchronized(selectionLock) {
+    internal fun completeProfileChange(ticket: Long, expected: NuvioProfile?) = synchronized(selectionLock) {
         val profile = ProfileRepository.state.value.activeProfile ?: return@synchronized
-        if (profile.profileIndex != ProfileRepository.activeProfileId) return@synchronized
-        selectionGate.complete(ticket, profile.userId, profile.profileIndex, profile.id)
+        if (expected == null || profile.profileIndex != ProfileRepository.activeProfileId ||
+            profile.profileIndex != expected.profileIndex || profile.userId != expected.userId ||
+            profile.id != expected.id || selectionBackend !== ServerConfigurationRepository.active.value
+        ) return@synchronized
+        val auth = AuthRepository.state.value as? AuthState.Authenticated
+        if (auth != null && (auth.isAnonymous || auth.userId != profile.userId)) return@synchronized
+        if (selectionGate.complete(ticket, profile.userId, profile.profileIndex, profile.id)) {
+            skipNextPushSignature = if (observeJob?.isActive == true) currentObservedStateSignature() else null
+        }
         Unit
     }
 
     fun onProfileChanged() {
         if (observeJob?.isActive != true) return
-        synchronized(selectionLock) {
-            skipNextPushSignature = currentObservedStateSignature()
-        }
         ProviderCredentialSync.onProfileChanged()
     }
 
@@ -146,7 +153,8 @@ object ProfileSettingsSync {
         val selected = selectionGate.current ?: return@synchronized null
         val auth = AuthRepository.state.value as? AuthState.Authenticated ?: return@synchronized null
         if (auth.isAnonymous || auth.userId != selected.ownerId) return@synchronized null
-        val backend = ServerConfigurationRepository.active.value
+        val backend = selectionBackend ?: return@synchronized null
+        if (ServerConfigurationRepository.active.value !== backend) return@synchronized null
         val client = SupabaseProvider.client
         val session = client.auth.sessionStatus.value as? SessionStatus.Authenticated ?: return@synchronized null
         if (session.session.user?.id != auth.userId) return@synchronized null
@@ -156,6 +164,7 @@ object ProfileSettingsSync {
     private fun isCurrentLocked(owner: SyncScope): Boolean {
         val active = ProfileRepository.state.value.activeProfile ?: return false
         return selectionGate.current == owner.selection &&
+            selectionBackend === owner.backend &&
             ProfileRepository.activeProfileId == owner.selection.profileIndex &&
             active.profileIndex == owner.selection.profileIndex &&
             active.userId == owner.selection.ownerId && active.id == owner.selection.instanceId &&
