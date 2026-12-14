@@ -18,6 +18,7 @@ import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.tracking.TrackingProgressProvider
 import com.nuvio.app.features.tracking.TrackingProgressSnapshot
 import com.nuvio.app.features.tracking.TrackingProviderId
+import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
@@ -1305,10 +1306,26 @@ object WatchProgressRepository {
         return currentEntries().continueWatchingEntries()
     }
 
-    fun refreshEpisodeProgress(contentId: String, forceRefresh: Boolean = false) {
+    fun refreshEpisodeProgress(contentId: String, forceRefresh: Boolean = false) =
+        refreshEpisodeProgress(contentId, forceRefresh, animeAction = null)
+
+    internal fun refreshAnimeEpisodeProgress(contentId: String) {
+        val action = WatchedRepository.captureAnimeWatchedAction() ?: return
+        refreshEpisodeProgress(contentId, forceRefresh = false, animeAction = action)
+    }
+
+    private fun refreshEpisodeProgress(contentId: String, forceRefresh: Boolean, animeAction: (() -> Boolean)?) {
         ensureLoaded()
         val provider = activeProgressProvider() ?: return
+        if (animeAction != null && provider.providerId == TrackingProviderId.ANILIST) return
+        val profileId = currentProfileId
+        val generation = profileGeneration
+        val source = activeSource
         syncScope.launch {
+            if (animeAction != null && (!animeAction() ||
+                    !isActiveMetadataTarget(profileId, generation, source) ||
+                    activeProgressProvider() !== provider)
+            ) return@launch
             runCatching {
                 provider.refreshEpisodeProgress(
                     contentId = contentId,

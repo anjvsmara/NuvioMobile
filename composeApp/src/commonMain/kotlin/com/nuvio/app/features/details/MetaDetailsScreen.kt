@@ -180,6 +180,7 @@ import com.nuvio.app.features.tracking.TrackingRatings
 import com.nuvio.app.features.trailer.TrailerPlaybackResolver
 import com.nuvio.app.features.trailer.TrailerPlaybackSource
 import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.core.media.isEpisodicType
 import com.nuvio.app.features.watched.previousReleasedEpisodesBefore
 import com.nuvio.app.features.watched.releasedPlayableEpisodes
 import com.nuvio.app.features.watched.releasedEpisodesForSeason
@@ -374,7 +375,7 @@ fun MetaDetailsScreen(
     val shouldShowComments = commentsEnabled &&
         traktAuthUiState.mode == TraktConnectionMode.CONNECTED &&
         displayedMeta != null &&
-        displayedMeta.type.lowercase().let { it == "movie" || it == "series" || it == "show" || it == "tv" }
+        (displayedMeta.type.equals("movie", ignoreCase = true) || displayedMeta.type.isEpisodicType(includeAnime = false))
 
     LaunchedEffect(displayedMeta?.id) {
         deferredMetaWorkAllowed = false
@@ -642,8 +643,10 @@ fun MetaDetailsScreen(
                     }
                 }
                 LaunchedEffect(meta.id, meta.type, watchProgressUiState.hasLoadedRemoteProgress) {
-                    if (meta.type.lowercase() in setOf("series", "show", "tv", "tvshow")) {
+                    if (meta.type.isEpisodicType(includeAnime = false)) {
                         WatchProgressRepository.refreshEpisodeProgress(meta.id)
+                    } else if (meta.type.isEpisodicType()) {
+                        WatchProgressRepository.refreshAnimeEpisodeProgress(meta.id)
                     }
                 }
                 LaunchedEffect(
@@ -2145,9 +2148,8 @@ fun MetaDetailsScreen(
 }
 
 private fun MetaDetails.isSeriesLikeForEpisodeRatings(): Boolean {
-    val normalizedType = type.trim().lowercase()
     val hasNumberedEpisodes = videos.any { it.season != null && it.episode != null }
-    return hasNumberedEpisodes && normalizedType in setOf("series", "show", "tv", "tvshow")
+    return hasNumberedEpisodes && type.isEpisodicType(includeAnime = false)
 }
 
 internal fun episodeHeaderShadowTransferTarget(

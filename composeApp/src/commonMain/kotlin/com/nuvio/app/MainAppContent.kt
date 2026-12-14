@@ -1841,7 +1841,8 @@ internal fun MainAppContent(
                                 if (char.isLowerCase()) char.titlecase() else char.toString()
                             },
                         isWatched = isWatched,
-                        isInLibrary = libraryMembershipLookup.contains(preview.id, preview.type),
+                        isInLibrary = posterActionTarget.libraryItem == null &&
+                            libraryMembershipLookup.contains(preview.id, preview.type),
                         anchor = selectedPosterAnchor,
                         actions = listOf(
                             PosterZoomOverlayAction(
