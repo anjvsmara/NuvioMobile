@@ -1826,14 +1826,14 @@ private fun LibmpvPlayerSurface(
         val view = playerViewRef ?: return@LaunchedEffect
         var trackedAttemptId = view.currentStartupAttemptId()
         var counters = MpvStartupWatchdogPolicy.Counters()
-        var lastCacheSec = 0.0
+        var cacheProgress = MpvStartupWatchdogPolicy.CacheProgress()
         while (isActive) {
             delay(MpvStartupWatchdogPolicy.POLL_INTERVAL_MS)
             val attemptId = view.currentStartupAttemptId()
             if (attemptId != trackedAttemptId) {
                 trackedAttemptId = attemptId
                 counters = MpvStartupWatchdogPolicy.Counters()
-                lastCacheSec = 0.0
+                cacheProgress = MpvStartupWatchdogPolicy.CacheProgress()
             }
             val currentUrl = latestSourceUrl.value
             val enabled = !view.isFileLoaded() &&
@@ -1848,10 +1848,7 @@ private fun LibmpvPlayerSurface(
                 idleActive = view.isIdleActiveNow()
                 if (!idleActive) {
                     val cacheSec = view.demuxerCacheDurationSecNow()
-                    cacheProgressing = MpvStartupWatchdogPolicy.cacheIsProgressing(lastCacheSec, cacheSec)
-                    if (cacheSec > lastCacheSec) {
-                        lastCacheSec = cacheSec
-                    }
+                    cacheProgressing = cacheProgress.observe(cacheSec)
                 }
             }
             val limits = MpvStartupWatchdogPolicy.limitsFor(
@@ -1875,7 +1872,9 @@ private fun LibmpvPlayerSurface(
                 Log.e(
                     PLAYER_DIAGNOSTIC_TAG,
                     "mpv_startup_watchdog action=${step.action} attempt=${playbackDiagnostics.attempt} " +
-                        "elapsedMs=${diagnosticElapsedSince(playbackDiagnostics.prepareStartedAtMs)}",
+                        "elapsedMs=${diagnosticElapsedSince(playbackDiagnostics.prepareStartedAtMs)} " +
+                        "cacheAdvances=${cacheProgress.advances} surfaceReady=${!waitingForSurface} " +
+                        "idle=$idleActive stallLimitTicks=${limits.stallTicks} absoluteLimitTicks=${limits.absoluteTicks}",
                 )
                 view.abortStartupLoad()
                 val logLine = errorLog.logLine()

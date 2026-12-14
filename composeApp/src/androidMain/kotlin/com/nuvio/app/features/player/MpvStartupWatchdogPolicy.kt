@@ -67,6 +67,22 @@ internal object MpvStartupWatchdogPolicy {
         return currentSec > previousSec + MIN_CACHE_GROWTH_SEC
     }
 
+    // Advance the accepted high-water mark only on meaningful growth. Small
+    // increases accumulate; drops and jitter cannot repeatedly reset the stall.
+    class CacheProgress {
+        private var acceptedSec = 0.0
+        var advances = 0
+            private set
+
+        fun observe(currentSec: Double): Boolean {
+            if (!currentSec.isFinite() || currentSec < 0.0) return false
+            if (!cacheIsProgressing(acceptedSec, currentSec)) return false
+            acceptedSec = currentSec
+            advances++
+            return true
+        }
+    }
+
     fun step(input: Input): Step {
         if (!input.enabled) {
             return Step(Action.Continue, Counters())

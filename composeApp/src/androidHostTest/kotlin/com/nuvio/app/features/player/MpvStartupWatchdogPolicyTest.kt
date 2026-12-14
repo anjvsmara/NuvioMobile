@@ -8,6 +8,62 @@ import kotlin.test.assertTrue
 class MpvStartupWatchdogPolicyTest {
 
     @Test
+    fun cumulativeSmallGrowthCountsOnlyAfterMeaningfulAdvance() {
+        val progress = MpvStartupWatchdogPolicy.CacheProgress()
+        assertFalse(progress.observe(0.1))
+        assertFalse(progress.observe(0.2))
+        assertFalse(progress.observe(0.25))
+        assertTrue(progress.observe(0.3))
+        assertFalse(progress.observe(0.5))
+        assertTrue(progress.observe(0.6))
+        assertEquals(2, progress.advances)
+    }
+
+    @Test
+    fun invalidAndOscillatingSamplesCannotManufactureProgress() {
+        val progress = MpvStartupWatchdogPolicy.CacheProgress()
+        assertTrue(progress.observe(1.0))
+        repeat(20) {
+            assertFalse(progress.observe(0.0))
+            assertFalse(progress.observe(1.2))
+            assertFalse(progress.observe(1.0))
+            assertFalse(progress.observe(Double.NaN))
+            assertFalse(progress.observe(Double.POSITIVE_INFINITY))
+            assertFalse(progress.observe(-1.0))
+        }
+        assertEquals(1, progress.advances)
+        assertTrue(progress.observe(1.3))
+        val newAttempt = MpvStartupWatchdogPolicy.CacheProgress()
+        assertEquals(0, newAttempt.advances)
+        assertTrue(newAttempt.observe(0.3))
+    }
+
+    @Test
+    fun cumulativeGrowthPreventsFalseStallButNotAbsoluteTimeout() {
+        val progress = MpvStartupWatchdogPolicy.CacheProgress()
+        var counters = MpvStartupWatchdogPolicy.Counters()
+        repeat(MpvStartupWatchdogPolicy.absoluteTicksLimit) { tick ->
+            val step = MpvStartupWatchdogPolicy.step(
+                MpvStartupWatchdogPolicy.Input(
+                    enabled = true,
+                    waitingForSurface = false,
+                    idleActive = false,
+                    cacheProgressing = progress.observe((tick + 1) * 0.1),
+                    counters = counters,
+                ),
+            )
+            val expected = if (tick == MpvStartupWatchdogPolicy.absoluteTicksLimit - 1) {
+                MpvStartupWatchdogPolicy.Action.AbsoluteTimeout
+            } else {
+                MpvStartupWatchdogPolicy.Action.Continue
+            }
+            assertEquals(expected, step.action)
+            counters = step.counters
+        }
+        assertTrue(progress.advances > 0)
+    }
+
+    @Test
     fun surfaceWaitTimesOutAfterSurfaceWaitLimit() {
         var counters = MpvStartupWatchdogPolicy.Counters()
         repeat(MpvStartupWatchdogPolicy.surfaceWaitTicks - 1) {
