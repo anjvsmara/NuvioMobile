@@ -161,21 +161,28 @@ object MetaDetailsRepository {
                 return@launch
             }
 
-            for (manifest in manifests) {
-                val result = withContext(Dispatchers.Default) {
+            val selection = CalendarRuntimeRepository.selection.value
+            val allowSeriesFallback = selection != null && CalendarRuntimeRepository.isReady(selection)
+            val isCurrent = {
+                activeRequestKey == requestKey &&
+                    (!allowSeriesFallback || (selection != null && CalendarRuntimeRepository.isReady(selection)))
+            }
+            val result = resolveMetaFromManifests(type, manifests, allowSeriesFallback, isCurrent) { manifest ->
+                withContext(Dispatchers.Default) {
                     tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false, caller = caller)
                 }
-                if (result != null) {
-                    publishLoadedMeta(
-                        requestKey = requestKey,
-                        meta = result,
-                        fallbackItemId = metaLookupId,
-                        fallbackItemType = type,
-                        mdbListSettings = mdbListSettings,
-                        metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
-                    )
-                    return@launch
-                }
+            }
+            if (result != null) {
+                publishLoadedMeta(
+                    requestKey = requestKey,
+                    meta = result,
+                    fallbackItemId = metaLookupId,
+                    fallbackItemType = type,
+                    mdbListSettings = mdbListSettings,
+                    metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
+                    isCurrent = isCurrent,
+                )
+                return@launch
             }
 
             val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id, caller = caller)
@@ -269,19 +276,19 @@ object MetaDetailsRepository {
         val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
         val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
 
-        for (manifest in manifests) {
-            val result = withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+        val selection = CalendarRuntimeRepository.selection.value
+        val allowSeriesFallback = selection != null && CalendarRuntimeRepository.isReady(selection)
+        val isCurrent = {
+            !allowSeriesFallback || (selection != null && CalendarRuntimeRepository.isReady(selection))
+        }
+        val meta = resolveMetaFromManifests(type, manifests, allowSeriesFallback, isCurrent) { manifest ->
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
                 tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false, caller = caller)
             }
-            if (result != null) {
-                if (cacheResult) {
-                    cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
-                }
-                return result
-            }
         }
-
-        return tryFetchTmdbFallbackMeta(type = type, id = id, caller = caller)?.also { result ->
+        if (!isCurrent()) throw CancellationException("Metadata selection changed")
+        return (meta ?: tryFetchTmdbFallbackMeta(type = type, id = id, caller = caller))?.also { result ->
+            if (!isCurrent()) throw CancellationException("Metadata selection changed")
             if (cacheResult) {
                 cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = result)
             }
@@ -442,7 +449,9 @@ object MetaDetailsRepository {
         fallbackItemType: String,
         mdbListSettings: com.nuvio.app.features.mdblist.MdbListSettings,
         metaScreenSettingsFingerprint: String,
+        isCurrent: () -> Boolean = { true },
     ) {
+        if (!isCurrent()) return
         val cachedEntry = CachedMetaEntry(baseMeta = meta)
         cachedMetaByRequestKey[requestKey] = cachedEntry
 
@@ -464,8 +473,10 @@ object MetaDetailsRepository {
                 fallbackItemType = fallbackItemType,
                 settings = mdbListSettings,
                 settingsFingerprint = metaScreenSettingsFingerprint,
+                cacheResult = false,
             )
         }
+        if (!isCurrent()) return
         cachedMetaByRequestKey[requestKey] = cachedEntry.copy(
             metaScreenMeta = enrichedMeta,
             metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
@@ -481,6 +492,7 @@ object MetaDetailsRepository {
         fallbackItemType: String,
         settings: com.nuvio.app.features.mdblist.MdbListSettings,
         settingsFingerprint: String,
+        cacheResult: Boolean = true,
     ): MetaDetails {
         val mdbListEnrichedMeta = withTimeoutOrNull(MDBLIST_ENRICH_TIMEOUT_MS) {
             MdbListMetadataService.enrichMeta(
@@ -495,16 +507,18 @@ object MetaDetailsRepository {
             fallbackItemType = fallbackItemType,
         )
 
-        cachedMetaByRequestKey[requestKey] = cachedMetaByRequestKey[requestKey]
-            ?.copy(
-                metaScreenMeta = enrichedMeta,
-                metaScreenSettingsFingerprint = settingsFingerprint,
-            )
-            ?: CachedMetaEntry(
-                baseMeta = meta,
-                metaScreenMeta = enrichedMeta,
-                metaScreenSettingsFingerprint = settingsFingerprint,
-            )
+        if (cacheResult) {
+            cachedMetaByRequestKey[requestKey] = cachedMetaByRequestKey[requestKey]
+                ?.copy(
+                    metaScreenMeta = enrichedMeta,
+                    metaScreenSettingsFingerprint = settingsFingerprint,
+                )
+                ?: CachedMetaEntry(
+                    baseMeta = meta,
+                    metaScreenMeta = enrichedMeta,
+                    metaScreenSettingsFingerprint = settingsFingerprint,
+                )
+        }
 
         return enrichedMeta
     }
@@ -632,6 +646,62 @@ object MetaDetailsRepository {
         if (source != MoreLikeThisSourcePreference.SIMKL) return false
         com.nuvio.app.features.simkl.SimklAuthRepository.ensureLoaded()
         return com.nuvio.app.features.simkl.SimklAuthRepository.isAuthenticated.value
+    }
+
+    /**
+     * Keep the preferred addon's metadata, but obtain displayable episodes from
+     * a later provider when needed. Never mix different title identities or
+     * attach an embedded-stream receipt to episodes from another provider.
+     */
+    internal suspend fun <T> resolveMetaFromManifests(
+        requestedType: String,
+        manifests: List<T>,
+        allowSeriesFallback: Boolean = true,
+        isCurrent: () -> Boolean = { true },
+        fetchMeta: suspend (T) -> MetaDetails?,
+    ): MetaDetails? {
+        val isSeries = normalizeMoreLikeThisType(requestedType) == "series"
+        var preferred: MetaDetails? = null
+        for (manifest in manifests) {
+            if (!isCurrent()) throw CancellationException("Metadata selection changed")
+            val meta = fetchMeta(manifest)
+            if (!isCurrent()) throw CancellationException("Metadata selection changed")
+            if (meta == null) continue
+            if (!isSeries || !allowSeriesFallback) return meta
+            val series = if (meta.type == "series") meta else meta.copy(type = "series")
+            if (series.groupedEpisodesForDisplay().isEmpty()) {
+                if (preferred == null) {
+                    // Do not discard a working embedded-only response to fill a list.
+                    if (meta.videos.any { it.streams.isNotEmpty() }) return meta
+                    preferred = meta
+                }
+                continue
+            }
+            val first = preferred ?: return series
+            if (first.id != series.id ||
+                normalizeMoreLikeThisType(first.type) != "series" ||
+                normalizeMoreLikeThisType(meta.type) != "series" ||
+                (first.imdbId != null && series.imdbId != null && first.imdbId != series.imdbId)
+            ) continue
+            val hasEmbeddedStreams = series.videos.any { it.streams.isNotEmpty() }
+            val origin = series.embeddedMetadataOrigin
+            if (hasEmbeddedStreams && (origin == null || origin.type != series.type)) continue
+            return first.copy(
+                type = "series",
+                name = first.name.ifBlank { series.name },
+                poster = first.poster?.takeIf { it.isNotBlank() } ?: series.poster,
+                background = first.background?.takeIf { it.isNotBlank() } ?: series.background,
+                logo = first.logo?.takeIf { it.isNotBlank() } ?: series.logo,
+                description = first.description?.takeIf { it.isNotBlank() } ?: series.description,
+                imdbId = first.imdbId?.takeIf { it.isNotBlank() } ?: series.imdbId,
+                defaultVideoId = first.defaultVideoId?.takeIf { it.isNotBlank() } ?: series.defaultVideoId,
+                videos = series.videos,
+                seasonPosters = series.seasonPosters + first.seasonPosters,
+                hasScheduledVideos = first.hasScheduledVideos || series.hasScheduledVideos,
+                embeddedMetadataOrigin = origin.takeIf { hasEmbeddedStreams },
+            )
+        }
+        return preferred
     }
 
     private fun normalizeMoreLikeThisType(value: String?): String? =
