@@ -742,4 +742,3 @@ internal fun selectEmbeddedRefreshVideo(
     if (season == null || episode == null || !videoId.startsWith("$parentId:")) return null
     return meta.videos.filter { it.season == season && it.episode == episode }.singleOrNull()
 }
-
