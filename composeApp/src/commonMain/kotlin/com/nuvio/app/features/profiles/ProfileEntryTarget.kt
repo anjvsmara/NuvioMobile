@@ -18,6 +18,9 @@ internal class ProfileEntryTarget private constructor(
     private val client: SupabaseClient?,
     private val session: SessionStatus?,
 ) {
+    val hasAuthenticatedSession: Boolean
+        get() = session is SessionStatus.Authenticated
+
     fun isCurrent(): Boolean =
         ProfileRepository.state.value === snapshot &&
             AuthRepository.state.value === auth &&

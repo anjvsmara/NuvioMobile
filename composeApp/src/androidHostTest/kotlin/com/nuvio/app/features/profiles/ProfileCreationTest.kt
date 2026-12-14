@@ -30,6 +30,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -112,6 +115,81 @@ class ProfileCreationTest {
         assertEquals(listOf(PrimaryProfile), account.profiles)
     }
 
+    @Test
+    fun verifiedPinCachesOnlyTheConfirmedProfileIdentity() = withTestAccount(listOf(LockedProfile)) { account ->
+        account.rejectProfileReads = false
+        ProfileRepository.pullProfiles()
+        val target = assertNotNull(ProfileEntryTarget.capture(LockedProfile))
+        assertTrue(target.hasAuthenticatedSession)
+
+        assertTrue(ProfileRepository.verifyPin(target, "1234").unlocked)
+
+        val raw = assertNotNull(ProfilePinCacheStorage.loadPayload(1))
+        val cached = Json.decodeFromString<CachedProfilePinPayload>(raw)
+        assertTrue(cached.identity.isComplete)
+        assertEquals(TestUserId, cached.identity.ownerId)
+        assertEquals(LockedProfile.id, cached.identity.instanceId)
+        assertEquals(LockedProfile.updatedAt, cached.identity.revision)
+        assertEquals(1, account.pinVerifyCount)
+    }
+
+    @Test
+    fun replacedSlotBeforeVerificationIsRejectedWithoutPinRpc() = withTestAccount(listOf(LockedProfile)) { account ->
+        account.rejectProfileReads = false
+        ProfileRepository.pullProfiles()
+        val target = assertNotNull(ProfileEntryTarget.capture(LockedProfile))
+        account.replaceProfile(LockedProfile.copy(id = "replacement"))
+
+        assertFalse(ProfileRepository.verifyPin(target, "1234").unlocked)
+        assertEquals(0, account.pinVerifyCount)
+        assertNull(ProfilePinCacheStorage.loadPayload(1))
+    }
+
+    @Test
+    fun replacedSlotDuringVerificationCannotCreateAnUnlockReceipt() = withTestAccount(listOf(LockedProfile)) { account ->
+        account.rejectProfileReads = false
+        ProfileRepository.pullProfiles()
+        val target = assertNotNull(ProfileEntryTarget.capture(LockedProfile))
+        account.replacementAfterPinVerify = LockedProfile.copy(id = "replacement")
+
+        assertFalse(ProfileRepository.verifyPin(target, "1234").unlocked)
+        assertEquals(1, account.pinVerifyCount)
+        assertNull(ProfilePinCacheStorage.loadPayload(1))
+    }
+
+    @Test
+    fun rejectedOnlinePinDoesNotFallBackToCachedSuccess() = withTestAccount(listOf(LockedProfile)) { account ->
+        account.rejectProfileReads = false
+        ProfileRepository.pullProfiles()
+        assertTrue(ProfileRepository.verifyPin(1, "1234").unlocked)
+        assertNotNull(ProfilePinCacheStorage.loadPayload(1))
+        account.acceptPin = false
+
+        assertFalse(ProfileRepository.verifyPin(1, "1234").unlocked)
+        assertEquals(2, account.pinVerifyCount)
+    }
+
+    @Test
+    fun staleDialogAfterLocalProfileRefreshCannotVerifyReplacement() = withTestAccount(listOf(LockedProfile)) { account ->
+        account.rejectProfileReads = false
+        ProfileRepository.pullProfiles()
+        val target = assertNotNull(ProfileEntryTarget.capture(LockedProfile))
+        account.replaceProfile(LockedProfile.copy(id = "replacement"))
+        ProfileRepository.pullProfiles()
+
+        assertFalse(target.isCurrent())
+        assertFalse(ProfileRepository.verifyPin(target, "1234").unlocked)
+        assertEquals(0, account.pinVerifyCount)
+    }
+
+    @Test
+    fun legacyPinPayloadHasNoIdentityProof() {
+        val legacy = Json.decodeFromString<CachedProfilePinPayload>(
+            """{"salt":"fixture-salt","digest":"fixture-digest","profileUpdatedAt":"fixture-revision"}""",
+        )
+        assertFalse(legacy.identity.isComplete)
+    }
+
     private fun withTestAccount(
         initialProfiles: List<NuvioProfile> = listOf(PrimaryProfile),
         test: suspend (TestAccount) -> Unit,
@@ -121,6 +199,8 @@ class ProfileCreationTest {
         AppInitializer.getInstance(context).initializeComponent(SettingsInitializer::class.java)
         AuthStorage.initialize(context)
         ProfileStorage.initialize(context)
+        ProfilePinCacheStorage.initialize(context)
+        (1..MAX_PROFILES).forEach(ProfilePinCacheStorage::removePayload)
         ServerConfigurationStorage.initialize(context)
         ProfileStorage.savePayload("")
         ProfileRepository.clearInMemory()
@@ -149,6 +229,7 @@ class ProfileCreationTest {
                 SupabaseProvider.reset()
                 ServerConfigurationRepository.useOfficial()
                 ProfileRepository.clearInMemory()
+                (1..MAX_PROFILES).forEach(ProfilePinCacheStorage::removePayload)
             }
         }
     }
@@ -160,6 +241,14 @@ class ProfileCreationTest {
             private set
         @Volatile var rejectProfileReads = true
         @Volatile var rejectProfileWrites = false
+        @Volatile var acceptPin = true
+        @Volatile var pinVerifyCount = 0
+            private set
+        @Volatile var replacementAfterPinVerify: NuvioProfile? = null
+
+        fun replaceProfile(profile: NuvioProfile) {
+            profiles = profiles.map { if (it.profileIndex == profile.profileIndex) profile else it }
+        }
 
         fun addProfile(profile: NuvioProfile) {
             profiles = profiles + profile
@@ -181,6 +270,11 @@ class ProfileCreationTest {
                     json("""{"code":"XX000","message":"Profile read failed"}""").setResponseCode(500)
                 } else {
                     json(Json.encodeToString(profiles))
+                }
+                "/rest/v1/rpc/verify_profile_pin" -> {
+                    pinVerifyCount++
+                    replacementAfterPinVerify?.let(::replaceProfile)
+                    json(Json.encodeToString(listOf(PinVerifyResult(unlocked = acceptPin))))
                 }
                 "/rest/v1/rpc/sync_push_profiles" -> if (rejectProfileWrites) {
                     json("""{"code":"XX000","message":"Profile write failed"}""").setResponseCode(500)
@@ -210,6 +304,11 @@ class ProfileCreationTest {
             profileIndex = 1,
             name = "Primary viewer",
             avatarId = "primary-avatar",
+        )
+        val LockedProfile = PrimaryProfile.copy(
+            id = "00000000-0000-4000-8000-000000000025",
+            pinEnabled = true,
+            updatedAt = "2026-01-01T00:00:00Z",
         )
         val NewProfile = NuvioProfile(
             userId = TestUserId,

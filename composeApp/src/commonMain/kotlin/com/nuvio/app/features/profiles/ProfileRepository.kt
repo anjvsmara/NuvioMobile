@@ -3,6 +3,7 @@ package com.nuvio.app.features.profiles
 import co.touchlab.kermit.Logger
 import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
+import com.nuvio.app.core.auth.findCause
 import com.nuvio.app.core.auth.isAnonymous
 import com.nuvio.app.core.network.NetworkStatusRepository
 import com.nuvio.app.core.network.ServerConfigurationRepository
@@ -42,8 +43,11 @@ import com.nuvio.app.features.watchprogress.ContinueWatchingPreferencesRepositor
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.rpc
+import io.ktor.client.plugins.ResponseException
+import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -456,7 +460,8 @@ object ProfileRepository {
 
         val client = SupabaseProvider.client
         val session = client.auth.sessionStatus.value as? SessionStatus.Authenticated
-        if (session?.session?.user?.id != owner) return offlineResult()
+            ?: return offlineResult()
+        if (session.session.user?.id != owner) return denied
 
         fun isCurrentOnline(): Boolean =
             isCurrent() && SupabaseProvider.client === client && client.auth.sessionStatus.value === session
@@ -494,7 +499,10 @@ object ProfileRepository {
             log.w { "Profile PIN verification could not be confirmed" }
             // Never turn a server rejection, or an ambiguous completed request,
             // into an offline unlock. Offline fallback is only for a failed first read.
-            if (!serverReadCompleted && isCurrentOnline()) offlineResult() else denied
+            if (!serverReadCompleted && isCurrentOnline() &&
+                e.findCause<IOException>() != null && e.findCause<RestException>() == null &&
+                e.findCause<ResponseException>() == null
+            ) offlineResult() else denied
         }
     }
 

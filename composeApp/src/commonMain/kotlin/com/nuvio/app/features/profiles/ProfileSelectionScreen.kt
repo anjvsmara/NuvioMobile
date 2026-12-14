@@ -97,7 +97,7 @@ fun ProfileSelectionScreen(
             interactionEnabled && !isEditMode && pinDialogTarget == null
         ) {
             val target = ProfileEntryTarget.capture(startupUnlockProfile)
-            if (target != null) {
+            if (target != null && target.hasAuthenticatedSession) {
                 autoPromptedKey = startupKey
                 pinDialogTarget = target
             }

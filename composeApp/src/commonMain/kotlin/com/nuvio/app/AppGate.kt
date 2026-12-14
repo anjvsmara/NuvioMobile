@@ -181,13 +181,21 @@ internal fun AppGate(
         false
     }
 
+    fun cancelPendingProfileSelection() {
+        val hadPending = pendingProfileTarget != null
+        pendingProfileTarget = null
+        pendingPinProof = null
+        profilePreload?.cancel()
+        profilePreload = null
+        profileSelectionLoading = false
+        if (hadPending) ThemeSettingsRepository.onProfileChanged()
+    }
+
     fun startProfileSelection(profile: NuvioProfile, pinProof: (() -> Boolean)? = null) {
         val target = ProfileEntryTarget.capture(profile)
-        if (target == null || pinProof?.invoke() == false) {
-            profileSelectionLoading = false
-            return
-        }
-        profilePreload?.cancel()
+        cancelPendingProfileSelection()
+        if (target == null || !target.isCurrent() || pinProof?.invoke() == false) return
+        profileSelectionLoading = true
         pendingProfileTarget = target
         pendingPinProof = pinProof
         ThemeSettingsRepository.applyProfileTheme(profile.profileIndex)
@@ -226,8 +234,8 @@ internal fun AppGate(
     LaunchedEffect(appGateController, renderMainContent) {
         if (renderMainContent) return@LaunchedEffect
         appGateController?.profileSelectionRequests?.collect {
+            cancelPendingProfileSelection()
             autoSkipProfileSelection = false
-            profileSelectionLoading = false
             skipProfileSelectionEnterAnimation = true
             gateScreen = AppGateScreen.ProfileSelection.name
         }
@@ -307,7 +315,9 @@ internal fun AppGate(
             pendingProfileTarget = null
             pendingPinProof = null
             profilePreload = null
-            if (!target.isCurrent() || pinProof?.invoke() == false) {
+            if ((gateScreen != AppGateScreen.ProfileSelection.name && gateScreen != AppGateScreen.Main.name) ||
+                !target.isCurrent() || pinProof?.invoke() == false
+            ) {
                 ThemeSettingsRepository.onProfileChanged()
                 profileSelectionLoading = false
                 return@launch
@@ -321,7 +331,7 @@ internal fun AppGate(
     }
 
     fun enterProfileGate(profiles: List<NuvioProfile>, syncOnEnter: Boolean) {
-        profileSelectionLoading = false
+        cancelPendingProfileSelection()
         if (profiles.isEmpty()) {
             autoSkipProfileSelection = true
             gateScreen = AppGateScreen.ProfileSelection.name
@@ -374,8 +384,8 @@ internal fun AppGate(
                 if (allowCachedProfileAccess) {
                     enterProfileGate(cachedProfiles, syncOnEnter = false)
                 } else {
+                    cancelPendingProfileSelection()
                     ProfileRepository.clearInMemory()
-                    profileSelectionLoading = false
                     gateScreen = AppGateScreen.Auth.name
                 }
             }
@@ -398,6 +408,7 @@ internal fun AppGate(
     LaunchedEffect(
         gateScreen,
         autoSkipProfileSelection,
+        profileSelectionLoading,
         profileState.profiles,
         profileState.hasEverSelectedProfile,
         profileState.rememberLastProfileEnabled,
@@ -405,7 +416,7 @@ internal fun AppGate(
         profileState.activeProfile?.pinEnabled,
     ) {
         if (
-            autoSkipProfileSelection &&
+            autoSkipProfileSelection && !profileSelectionLoading &&
             gateScreen == AppGateScreen.ProfileSelection.name
         ) {
             rememberedStartupProfile(profileState.profiles)?.let { profile ->
@@ -551,8 +562,8 @@ internal fun AppGate(
                                 )
                             },
                             onSwitchProfile = {
+                                cancelPendingProfileSelection()
                                 autoSkipProfileSelection = false
-                                profileSelectionLoading = false
                                 skipProfileSelectionEnterAnimation = false
                                 gateScreen = AppGateScreen.ProfileSelection.name
                             },
