@@ -19,6 +19,14 @@ actual object P2pStreamingEngine {
     actual suspend fun clearCache(): P2pCacheClearResult =
         P2pCacheClearResult(reclaimedBytes = 0L, remainingBytes = 0L, protectedBytes = 0L)
 
+    // Android-first: retain existing iOS playback; offline torrent download is not implemented here.
+    actual suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream =
+        throw P2pStreamingException("Torrent downloads are unavailable on this platform")
+
+    actual suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats? = null
+
+    actual suspend fun closeDownloadStream(streamId: String) = Unit
+
     actual fun stopStream() {
         _state.value = P2pStreamingState.Idle
     }

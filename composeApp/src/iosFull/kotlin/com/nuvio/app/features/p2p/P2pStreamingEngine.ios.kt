@@ -225,6 +225,14 @@ actual object P2pStreamingEngine {
         }
     }
 
+    // Android-first: retain existing iOS playback; offline torrent download is not implemented here.
+    actual suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream =
+        throw P2pStreamingException("Torrent downloads are unavailable on this platform")
+
+    actual suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats? = null
+
+    actual suspend fun closeDownloadStream(streamId: String) = Unit
+
     actual fun stopStream() {
         scope.launch {
             lifecycleMutex.withLock { stopLocked(shutdownEngine = false) }

@@ -436,7 +436,6 @@ object DownloadsRepository {
 
         var shouldPersistNormalized = false
         val normalized = (legacyItems.filter { it.torrentSource == null } + ownedTorrents)
-            .sortedByDescending { it.createdAtEpochMs }
             .map { item ->
                 // The Beta 8 source model is staged, but its worker is not
                 // admitted until persistent owner/consent checks are implemented.

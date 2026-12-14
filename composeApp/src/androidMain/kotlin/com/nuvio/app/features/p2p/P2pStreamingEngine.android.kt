@@ -12,9 +12,11 @@ import com.nuvio.engine.NuvioEngineConfig
 import com.nuvio.engine.NuvioEventType
 import com.nuvio.engine.NuvioStorageMode
 import com.nuvio.engine.NuvioStream
+import com.nuvio.engine.NuvioStreamMode
 import com.nuvio.engine.NuvioTorrentProfile
 import com.nuvio.engine.NuvioUploadMode
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -164,6 +166,10 @@ actual object P2pStreamingEngine {
     private var engine: NuvioEngine? = null
     private var engineConfigurationKey: EngineConfigurationKey? = null
     private val knownTorrentIds = mutableSetOf<String>()
+    private data class DownloadRoute(val engine: NuvioEngine, val nativeId: String, val torrentHash: String)
+    // A process-local receipt, distinct from the native route ID.
+    private val downloadRoutes = mutableMapOf<String, DownloadRoute>()
+    private var downloadOpening = false
     private var diagnosticRequestSequence = 0L
 
     fun initialize(context: Context) {
@@ -185,6 +191,9 @@ actual object P2pStreamingEngine {
                 _state.value !is P2pStreamingState.Connecting) {
                 "Torrent cache cannot be cleared during active playback"
             }
+            check(synchronized(lifecycleLock) { !downloadOpening && downloadRoutes.isEmpty() }) {
+                "Torrent cache cannot be cleared while torrents are downloading"
+            }
             _cacheState.value = _cacheState.value.copy(isClearing = true)
             try {
                 val activeEngine = ensureEngine()
@@ -205,6 +214,111 @@ actual object P2pStreamingEngine {
         }
     }
 
+    // The scheduler must supply owner/consent admission before using this bridge.
+    actual suspend fun openDownloadStream(request: P2pStreamRequest): P2pDownloadStream {
+        var opened: P2pDownloadStream? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                startMutex.withLock {
+                    cleanupJob?.join()
+                    val torrentHash = canonicalP2pInfoHash(request.infoHash)
+                    P2pSettingsRepository.ensureLoaded()
+                    val settings = P2pSettingsRepository.uiState.value
+                    check(P2pSettingsRepository.isVisible && settings.p2pEnabled) { "Torrent downloads are disabled" }
+                    val requestedConfig = EngineConfigurationKey(settings.enableUpload, settings.torrentProfile, settings.cacheSize)
+                    val busy = _state.value is P2pStreamingState.Connecting || currentStreamId != null
+                    check(currentTorrentId != torrentHash &&
+                        (!busy || engineConfigurationKey == requestedConfig)) {
+                        "Torrent download must wait for playback"
+                    }
+                    synchronized(lifecycleLock) {
+                        check(!downloadOpening && downloadRoutes.values.none { it.torrentHash == torrentHash }) {
+                            "Torrent download already active"
+                        }
+                        check(downloadRoutes.isEmpty() || engineConfigurationKey == requestedConfig) {
+                            "Torrent engine settings changed"
+                        }
+                        downloadOpening = true
+                    }
+                    var activeEngine: NuvioEngine? = null
+                    var prepared: NuvioStream? = null
+                    try {
+                        val resolved = ensureEngine()
+                        activeEngine = resolved
+                        val torrentId = if (torrentHash in knownTorrentIds) torrentHash else {
+                            withP2pMetadataTimeout {
+                                resolved.addMagnet(buildP2pMagnetUri(request.infoHash, (DEFAULT_TRACKERS + request.trackers).distinct()))
+                            }.also { knownTorrentIds += it }
+                        }
+                        currentCoroutineContext().ensureActive()
+                        val stream = resolved.prepareStream(
+                            torrentId = torrentId, fileIndex = request.fileIdx,
+                            filenameHint = request.filename, mode = NuvioStreamMode.DOWNLOAD,
+                        )
+                        prepared = stream
+                        currentCoroutineContext().ensureActive()
+                        check(stream.fileSize > 0L) { "Torrent file size is unavailable" }
+                        val receipt = UUID.randomUUID().toString()
+                        synchronized(lifecycleLock) {
+                            downloadRoutes[receipt] = DownloadRoute(resolved, stream.id, torrentHash)
+                        }
+                        P2pDownloadStream(receipt, stream.url, stream.fileSize).also {
+                            opened = it
+                            prepared = null
+                        }
+                    } finally {
+                        synchronized(lifecycleLock) { downloadOpening = false }
+                        prepared?.let { stream ->
+                            withContext(NonCancellable) { stopPreparedStream(activeEngine, stream.id) }
+                        }
+                    }
+                }
+            }
+        } catch (error: Throwable) {
+            // withContext can discard a successful result on cancellation at the
+            // dispatcher boundary. Retire the route even in that case.
+            opened?.let { closeDownloadStream(it.id) }
+            throw error
+        }
+    }
+
+    actual suspend fun downloadStreamStats(streamId: String): P2pDownloadStreamStats? = withContext(Dispatchers.IO) {
+        val route = synchronized(lifecycleLock) { downloadRoutes[streamId] } ?: return@withContext null
+        try {
+            val stats = route.engine.currentStreamStats(route.nativeId)
+            if (synchronized(lifecycleLock) { downloadRoutes[streamId] !== route }) return@withContext null
+            P2pDownloadStreamStats(stats.connectedPeers, stats.connectedSeeds, stats.downloadRateBytesPerSecond)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            null
+        }
+    }
+
+    actual suspend fun closeDownloadStream(streamId: String): Unit = withContext(NonCancellable + Dispatchers.IO) {
+        startMutex.withLock {
+            val route = synchronized(lifecycleLock) { downloadRoutes.remove(streamId) } ?: return@withLock
+            stopPreparedStream(route.engine, route.nativeId)
+            if (synchronized(lifecycleLock) { downloadRoutes.isEmpty() && currentStreamId == null } &&
+                _state.value !is P2pStreamingState.Connecting && engine === route.engine
+            ) {
+                cleanupJob?.join()
+                closeEngine(route.engine)
+            }
+        }
+    }
+
+    private suspend fun retireDownloadRoutes(predicate: (DownloadRoute) -> Boolean) {
+        val retired = synchronized(lifecycleLock) {
+            downloadRoutes.filterValues(predicate).also { entries ->
+                entries.keys.forEach(downloadRoutes::remove)
+            }.values.toList()
+        }
+        withContext(NonCancellable) {
+            retired.forEach { stopPreparedStream(it.engine, it.nativeId) }
+        }
+    }
+
     private suspend fun startStreamLocked(request: P2pStreamRequest): String {
         val requestSequence = nextDiagnosticRequestSequence()
         val startedAtMs = SystemClock.elapsedRealtime()
@@ -216,6 +330,9 @@ actual object P2pStreamingEngine {
                 "requestTrackers=${request.trackers.size}",
         )
         stopStreamNow(shutdownEngine = false)
+        // Playback takes precedence over a download of the same torrent.
+        val playbackHash = canonicalP2pInfoHash(request.infoHash)
+        retireDownloadRoutes { it.torrentHash == playbackHash }
         logPhase(requestSequence, startedAtMs, phase.get())
         val generation = beginStreamGeneration()
 
@@ -446,7 +563,7 @@ actual object P2pStreamingEngine {
         detached.streamId?.let { streamId ->
             stopPreparedStream(detached.engine, streamId)
         }
-        if (shutdownEngine) {
+        if (shutdownEngine && synchronized(lifecycleLock) { !downloadOpening && downloadRoutes.isEmpty() }) {
             closeEngine(detached.engine)
         }
     }
@@ -499,6 +616,8 @@ actual object P2pStreamingEngine {
             DIAGNOSTIC_TAG,
             "engine create begin configuration=$configurationKey replacing=${engine != null}",
         )
+        // Never reuse an engine with a previous profile's upload/cache policy.
+        retireDownloadRoutes { true }
         closeEngine(engine)
         currentCoroutineContext().ensureActive()
         val context = requireContext()
