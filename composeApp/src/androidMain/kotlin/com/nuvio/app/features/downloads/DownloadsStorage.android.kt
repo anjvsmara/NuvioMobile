@@ -23,4 +23,12 @@ internal actual object DownloadsStorage {
             ?.putString(ProfileScopedKey.of(payloadKey, profileIndex), payload)
             ?.apply()
     }
+
+    actual fun loadTorrentPayload(ownerKey: String): String? =
+        torrentDownloadStorageKey(ownerKey)?.let { preferences?.getString(it, null) }
+
+    actual fun saveTorrentPayload(ownerKey: String, payload: String) {
+        val key = torrentDownloadStorageKey(ownerKey) ?: return
+        preferences?.edit()?.putString(key, payload)?.apply()
+    }
 }

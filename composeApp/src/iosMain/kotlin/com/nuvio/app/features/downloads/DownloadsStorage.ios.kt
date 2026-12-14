@@ -12,4 +12,12 @@ internal actual object DownloadsStorage {
     actual fun savePayload(profileIndex: Int, payload: String) {
         NSUserDefaults.standardUserDefaults.setObject(payload, forKey = ProfileScopedKey.of(payloadKey, profileIndex))
     }
+
+    actual fun loadTorrentPayload(ownerKey: String): String? =
+        torrentDownloadStorageKey(ownerKey)?.let { NSUserDefaults.standardUserDefaults.stringForKey(it) }
+
+    actual fun saveTorrentPayload(ownerKey: String, payload: String) {
+        val key = torrentDownloadStorageKey(ownerKey) ?: return
+        NSUserDefaults.standardUserDefaults.setObject(payload, forKey = key)
+    }
 }

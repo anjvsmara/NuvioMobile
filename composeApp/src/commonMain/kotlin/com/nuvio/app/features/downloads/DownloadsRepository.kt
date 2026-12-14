@@ -5,6 +5,7 @@ import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfiguration
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.profiles.ProfilePinCrypto
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
 import com.nuvio.app.features.streams.StreamItem
@@ -37,6 +38,8 @@ object DownloadsRepository {
     // are detached. Retain their cancellation handles for account cleanup.
     private val detachedHandles = mutableMapOf<String, DownloadsTaskHandle>()
     private var loadedSelection: DownloadSelection? = null
+    private var quarantinedLegacyTorrentItems = emptyList<DownloadItem>()
+    private var quarantinedScopedItems = emptyList<DownloadItem>()
     private var profileTransitionPending = false
     private var hasLoaded = false
     private var nextDownloadOrdinal = 0L
@@ -48,6 +51,12 @@ object DownloadsRepository {
         val auth: AuthState,
         val backend: ServerConfiguration,
     ) {
+        val torrentOwnerKey: String? = (auth as? AuthState.Authenticated)
+            ?.takeUnless { it.isAnonymous }
+            ?.let {
+                torrentDownloadOwnerMaterial(it.userId, ownerId, backend.backendUrl, profileIndex, instanceId)
+            }?.let(ProfilePinCrypto::sha256Hex)
+
         fun isCurrent(): Boolean {
             val selected = ProfileRepository.state.value.activeProfile
             return profileIndex == ProfileRepository.activeProfileId &&
@@ -81,6 +90,8 @@ object DownloadsRepository {
             profileTransitionPending = true
             detachActiveObservers()
             loadedSelection = null
+            quarantinedLegacyTorrentItems = emptyList()
+            quarantinedScopedItems = emptyList()
             hasLoaded = false
             _hasUnseenCompleted.value = false
             _uiState.value = DownloadsUiState()
@@ -124,6 +135,8 @@ object DownloadsRepository {
             activeHandles.clear()
             detachedHandles.clear()
             loadedSelection = null
+            quarantinedLegacyTorrentItems = emptyList()
+            quarantinedScopedItems = emptyList()
             profileTransitionPending = false
             hasLoaded = false
             handles.forEach(DownloadsTaskHandle::cancel)
@@ -409,14 +422,21 @@ object DownloadsRepository {
             return
         }
         val payload = DownloadsStorage.loadPayload(selection.profileIndex).orEmpty().trim()
-        if (payload.isEmpty()) {
-            _uiState.value = DownloadsUiState()
-            notifyLiveStatusPlatform()
-            return
+        val legacyItems = DownloadsCodec.decodeItems(payload)
+        // No legacy numeric slot record establishes ownership of a torrent.
+        // Keep ambiguous records in their original storage, out of the active list.
+        quarantinedLegacyTorrentItems = legacyItems.filter { it.torrentSource != null }
+        val ownerKey = selection.torrentOwnerKey
+        val scopedItems = ownerKey?.let { DownloadsStorage.loadTorrentPayload(it) }
+            ?.let(DownloadsCodec::decodeItems).orEmpty()
+        val (ownedTorrents, rejectedScopedItems) = scopedItems.partition {
+            it.torrentSource != null && torrentDownloadOwnsFile(ownerKey, it.torrentOwnerKey, it.fileName)
         }
+        quarantinedScopedItems = rejectedScopedItems
 
         var shouldPersistNormalized = false
-        val normalized = DownloadsCodec.decodeItems(payload)
+        val normalized = (legacyItems.filter { it.torrentSource == null } + ownedTorrents)
+            .sortedByDescending { it.createdAtEpochMs }
             .map { item ->
                 // The Beta 8 source model is staged, but its worker is not
                 // admitted until persistent owner/consent checks are implemented.
@@ -588,10 +608,17 @@ object DownloadsRepository {
     private fun persist() {
         val selection = loadedSelection ?: return
         if (!isReady()) return
+        val items = _uiState.value.items
         DownloadsStorage.savePayload(
             selection.profileIndex,
-            DownloadsCodec.encodeItems(_uiState.value.items),
+            DownloadsCodec.encodeItems(items.filter { it.torrentSource == null } + quarantinedLegacyTorrentItems),
         )
+        selection.torrentOwnerKey?.let { ownerKey ->
+            val owned = items.filter {
+                it.torrentSource != null && torrentDownloadOwnsFile(ownerKey, it.torrentOwnerKey, it.fileName)
+            }
+            DownloadsStorage.saveTorrentPayload(ownerKey, DownloadsCodec.encodeItems(owned + quarantinedScopedItems))
+        }
     }
 
     private fun nextDownloadId(nowEpochMs: Long): String {

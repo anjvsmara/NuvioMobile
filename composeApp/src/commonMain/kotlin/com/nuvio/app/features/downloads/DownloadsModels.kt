@@ -52,6 +52,7 @@ data class DownloadItem(
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val torrentSource: DownloadTorrentSource? = null,
+    val torrentOwnerKey: String? = null,
 ) {
     val isEpisode: Boolean
         get() = seasonNumber != null && episodeNumber != null
