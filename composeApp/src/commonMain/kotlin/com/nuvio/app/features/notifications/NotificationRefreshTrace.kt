@@ -10,7 +10,8 @@ internal enum class NotificationRefreshReason {
 }
 
 internal enum class NotificationRefreshStage {
-    Queued, Started, Fanout, Returned, Cancelled, Failed,
+    Queued, Started, Fanout, MetadataResolved, MetadataMissing, ScheduleReturned, ScheduleFailed,
+    Returned, Cancelled, Failed,
 }
 
 internal inline fun <T> traceNotificationRefresh(

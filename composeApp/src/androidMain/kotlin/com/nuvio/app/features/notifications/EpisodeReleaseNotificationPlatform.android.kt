@@ -21,6 +21,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.Operation
 import androidx.work.WorkManager
+import com.nuvio.app.core.logging.InAppLogger
+import com.nuvio.app.core.logging.PerformanceLog
 import com.nuvio.app.core.network.NetworkErrorInterceptor
 import com.nuvio.app.core.storage.ProfileScopedKey
 import com.nuvio.app.features.settings.AppIconPlatform
@@ -136,7 +138,10 @@ internal actual object EpisodeReleaseNotificationPlatform {
     }
 
     actual suspend fun scheduleEpisodeReleaseNotifications(profileId: Int, requests: List<EpisodeReleaseNotificationRequest>) {
-        val context = appContext ?: return
+        val context = appContext ?: run {
+            if (InAppLogger.isEnabled) PerformanceLog.event("Notifications", "AndroidScheduler", "NoContext", "count=1")
+            return
+        }
         ensureNotificationChannel()
 
         withContext(Dispatchers.IO) {
@@ -146,11 +151,20 @@ internal actual object EpisodeReleaseNotificationPlatform {
 
             val nowEpochMs = System.currentTimeMillis()
             val scheduledIds = mutableListOf<String>()
+            var invalidDateCount = 0
+            var pastDueCount = 0
 
             requests.forEach { request ->
-                val triggerAtEpochMs = triggerAtEpochMs(request.releaseDateIso) ?: return@forEach
+                val triggerAtEpochMs = triggerAtEpochMs(request.releaseDateIso)
+                if (triggerAtEpochMs == null) {
+                    invalidDateCount++
+                    return@forEach
+                }
                 val initialDelayMs = triggerAtEpochMs - nowEpochMs
-                if (initialDelayMs <= 0L) return@forEach
+                if (initialDelayMs <= 0L) {
+                    pastDueCount++
+                    return@forEach
+                }
 
                 val inputData = Data.Builder()
                     .putString(workerRequestIdKey, request.requestId)
@@ -181,6 +195,11 @@ internal actual object EpisodeReleaseNotificationPlatform {
                 .edit()
                 .putStringSet(profileScheduledIdsKey, scheduledIds.toSet())
                 .apply()
+            if (InAppLogger.isEnabled) {
+                PerformanceLog.event("Notifications", "AndroidScheduler", "Enqueued", "count=${scheduledIds.size}")
+                PerformanceLog.event("Notifications", "AndroidScheduler", "PastDue", "count=$pastDueCount")
+                PerformanceLog.event("Notifications", "AndroidScheduler", "InvalidDate", "count=$invalidDateCount")
+            }
         }
     }
 

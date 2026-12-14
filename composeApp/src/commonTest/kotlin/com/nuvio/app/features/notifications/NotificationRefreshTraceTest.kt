@@ -47,10 +47,14 @@ class NotificationRefreshTraceTest {
                 val mark = assertNotNull(marker)
                 mark(NotificationRefreshStage.Started, 1)
                 mark(NotificationRefreshStage.Fanout, 3)
+                mark(NotificationRefreshStage.MetadataResolved, 2)
+                mark(NotificationRefreshStage.MetadataMissing, 1)
+                mark(NotificationRefreshStage.ScheduleReturned, 4)
             }
 
             val entries = InAppLogger.entries.value
-            val stages = listOf("Queued" to 1, "Started" to 1, "Fanout" to 3, "Returned" to 1)
+            val stages = listOf("Queued" to 1, "Started" to 1, "Fanout" to 3,
+                "MetadataResolved" to 2, "MetadataMissing" to 1, "ScheduleReturned" to 4, "Returned" to 1)
             assertEquals(List(stages.size) { "Notifications/Performance" }, entries.map { it.tag })
             assertEquals(
                 stages.map { (stage, count) ->

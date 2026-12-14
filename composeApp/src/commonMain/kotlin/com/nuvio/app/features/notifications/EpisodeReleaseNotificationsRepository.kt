@@ -355,22 +355,25 @@ object EpisodeReleaseNotificationsRepository {
     }
 
     private suspend fun refreshScheduledNotifications(reason: NotificationRefreshReason) {
+        val generation = scheduleGeneration.value
+        val profileId = ProfileRepository.activeProfileId
         withNotificationRefreshDiagnostics(reason) { mark ->
-            refreshScheduledNotificationsInternal(mark)
+            refreshScheduledNotificationsInternal(mark, generation, profileId)
         }
     }
 
     private suspend fun refreshScheduledNotificationsInternal(
         mark: ((NotificationRefreshStage, Int) -> Unit)?,
+        generation: Long,
+        profileId: Int,
     ) {
+        fun scopeCurrent(): Boolean =
+            scheduleGeneration.value == generation && ProfileRepository.activeProfileId == profileId
         refreshMutex.withLock {
+            requireNotificationMetadataAdmission(::scopeCurrent)
             mark?.invoke(NotificationRefreshStage.Started, 1)
             LibraryRepository.ensureLoaded()
-
-            val generation = scheduleGeneration.value
-            val profileId = ProfileRepository.activeProfileId
-            fun scopeCurrent(): Boolean =
-                scheduleGeneration.value == generation && ProfileRepository.activeProfileId == profileId
+            requireNotificationMetadataAdmission(::scopeCurrent)
 
             val currentLibraryState = LibraryRepository.uiState.value
             val trackedShowsChanged = reconcileTrackedShows(currentLibraryState)
@@ -420,10 +423,13 @@ object EpisodeReleaseNotificationsRepository {
                 return
             }
 
+            val isRefreshCurrent = { scopeCurrent() && _uiState.value.isEnabled }
+            requireNotificationMetadataAdmission(isRefreshCurrent)
             AddonRepository.initialize()
             withTimeoutOrNull(10_000L) {
                 AddonRepository.awaitManifestsLoaded()
             }
+            requireNotificationMetadataAdmission(isRefreshCurrent)
 
             val semaphore = Semaphore(metadataFetchConcurrency)
             val requests = coroutineScope {
@@ -432,17 +438,27 @@ object EpisodeReleaseNotificationsRepository {
                 shows.map { trackedShow ->
                     async {
                         semaphore.withPermit {
-                            buildRequestsForShow(trackedShow, profileId)
+                            withNotificationMetadataAdmission(isRefreshCurrent) {
+                                buildRequestsForShow(trackedShow, profileId)
+                            }
                         }
                     }
-                }.awaitAll().flatten().distinctBy { it.requestId }
+                }.awaitAll()
+            }.let { outcomes ->
+                mark?.invoke(NotificationRefreshStage.MetadataResolved, outcomes.count { it != null })
+                mark?.invoke(NotificationRefreshStage.MetadataMissing, outcomes.count { it == null })
+                outcomes.filterNotNull().flatten().distinctBy { it.requestId }
             }
             if (!scopeCurrent() || !_uiState.value.isEnabled) return
+            requireNotificationMetadataAdmission(isRefreshCurrent)
 
             runCatching {
                 EpisodeReleaseNotificationPlatform.scheduleEpisodeReleaseNotifications(profileId, requests)
+            }.onSuccess {
+                mark?.invoke(NotificationRefreshStage.ScheduleReturned, requests.size)
             }.onFailure { error ->
                 if (error is CancellationException) throw error
+                mark?.invoke(NotificationRefreshStage.ScheduleFailed, 1)
                 log.e(error) { "Failed to schedule episode release notifications" }
             }
             if (!scopeCurrent() || !_uiState.value.isEnabled) {
@@ -486,7 +502,7 @@ object EpisodeReleaseNotificationsRepository {
     private suspend fun buildRequestsForShow(
         trackedShow: TrackedFollowedShow,
         profileId: Int,
-    ): List<EpisodeReleaseNotificationRequest> {
+    ): List<EpisodeReleaseNotificationRequest>? {
         val meta = runCatching {
             MetaDetailsRepository.fetch(
                 type = trackedShow.contentType,
@@ -495,8 +511,9 @@ object EpisodeReleaseNotificationsRepository {
                 caller = MetadataCaller.Notifications,
             )
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             log.w { "Failed to resolve metadata for ${trackedShow.contentType}:${trackedShow.contentId}: ${error.message}" }
-        }.getOrNull() ?: return emptyList()
+        }.getOrNull() ?: return null
 
         val showTitle = meta.name.ifBlank { trackedShow.contentId }
         return meta.videos.mapNotNull { episode ->

@@ -292,6 +292,22 @@ fun MetaDetailsScreen(
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val actionProfile = profileState.activeProfile?.let { it.id to it.userId }
     val actionSelection by CalendarRuntimeRepository.selection.collectAsStateWithLifecycle()
+    val barProfileId = actionProfile?.first
+    val barMeta = displayedMeta
+    val barSelection = actionSelection
+    val barSnapshot = watchProgressUiState
+    val aniListBarFallbacks = if (effectiveWatchSource == WatchProgressSource.ANILIST &&
+        barProfileId != null && barMeta?.type == "series" && barMeta.id == id &&
+        barSelection != null && barProfileId == barSelection.profileId
+    ) {
+        val rows = WatchProgressRepository.aniListEpisodeBarRows(barProfileId, barSnapshot)
+        val bars = remember(barMeta.id, barMeta.videos, rows, barSelection) {
+            aniListEpisodeBarFallbacks(barMeta.id, barMeta.videos, rows)
+        }
+        if (CalendarRuntimeRepository.selection.value == barSelection &&
+            WatchProgressRepository.aniListEpisodeBarRows(barProfileId, barSnapshot) === rows
+        ) bars else emptyMap()
+    } else emptyMap()
     val focusSelection = remember(type, id, episodeFocus) { actionProfile to actionSelection }
     var initialEpisodeFocusHandled by rememberSaveable(type, id, episodeFocus) { mutableStateOf(false) }
     var keepInitialEpisodeInView by remember(type, id, episodeFocus) {
@@ -1626,6 +1642,7 @@ fun MetaDetailsScreen(
                                         onCommentClick = { review -> selectedComment = review },
                                         onTrailerClick = resolveTrailer,
                                         progressByVideoId = progressByVideoId,
+                                        aniListBarFallbacks = aniListBarFallbacks,
                                         watchedKeys = watchedUiState.watchedKeys,
                                         fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                                         blurUnwatchedEpisodes = metaScreenSettingsUiState.blurUnwatchedEpisodes,
@@ -2440,6 +2457,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     onCommentClick: (TraktCommentReview) -> Unit,
     onTrailerClick: (MetaTrailer) -> Unit,
     progressByVideoId: Map<String, WatchProgressEntry>,
+    aniListBarFallbacks: Map<String, WatchProgressEntry>,
     watchedKeys: Set<String>,
     fullyWatchedSeriesKeys: Set<String> = emptySet(),
     blurUnwatchedEpisodes: Boolean,
@@ -2509,6 +2527,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     onCommentClick = onCommentClick,
                     onTrailerClick = onTrailerClick,
                     progressByVideoId = progressByVideoId,
+                    aniListBarFallbacks = aniListBarFallbacks,
                     watchedKeys = watchedKeys,
                     fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
@@ -2574,6 +2593,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     meta = meta,
                     episode = episode,
                     progressByVideoId = progressByVideoId,
+                    aniListBarFallbacks = aniListBarFallbacks,
                     watchedKeys = watchedKeys,
                     episodeRatings = episodeImdbRatings,
                     episodeRatingsAreTmdb = episodeRatingsAreTmdb,
@@ -2738,6 +2758,7 @@ private fun ConfiguredMetaSections(
     onCommentClick: (TraktCommentReview) -> Unit,
     onTrailerClick: (MetaTrailer) -> Unit,
     progressByVideoId: Map<String, WatchProgressEntry>,
+    aniListBarFallbacks: Map<String, WatchProgressEntry>,
     watchedKeys: Set<String>,
     fullyWatchedSeriesKeys: Set<String> = emptySet(),
     blurUnwatchedEpisodes: Boolean,
@@ -2847,6 +2868,7 @@ private fun ConfiguredMetaSections(
                         preferredEpisodeNumber = preferredEpisodeNumber,
                         episodeCardStyle = settings.episodeCardStyle,
                         progressByVideoId = progressByVideoId,
+                        aniListBarFallbacks = aniListBarFallbacks,
                         watchedKeys = watchedKeys,
                         episodeRatings = episodeImdbRatings,
                         episodeRatingsAreTmdb = episodeRatingsAreTmdb,

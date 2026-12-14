@@ -1282,6 +1282,27 @@ object WatchProgressRepository {
         pushDeleteToServer(entriesToRemove)
     }
 
+    /** Only return the already-published AniList snapshot for the current ready profile. */
+    internal fun aniListEpisodeBarRows(
+        profileId: Int,
+        expectedSnapshot: WatchProgressUiState,
+    ): List<WatchProgressEntry> {
+        val selection = CalendarRuntimeRepository.selection.value ?: return emptyList()
+        if (selection.profileId != profileId || !CalendarRuntimeRepository.isReady(selection) ||
+            !hasLoaded || currentProfileId != profileId
+        ) return emptyList()
+        val generation = profileGeneration
+        val source = activeSource
+        if (source != WatchProgressSource.ANILIST || expectedSnapshot.source != source ||
+            !expectedSnapshot.hasLoadedRemoteProgress || expectedSnapshot !== _uiState.value
+        ) return emptyList()
+        val rows = expectedSnapshot.entries
+        if (!isActiveMetadataTarget(profileId, generation, source) ||
+            expectedSnapshot !== _uiState.value || !CalendarRuntimeRepository.isReady(selection)
+        ) return emptyList()
+        return rows
+    }
+
     /** Read only the already-published progress for this ready profile; no loading or mutation. */
     internal fun progressForResumeInReadyProfile(
         profileId: Int,
