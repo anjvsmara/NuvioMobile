@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -73,6 +74,8 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -288,6 +291,18 @@ fun MetaDetailsScreen(
     val actionSelection by CalendarRuntimeRepository.selection.collectAsStateWithLifecycle()
     val focusSelection = remember(type, id, episodeFocus) { actionProfile to actionSelection }
     var initialEpisodeFocusHandled by rememberSaveable(type, id, episodeFocus) { mutableStateOf(false) }
+    var keepInitialEpisodeInView by remember(type, id, episodeFocus) {
+        mutableStateOf(episodeFocus != null && !initialEpisodeFocusHandled)
+    }
+    val cancelInitialEpisodeFocus: () -> Unit = {
+        if (episodeFocus != null) {
+            keepInitialEpisodeInView = false
+            initialEpisodeFocusHandled = true
+        }
+    }
+    LaunchedEffect(actionProfile, actionSelection, focusSelection) {
+        if (focusSelection != (actionProfile to actionSelection)) cancelInitialEpisodeFocus()
+    }
     var selectedEpisodeForActions by remember(type, id, actionProfile, actionSelection) { mutableStateOf<MetaVideo?>(null) }
     var selectedEpisodeZoomAnchor by remember(type, id, actionProfile, actionSelection) { mutableStateOf<PosterZoomAnchor?>(null) }
     var episodeToRate by remember(type, id) { mutableStateOf<MetaVideo?>(null) }
@@ -1041,6 +1056,16 @@ fun MetaDetailsScreen(
                     )
                 }
                 val listState = rememberLazyListState()
+                val episodeFocusScrollObserver = remember(listState, type, id, episodeFocus) {
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (source == NestedScrollSource.UserInput && available != Offset.Zero) {
+                                cancelInitialEpisodeFocus()
+                            }
+                            return Offset.Zero
+                        }
+                    }
+                }
                 val navigationEpisodes = episodeListGroupedEpisodes[currentEpisodeListSeason].orEmpty()
                 val navigationWatched = remember(meta, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                     { video: MetaVideo ->
@@ -1141,6 +1166,7 @@ fun MetaDetailsScreen(
                         }
                     }
                     val jumpToEpisode: (Int, MetaVideo) -> Unit = { season, video ->
+                        cancelInitialEpisodeFocus()
                         video.episode?.let { lastJumpBySeason = lastJumpBySeason + (season to it) }
                         if (horizontalEpisodes) {
                             selectedEpisodeListSeason = season
@@ -1184,9 +1210,24 @@ fun MetaDetailsScreen(
                     }
                     val focusedRowIndex = focusedEpisode?.takeIf { it.first == currentEpisodeListSeason }
                         ?.let { sortedNavigationEpisodes.indexOf(it.second) } ?: -1
-                    LaunchedEffect(focusedEpisode, episodeSectionIndex, focusedRowIndex, horizontalEpisodes, actionProfile, actionSelection) {
+                    val focusItemKey = if (horizontalEpisodes) {
+                        sectionGroups.getOrNull(episodeSectionIndex)?.key
+                    } else {
+                        navigationRowKeys.getOrNull(focusedRowIndex)
+                    }
+                    val focusScrollOffset = if (horizontalEpisodes) {
+                        -episodeToolbarTopPx
+                    } else {
+                        -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                    }
+                    LaunchedEffect(
+                        focusedEpisode, episodeSectionIndex, focusedRowIndex, horizontalEpisodes,
+                        focusItemKey, focusScrollOffset, keepInitialEpisodeInView, actionProfile, actionSelection,
+                    ) {
                         val (season, video) = focusedEpisode ?: return@LaunchedEffect
-                        if (initialEpisodeFocusHandled || episodeSectionIndex < 0 || focusedRowIndex < 0) return@LaunchedEffect
+                        if (!keepInitialEpisodeInView || episodeSectionIndex < 0 || focusedRowIndex < 0 ||
+                            focusItemKey == null
+                        ) return@LaunchedEffect
                         val destination = if (horizontalEpisodes) {
                             1 + episodeSectionIndex
                         } else {
@@ -1194,16 +1235,34 @@ fun MetaDetailsScreen(
                             1 + episodeSectionIndex + (if (episodeListSeasons.size > 1) 1 else 0) + 1 + focusedRowIndex
                         }
                         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > destination }
-                        initialEpisodeFocusHandled = true
-                        if (listState.isScrollInProgress || listState.firstVisibleItemIndex != 0 ||
-                            listState.firstVisibleItemScrollOffset != 0
-                        ) return@LaunchedEffect
-                        if (horizontalEpisodes) {
+                        if (!keepInitialEpisodeInView) return@LaunchedEffect
+                        if (listState.isScrollInProgress || (!initialEpisodeFocusHandled &&
+                                (listState.firstVisibleItemIndex != 0 || listState.firstVisibleItemScrollOffset != 0))
+                        ) {
+                            cancelInitialEpisodeFocus()
+                            return@LaunchedEffect
+                        }
+                        if (!initialEpisodeFocusHandled && horizontalEpisodes) {
                             pendingHorizontalJump = HorizontalEpisodeJump(++horizontalJumpSequence, season, video)
-                            listState.scrollToItem(destination)
-                        } else {
-                            val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
-                            listState.scrollToItem(destination, offset)
+                        }
+                        initialEpisodeFocusHandled = true
+
+                        fun focusedOffset(): Int? =
+                            listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == focusItemKey }?.offset
+
+                        // Like upstream, reanchor while late sections remeasure; stop once the user browses.
+                        // Keep the Extra list-row/header and horizontal-rail targeting separate.
+                        listState.scrollToItem(destination, scrollOffset = focusScrollOffset)
+                        var positionedOffset = focusedOffset()
+                        snapshotFlow { focusedOffset() }.collect { offset ->
+                            if (keepInitialEpisodeInView && offset != positionedOffset) {
+                                if (listState.isScrollInProgress) {
+                                    cancelInitialEpisodeFocus()
+                                } else {
+                                    listState.scrollToItem(destination, scrollOffset = focusScrollOffset)
+                                    positionedOffset = focusedOffset()
+                                }
+                            }
                         }
                     }
                     val contentMaxWidth = detailTabletContentMaxWidth(maxWidth, isTablet)
@@ -1295,7 +1354,10 @@ fun MetaDetailsScreen(
                                 stringResource(Res.string.details_videos)
                             } else selectedSeasonLabel(season),
                             total = navigationEpisodes.size,
-                            onJump = { navigationSheet = "jump" },
+                            onJump = {
+                                cancelInitialEpisodeFocus()
+                                navigationSheet = "jump"
+                            },
                             modifier = modifier,
                             containerColor = toolbarColor,
                             primaryText = toolbarPrimaryText,
@@ -1306,6 +1368,7 @@ fun MetaDetailsScreen(
                         HorizontalEpisodeNavigation(
                             selectedSeason = currentEpisodeListSeason,
                             onSeasonSelect = { season ->
+                                cancelInitialEpisodeFocus()
                                 pendingHorizontalJump = null
                                 selectedEpisodeListSeason = season
                             },
@@ -1390,6 +1453,7 @@ fun MetaDetailsScreen(
                                     state = listState,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .then(if (episodeFocus != null) Modifier.nestedScroll(episodeFocusScrollObserver) else Modifier)
                                         .nestedScroll(heroStretchState.nestedScrollConnection)
                                         .zIndex(1f),
                                 ) {
@@ -1455,6 +1519,7 @@ fun MetaDetailsScreen(
                                         settings = sectionSettings,
                                         sectionGroups = sectionGroups,
                                         preferEpisodesTab = focusedEpisode != null,
+                                        onSectionTabSelect = cancelInitialEpisodeFocus,
                                         isMdbListActive = mdbListSettings.isActive,
                                         meta = meta,
                                         isTablet = isTablet,
@@ -1496,7 +1561,10 @@ fun MetaDetailsScreen(
                                         episodeNavigationToolbar = { renderEpisodeToolbar(Modifier, inlineEpisodeToolbarColor) },
                                         horizontalNavigation = horizontalNavigation,
                                         allowSimklWatchedFallback = allowSimklWatchedFallback,
-                                        onEpisodeListSeasonSelect = { selectedEpisodeListSeason = it },
+                                        onEpisodeListSeasonSelect = {
+                                            cancelInitialEpisodeFocus()
+                                            selectedEpisodeListSeason = it
+                                        },
                                         onRetryComments = {
                                             detailsScope.launch {
                                                 isCommentsLoading = true
@@ -2292,6 +2360,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     settings: MetaScreenSettingsUiState,
     sectionGroups: List<DetailSectionGroup>,
     preferEpisodesTab: Boolean,
+    onSectionTabSelect: () -> Unit,
     isMdbListActive: Boolean,
     meta: MetaDetails,
     isTablet: Boolean,
@@ -2367,6 +2436,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                         tabLayout = forceTabLayout,
                     ),
                     preferEpisodesTab = preferEpisodesTab,
+                    onSectionTabSelect = onSectionTabSelect,
                     isMdbListActive = isMdbListActive,
                     meta = meta,
                     isTablet = isTablet,
@@ -2595,6 +2665,7 @@ private fun metaSectionHasContent(
 private fun ConfiguredMetaSections(
     settings: MetaScreenSettingsUiState,
     preferEpisodesTab: Boolean,
+    onSectionTabSelect: () -> Unit,
     isMdbListActive: Boolean,
     meta: MetaDetails,
     isTablet: Boolean,
@@ -2821,6 +2892,7 @@ private fun ConfiguredMetaSections(
                 } else {
                     TabbedSectionGroup(
                         tabs = groupMembers.map { it.key to it.title },
+                        onTabSelect = onSectionTabSelect,
                         initialTab = MetaScreenSectionKey.EPISODES.takeIf {
                             preferEpisodesTab && groupMembers.any { section -> section.key == it }
                         },
@@ -2838,6 +2910,7 @@ private fun ConfiguredMetaSections(
 private fun TabbedSectionGroup(
     tabs: List<Pair<MetaScreenSectionKey, String>>,
     initialTab: MetaScreenSectionKey?,
+    onTabSelect: () -> Unit,
     content: @Composable (MetaScreenSectionKey) -> Unit,
 ) {
     if (tabs.isEmpty()) return
@@ -2884,7 +2957,10 @@ private fun TabbedSectionGroup(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                            ) { selectedTab = key.name },
+                            ) {
+                                onTabSelect()
+                                selectedTab = key.name
+                            },
                     )
                 }
             }
