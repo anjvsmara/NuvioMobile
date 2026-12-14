@@ -86,6 +86,12 @@ class MetaDetailsRepositoryTest {
         assertNull(ordinary?.embeddedMetadataOrigin)
         val unadmitted = second.copy(embeddedMetadataOrigin = null)
         assertSame(first, MetaDetailsRepository.resolveMetaFromManifests("series", listOf(first, unadmitted)) { it })
+        assertSame(first, MetaDetailsRepository.resolveMetaFromManifests(
+            "series", listOf(first, second), isOriginCurrent = { false },
+        ) { it })
+        assertSame(first, MetaDetailsRepository.resolveMetaFromManifests(
+            "series", listOf(first, second.copy(type = "tv")),
+        ) { it })
         val embeddedFirst = preferred.copy(videos = listOf(embeddedEpisode.copy(season = null, episode = null)))
         assertSame(embeddedFirst, MetaDetailsRepository.resolveMetaFromManifests("series", listOf(embeddedFirst, source)) { it })
     }

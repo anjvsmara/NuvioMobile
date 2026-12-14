@@ -135,9 +135,16 @@ object MetaDetailsRepository {
         _uiState.value = MetaDetailsUiState(isLoading = true)
         recordCache(caller, "miss")
 
+        val selection = CalendarRuntimeRepository.selection.value
+        val allowSeriesFallback = selection != null && CalendarRuntimeRepository.isReady(selection)
+        val isCurrent = {
+            activeRequestKey == requestKey &&
+                (!allowSeriesFallback || (selection != null && CalendarRuntimeRepository.isReady(selection)))
+        }
         scope.launch {
             val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
             val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
+            if (!isCurrent()) return@launch
 
             if (manifests.isEmpty()) {
                 val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id, caller = caller)
@@ -149,9 +156,11 @@ object MetaDetailsRepository {
                         fallbackItemType = type,
                         mdbListSettings = mdbListSettings,
                         metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
+                        isCurrent = isCurrent,
                     )
                     return@launch
                 }
+                if (!isCurrent()) return@launch
 
                 log.w { "No addon provides metadata for the requested item" }
                 _uiState.value = MetaDetailsUiState(
@@ -161,13 +170,10 @@ object MetaDetailsRepository {
                 return@launch
             }
 
-            val selection = CalendarRuntimeRepository.selection.value
-            val allowSeriesFallback = selection != null && CalendarRuntimeRepository.isReady(selection)
-            val isCurrent = {
-                activeRequestKey == requestKey &&
-                    (!allowSeriesFallback || (selection != null && CalendarRuntimeRepository.isReady(selection)))
-            }
-            val result = resolveMetaFromManifests(type, manifests, allowSeriesFallback, isCurrent) { manifest ->
+            val result = resolveMetaFromManifests(
+                type, manifests, allowSeriesFallback, isCurrent,
+                isOriginCurrent = { origin -> origin.selection == selection && isEmbeddedOriginCurrent(origin) },
+            ) { manifest ->
                 withContext(Dispatchers.Default) {
                     tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false, caller = caller)
                 }
@@ -185,6 +191,7 @@ object MetaDetailsRepository {
                 return@launch
             }
 
+            if (!isCurrent()) return@launch
             val tmdbMeta = tryFetchTmdbFallbackMeta(type = type, id = id, caller = caller)
             if (tmdbMeta != null) {
                 publishLoadedMeta(
@@ -194,9 +201,11 @@ object MetaDetailsRepository {
                     fallbackItemType = type,
                     mdbListSettings = mdbListSettings,
                     metaScreenSettingsFingerprint = metaScreenSettingsFingerprint,
+                    isCurrent = isCurrent,
                 )
                 return@launch
             }
+            if (!isCurrent()) return@launch
 
             _uiState.value = MetaDetailsUiState(
                 errorMessage = getString(Res.string.details_load_failed_all_addons),
@@ -273,15 +282,19 @@ object MetaDetailsRepository {
                 ?.also { if (cacheResult) cachedMetaByRequestKey[requestKey] = CachedMetaEntry(baseMeta = it) }
         }
 
-        val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
-        val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
-
         val selection = CalendarRuntimeRepository.selection.value
         val allowSeriesFallback = selection != null && CalendarRuntimeRepository.isReady(selection)
         val isCurrent = {
             !allowSeriesFallback || (selection != null && CalendarRuntimeRepository.isReady(selection))
         }
-        val meta = resolveMetaFromManifests(type, manifests, allowSeriesFallback, isCurrent) { manifest ->
+        val metaLookupId = resolveMetaLookupId(itemId = id, itemType = type)
+        val manifests = findReadyMetaManifests(type = type, id = metaLookupId)
+        if (!isCurrent()) throw CancellationException("Metadata selection changed")
+
+        val meta = resolveMetaFromManifests(
+            type, manifests, allowSeriesFallback, isCurrent,
+            isOriginCurrent = { origin -> origin.selection == selection && isEmbeddedOriginCurrent(origin) },
+        ) { manifest ->
             withTimeoutOrNull(FETCH_TIMEOUT_MS) {
                 tryFetchMeta(manifest, type, metaLookupId, includeMdbList = false, caller = caller)
             }
@@ -658,6 +671,7 @@ object MetaDetailsRepository {
         manifests: List<T>,
         allowSeriesFallback: Boolean = true,
         isCurrent: () -> Boolean = { true },
+        isOriginCurrent: (EmbeddedMetadataOrigin) -> Boolean = { true },
         fetchMeta: suspend (T) -> MetaDetails?,
     ): MetaDetails? {
         val isSeries = normalizeMoreLikeThisType(requestedType) == "series"
@@ -685,7 +699,9 @@ object MetaDetailsRepository {
             ) continue
             val hasEmbeddedStreams = series.videos.any { it.streams.isNotEmpty() }
             val origin = series.embeddedMetadataOrigin
-            if (hasEmbeddedStreams && (origin == null || origin.type != series.type)) continue
+            if (hasEmbeddedStreams && (origin == null || meta.type != series.type ||
+                    origin.type != series.type || !isOriginCurrent(origin))
+            ) continue
             return first.copy(
                 type = "series",
                 name = first.name.ifBlank { series.name },
@@ -703,6 +719,10 @@ object MetaDetailsRepository {
         }
         return preferred
     }
+
+    private fun isEmbeddedOriginCurrent(origin: EmbeddedMetadataOrigin): Boolean =
+        CalendarRuntimeRepository.isReady(origin.selection) &&
+            AddonRepository.uiState.value.addons.enabledAddons().any { it.manifest == origin.manifest }
 
     private fun normalizeMoreLikeThisType(value: String?): String? =
         when (value?.trim()?.lowercase()) {
