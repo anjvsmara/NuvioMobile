@@ -1221,8 +1221,9 @@ fun MetaDetailsScreen(
                         -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
                     }
                     LaunchedEffect(
-                        focusedEpisode, episodeSectionIndex, focusedRowIndex, horizontalEpisodes,
-                        focusItemKey, focusScrollOffset, keepInitialEpisodeInView, actionProfile, actionSelection,
+                        listState, focusedEpisode, episodeSectionIndex, focusedRowIndex, horizontalEpisodes,
+                        episodeListSeasons.size, focusItemKey, focusScrollOffset, keepInitialEpisodeInView,
+                        actionProfile, actionSelection,
                     ) {
                         val (season, video) = focusedEpisode ?: return@LaunchedEffect
                         if (!keepInitialEpisodeInView || episodeSectionIndex < 0 || focusedRowIndex < 0 ||
