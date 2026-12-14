@@ -46,6 +46,7 @@ import com.nuvio.app.features.membership.MemberAccessRepository
 import com.nuvio.app.features.profiles.AvatarRepository
 import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileEditScreen
+import com.nuvio.app.features.profiles.ProfileEntryTarget
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.ProfileSelectionScreen
 import com.nuvio.app.features.profiles.RememberedStartup
@@ -158,8 +159,10 @@ internal fun AppGate(
     var gateScreen by rememberSaveable { mutableStateOf(AppGateScreen.Loading.name) }
     var editingProfile by remember { mutableStateOf<NuvioProfile?>(null) }
     var autoSkipProfileSelection by rememberSaveable { mutableStateOf(false) }
-    var profileSelectionLoading by rememberSaveable { mutableStateOf(false) }
-    var pendingProfileIndex by rememberSaveable { mutableStateOf<Int?>(null) }
+    // In-flight admission is process-local; a restored numeric slot is not a PIN receipt.
+    var profileSelectionLoading by remember { mutableStateOf(false) }
+    var pendingProfileTarget by remember { mutableStateOf<ProfileEntryTarget?>(null) }
+    var pendingPinProof by remember { mutableStateOf<(() -> Boolean)?>(null) }
     var profilePreload by remember { mutableStateOf<Job?>(null) }
     var skipProfileSelectionEnterAnimation by remember { mutableStateOf(false) }
     var mainContentStarted by rememberSaveable { mutableStateOf(false) }
@@ -178,10 +181,17 @@ internal fun AppGate(
         false
     }
 
-    fun startProfileSelection(profileIndex: Int) {
-        pendingProfileIndex = profileIndex
-        ThemeSettingsRepository.applyProfileTheme(profileIndex)
-        profilePreload = scope.launch { ProfileRepository.preload(profileIndex) }
+    fun startProfileSelection(profile: NuvioProfile, pinProof: (() -> Boolean)? = null) {
+        val target = ProfileEntryTarget.capture(profile)
+        if (target == null || pinProof?.invoke() == false) {
+            profileSelectionLoading = false
+            return
+        }
+        profilePreload?.cancel()
+        pendingProfileTarget = target
+        pendingPinProof = pinProof
+        ThemeSettingsRepository.applyProfileTheme(profile.profileIndex)
+        profilePreload = scope.launch { ProfileRepository.preload(profile.profileIndex) }
     }
 
     fun reportAppReady(ready: Boolean) {
@@ -240,7 +250,7 @@ internal fun AppGate(
             autoSkipProfileSelection = false
             profileSelectionLoading = true
             skipProfileSelectionEnterAnimation = true
-            startProfileSelection(profile.profileIndex)
+            startProfileSelection(profile)
         }
     }
 
@@ -289,20 +299,20 @@ internal fun AppGate(
     }
 
     fun completeProfileSelection() {
-        val profileIndex = pendingProfileIndex ?: return
+        val target = pendingProfileTarget ?: return
+        val pinProof = pendingPinProof
         scope.launch {
             profilePreload?.join()
-            if (pendingProfileIndex != profileIndex) return@launch
-            pendingProfileIndex = null
+            if (pendingProfileTarget !== target) return@launch
+            pendingProfileTarget = null
+            pendingPinProof = null
             profilePreload = null
-            val profile = ProfileRepository.state.value.profiles
-                .firstOrNull { it.profileIndex == profileIndex }
-            if (profile == null) {
+            if (!target.isCurrent() || pinProof?.invoke() == false) {
                 ThemeSettingsRepository.onProfileChanged()
                 profileSelectionLoading = false
                 return@launch
             }
-            selectProfile(profile, sync = authState is AuthState.Authenticated)
+            selectProfile(target.profile, sync = AuthRepository.state.value is AuthState.Authenticated)
             gateScreen = AppGateScreen.Main.name
             if (!renderMainContent) {
                 onActivate?.invoke(AppScreenTab.Home)
@@ -414,6 +424,25 @@ internal fun AppGate(
             gateScreen = AppGateScreen.Main.name
             autoSkipProfileSelection = false
         }
+    }
+
+    val startupAuth = authState as? AuthState.Authenticated
+    val startupUnlockProfile = if (
+        autoSkipProfileSelection && !profileSelectionLoading &&
+        gateScreen == AppGateScreen.ProfileSelection.name &&
+        startupAuth != null && !startupAuth.isAnonymous &&
+        networkStatusUiState.condition == NetworkCondition.Online
+    ) {
+        (rememberedStartup(
+            profileState.profiles,
+            profileState.rememberLastProfileEnabled,
+            profileState.hasEverSelectedProfile,
+            ProfileRepository.activeProfileId,
+        ) as? RememberedStartup.Unlock)?.profile?.takeIf {
+            it.userId == startupAuth.userId && it.id.isNotBlank() && it.updatedAt.isNotBlank()
+        }
+    } else {
+        null
     }
 
     val mainContentReady = if (renderMainContent) renderedContentReady else externalMainContentReady
@@ -548,8 +577,7 @@ internal fun AppGate(
                 .zIndex(NuvioTokens.Z.dialog),
         ) {
             LaunchScreen(
-                profile = pendingProfileIndex
-                    ?.let { index -> profileState.profiles.firstOrNull { it.profileIndex == index } }
+                profile = pendingProfileTarget?.takeIf { it.isCurrent() }?.profile
                     ?: profileState.activeProfile
                     ?: profileState.profiles.firstOrNull(),
                 backdropVisible = !introPending && !showAuth && gateScreen != AppGateScreen.Loading.name,
@@ -580,9 +608,21 @@ internal fun AppGate(
                         ) {
                             profileSelectionLoading = true
                             skipProfileSelectionEnterAnimation = false
-                            startProfileSelection(profile.profileIndex)
+                            startProfileSelection(profile)
                         }
                     },
+                    onVerifiedProfileSelected = { profile, proof ->
+                        if (
+                            !profileSelectionLoading && gateScreen == AppGateScreen.ProfileSelection.name &&
+                            (autoSkipProfileSelection || profile.profileIndex != ProfileRepository.state.value.activeProfile?.profileIndex) &&
+                            proof()
+                        ) {
+                            profileSelectionLoading = true
+                            skipProfileSelectionEnterAnimation = false
+                            startProfileSelection(profile, pinProof = proof)
+                        }
+                    },
+                    startupUnlockProfile = startupUnlockProfile,
                     onEditProfile = { profile ->
                         editingProfile = profile
                         skipProfileSelectionEnterAnimation = false

@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,11 +80,29 @@ fun ProfileSelectionScreen(
     interactionEnabled: Boolean = true,
     activeProfileIndex: Int? = null,
     modifier: Modifier = Modifier,
+    startupUnlockProfile: NuvioProfile? = null,
+    onVerifiedProfileSelected: ((NuvioProfile, () -> Boolean) -> Unit)? = null,
 ) {
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var pinDialogProfile by remember { mutableStateOf<NuvioProfile?>(null) }
+    var pinDialogTarget by remember { mutableStateOf<ProfileEntryTarget?>(null) }
     var isEditMode by remember { mutableStateOf(false) }
+    val startupKey = startupUnlockProfile?.let { Triple(it.userId, it.id, it.profileIndex) }
+    var autoPromptedKey by remember { mutableStateOf<Triple<String, String, Int>?>(null) }
+
+    LaunchedEffect(startupUnlockProfile, profileState, interactionEnabled, isEditMode) {
+        if (pinDialogTarget?.isCurrent() == false) pinDialogTarget = null
+        if (
+            startupUnlockProfile != null && startupKey != autoPromptedKey &&
+            interactionEnabled && !isEditMode && pinDialogTarget == null
+        ) {
+            val target = ProfileEntryTarget.capture(startupUnlockProfile)
+            if (target != null) {
+                autoPromptedKey = startupKey
+                pinDialogTarget = target
+            }
+        }
+    }
 
     val titleAlpha = remember { Animatable(0f) }
     val titleOffset = remember { Animatable(20f) }
@@ -96,7 +115,7 @@ fun ProfileSelectionScreen(
                 activeProfileIndex = activeProfileIndex,
                 onEditProfile = onEditProfile,
                 onActiveProfileSelected = { scope.launch { showAlreadyActiveProfileToast(it) } },
-                onPinRequired = { pinDialogProfile = it },
+                onPinRequired = { pinDialogTarget = ProfileEntryTarget.capture(it) },
                 onProfileSelected = onProfileSelected,
             )
         }
@@ -292,18 +311,28 @@ fun ProfileSelectionScreen(
         NuvioToastHost(modifier = Modifier.align(Alignment.TopCenter))
     }
 
-    pinDialogProfile?.let { profile ->
-        PinEntryDialog(
-            profileName = profile.name,
-            onVerify = { pin -> ProfileRepository.verifyPin(profile.profileIndex, pin) },
-            onVerified = {
-                pinDialogProfile = null
-                if (interactionEnabled && profile.profileIndex != activeProfileIndex) {
-                    onProfileSelected(profile)
-                }
-            },
-            onDismiss = { pinDialogProfile = null },
-        )
+    pinDialogTarget?.let { target ->
+        key(target) {
+            PinEntryDialog(
+                profileName = target.profile.name,
+                onVerify = { pin -> ProfileRepository.verifyPin(target, pin) },
+                onVerified = {
+                    if (pinDialogTarget === target && target.isCurrent() &&
+                        interactionEnabled && target.profile.profileIndex != activeProfileIndex
+                    ) {
+                        pinDialogTarget = null
+                        if (onVerifiedProfileSelected != null) {
+                            onVerifiedProfileSelected(target.profile, target::isCurrent)
+                        } else {
+                            onProfileSelected(target.profile)
+                        }
+                    } else if (pinDialogTarget === target) {
+                        pinDialogTarget = null
+                    }
+                },
+                onDismiss = { if (pinDialogTarget === target) pinDialogTarget = null },
+            )
+        }
     }
 }
 

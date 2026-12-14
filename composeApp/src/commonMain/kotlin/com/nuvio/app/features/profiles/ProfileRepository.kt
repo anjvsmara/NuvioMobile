@@ -423,10 +423,20 @@ object ProfileRepository {
         }
     }
 
-    suspend fun verifyPin(profileIndex: Int, pin: String): PinVerifyResult {
+    suspend fun verifyPin(profileIndex: Int, pin: String): PinVerifyResult =
+        verifyPin(profileIndex, pin, expected = null)
+
+    internal suspend fun verifyPin(target: ProfileEntryTarget, pin: String): PinVerifyResult {
+        if (!target.isCurrent()) return PinVerifyResult(unlocked = false)
+        return verifyPin(target.profile.profileIndex, pin, expected = target.profile)
+            .takeIf { target.isCurrent() } ?: PinVerifyResult(unlocked = false)
+    }
+
+    private suspend fun verifyPin(profileIndex: Int, pin: String, expected: NuvioProfile?): PinVerifyResult {
         val denied = PinVerifyResult(unlocked = false)
         val snapshot = _state.value
         val profile = snapshot.profiles.singleOrNull { it.profileIndex == profileIndex } ?: return denied
+        if (expected != null && profile != expected) return denied
         val owner = loadedCacheForUserId ?: return denied
         val auth = AuthRepository.state.value
         val backend = ServerConfigurationRepository.active.value
