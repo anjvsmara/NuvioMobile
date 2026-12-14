@@ -157,6 +157,9 @@ import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.player.SubtitleLanguageOption
 import com.nuvio.app.features.player.prepareExternalPlayerLaunch
+import com.nuvio.app.features.player.isPercentOnlyResume
+import com.nuvio.app.features.player.percentOnlyResumeFraction
+import com.nuvio.app.features.player.playerResumePositionMs
 import com.nuvio.app.features.player.LockPlayerToLandscape
 import com.nuvio.app.features.player.HidePlayerSystemBars
 import com.nuvio.app.features.player.rememberExternalPlayerLauncher
@@ -935,6 +938,15 @@ internal fun MainAppContent(
                 ?.let(WatchProgressRepository::progressForVideo)
                 ?.takeIf { it.isResumable }
 
+            val readyResumeEntry = if (!playerSettingsUiState.externalPlayerEnabled && resumeEntry?.isPercentOnlyResume() == true) {
+                WatchProgressRepository.progressForResumeInReadyProfile(
+                    profileId = activePlaybackProfileId,
+                    videoId = item.videoId,
+                    parentMetaId = item.parentMetaId,
+                    seasonNumber = item.seasonNumber,
+                    episodeNumber = item.episodeNumber,
+                )
+            } else null
             val playerLaunch = PlayerLaunch(
                 profileId = activePlaybackProfileId,
                 title = item.title,
@@ -958,7 +970,9 @@ internal fun MainAppContent(
                 videoId = item.videoId,
                 parentMetaId = item.parentMetaId,
                 parentMetaType = item.parentMetaType,
-                initialPositionMs = resumeEntry?.lastPositionMs?.takeIf { it > 0L } ?: 0L,
+                initialPositionMs = if (readyResumeEntry != null && readyResumeEntry == resumeEntry) {
+                    readyResumeEntry.playerResumePositionMs
+                } else resumeEntry?.lastPositionMs?.takeIf { it > 0L } ?: 0L,
                 initialProgressFraction = resumeEntry?.progressFraction?.takeIf { it > 0f },
             )
             if (playerSettingsUiState.externalPlayerEnabled) {
@@ -1154,8 +1168,19 @@ internal fun MainAppContent(
             )
         }
 
+        // Only title details supply this callback; non-null resume positions originate from progress rows.
+        // Party and server positions do not use this conversion.
         val onPlay: ContentPlayAction =
             { type, videoId, parentMetaId, parentMetaType, title, logo, poster, background, seasonNumber, episodeNumber, episodeTitle, episodeThumbnail, pauseDescription, resumePositionMs ->
+                val resumeFraction = if (!playerSettingsUiState.externalPlayerEnabled && resumePositionMs != null) {
+                    WatchProgressRepository.progressForResumeInReadyProfile(
+                        profileId = activePlaybackProfileId,
+                        videoId = videoId,
+                        parentMetaId = parentMetaId,
+                        seasonNumber = seasonNumber,
+                        episodeNumber = episodeNumber,
+                    ).percentOnlyResumeFraction(resumePositionMs)
+                } else null
                 launchPlaybackWithDownloadPreference(
                     type = type,
                     videoId = videoId,
@@ -1170,8 +1195,8 @@ internal fun MainAppContent(
                     episodeTitle = episodeTitle,
                     episodeThumbnail = episodeThumbnail,
                     pauseDescription = pauseDescription,
-                    resumePositionMs = resumePositionMs,
-                    resumeProgressFraction = null,
+                    resumePositionMs = if (resumeFraction != null) 0L else resumePositionMs,
+                    resumeProgressFraction = resumeFraction,
                     manualSelection = false,
                     startFromBeginning = false,
                 )

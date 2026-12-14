@@ -22,6 +22,7 @@ import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
 import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.WatchProgressSource
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.tracking.effectiveWatchProgressSource
 import com.nuvio.app.features.tracking.providerId
 import com.nuvio.app.features.watching.application.WatchingActions
@@ -1279,6 +1280,39 @@ object WatchProgressRepository {
         publish()
         persist()
         pushDeleteToServer(entriesToRemove)
+    }
+
+    /** Read only the already-published progress for this ready profile; no loading or mutation. */
+    internal fun progressForResumeInReadyProfile(
+        profileId: Int,
+        videoId: String,
+        parentMetaId: String,
+        seasonNumber: Int?,
+        episodeNumber: Int?,
+    ): WatchProgressEntry? {
+        val selection = CalendarRuntimeRepository.selection.value ?: return null
+        if (selection.profileId != profileId || !CalendarRuntimeRepository.isReady(selection) ||
+            !hasLoaded || currentProfileId != profileId
+        ) return null
+        val generation = profileGeneration
+        val source = activeSource
+        if (source != WatchProgressSource.SIMKL && source != WatchProgressSource.MDBLIST) return null
+        val snapshot = _uiState.value
+        if (snapshot.source != source || !snapshot.hasLoadedRemoteProgress) return null
+        val entry = snapshot.entries.resolveProgressForVideo(
+            videoId = videoId,
+            parentMetaId = parentMetaId,
+            seasonNumber = seasonNumber,
+            episodeNumber = episodeNumber,
+        ) ?: return null
+        if (!isActiveMetadataTarget(profileId, generation, source) ||
+            snapshot !== _uiState.value || !CalendarRuntimeRepository.isReady(selection) ||
+            entry.trackingProviderId != source.providerId?.storageId
+        ) return null
+        return entry.takeIf {
+            it.isResumable && it.parentMetaId == parentMetaId &&
+                it.seasonNumber == seasonNumber && it.episodeNumber == episodeNumber
+        }
     }
 
     fun progressForVideo(

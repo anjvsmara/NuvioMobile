@@ -809,6 +809,7 @@ fun MetaDetailsScreen(
                     heroTrailerPlaybackEnabled,
                     heroTrailerCandidate?.id,
                     heroTrailerCandidate?.key,
+                    heroTrailerCandidate?.url,
                     deferredMetaWorkAllowed,
                 ) {
                     heroTrailerPlaybackSource = null
@@ -817,7 +818,9 @@ fun MetaDetailsScreen(
                     if (!deferredMetaWorkAllowed || !heroTrailerPlaybackEnabled || heroTrailerCandidate == null) {
                         return@LaunchedEffect
                     }
-                    val resolvedSource = runCatching {
+                    val resolvedSource = heroTrailerCandidate.url?.let { url ->
+                        TrailerPlaybackSource(videoUrl = url)
+                    } ?: runCatching {
                         TrailerPlaybackResolver.resolveFromYouTubeUrl(heroTrailerCandidate.youtubePlaybackUrl())
                     }.getOrNull()
                     if (resolvedSource == null) {
@@ -834,9 +837,15 @@ fun MetaDetailsScreen(
                 }
                 val resolveTrailer: (MetaTrailer) -> Unit = remember(meta.id, inAppTrailerPlaybackEnabled, uriHandler) {
                     { trailer ->
-                        val youtubeUrl = trailer.youtubePlaybackUrl()
+                        val playbackUrl = trailer.url ?: trailer.youtubePlaybackUrl()
                         if (!inAppTrailerPlaybackEnabled) {
-                            runCatching { uriHandler.openUri(youtubeUrl) }
+                            runCatching { uriHandler.openUri(playbackUrl) }
+                        } else if (trailer.url != null) {
+                            trailerRequestToken += 1
+                            selectedTrailer = trailer
+                            trailerPlaybackSource = TrailerPlaybackSource(videoUrl = trailer.url)
+                            trailerErrorMessage = null
+                            trailerLoading = false
                         } else {
                             selectedTrailer = trailer
                             trailerPlaybackSource = null
@@ -846,7 +855,7 @@ fun MetaDetailsScreen(
                             val currentRequestToken = trailerRequestToken
                             trailerScope.launch {
                                 val resolvedSource = runCatching {
-                                    TrailerPlaybackResolver.resolveFromYouTubeUrl(youtubeUrl)
+                                    TrailerPlaybackResolver.resolveFromYouTubeUrl(playbackUrl)
                                 }.getOrNull()
                                 if (currentRequestToken != trailerRequestToken) {
                                     return@launch
@@ -2821,6 +2830,7 @@ private fun ConfiguredMetaSections(
                 if (hasTrailersSection) {
                     DetailTrailersSection(
                         trailers = meta.trailers,
+                        fallbackThumbnail = meta.background ?: meta.poster,
                         onTrailerClick = onTrailerClick,
                         showHeader = showHeader,
                         horizontalScrollPadding = horizontalScrollPadding,
