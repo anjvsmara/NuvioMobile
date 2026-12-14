@@ -53,6 +53,25 @@ class ScopedLibraryMembershipLookupTest {
     }
 
     @Test
+    fun posterVisibilityDoesNotChangeDetailMembership() {
+        var admitted = true
+        var badgeEnabled = true
+        val detail = guardedLibraryMembershipLookup(LibraryMembershipLookup { id, type ->
+            id == "fixture" && type == "series"
+        }) { admitted }
+        val poster = posterLibraryMembershipLookup(detail) { badgeEnabled }
+        assertTrue(detail.contains("fixture", "series"))
+        assertTrue(poster.contains("fixture", "series"))
+        badgeEnabled = false
+        assertTrue(detail.contains("fixture", "series"))
+        assertFalse(poster.contains("fixture", "series"))
+        admitted = false
+        badgeEnabled = true
+        assertFalse(detail.contains("fixture", "series"))
+        assertFalse(poster.contains("fixture", "series"))
+    }
+
+    @Test
     fun posterPreferenceDefaultsOnLikeUpstream() {
         assertTrue(PosterCardStyleUiState().showLibraryBadge)
         assertFalse(PosterCardStyleUiState().copy(showLibraryBadge = false).showLibraryBadge)

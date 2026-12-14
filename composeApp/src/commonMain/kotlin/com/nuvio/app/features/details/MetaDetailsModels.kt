@@ -1,6 +1,8 @@
 package com.nuvio.app.features.details
 
 import com.nuvio.app.features.home.MetaPreview
+import com.nuvio.app.features.addons.AddonManifest
+import com.nuvio.app.features.calendar.CalendarSelection
 import com.nuvio.app.features.streams.StreamItem
 
 data class MetaDetails(
@@ -40,6 +42,15 @@ data class MetaDetails(
     val links: List<MetaLink> = emptyList(),
     val seasonPosters: Map<Int, String> = emptyMap(),
     val videos: List<MetaVideo> = emptyList(),
+    internal val embeddedMetadataOrigin: EmbeddedMetadataOrigin? = null,
+)
+
+/** In-memory provenance only; deliberately not a data class or serialized value. */
+class EmbeddedMetadataOrigin internal constructor(
+    internal val selection: CalendarSelection,
+    internal val manifest: AddonManifest,
+    internal val type: String,
+    internal val lookupId: String,
 )
 
 enum class MoreLikeThisSource {

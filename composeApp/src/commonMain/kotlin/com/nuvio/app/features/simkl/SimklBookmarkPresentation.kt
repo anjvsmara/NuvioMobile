@@ -5,6 +5,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nuvio.app.core.ui.PosterCardStyleRepository
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
@@ -24,13 +25,17 @@ import kotlinx.coroutines.CancellationException
 internal fun rememberSimklBookmarkLookup(
     selection: CalendarSelection?,
     enabled: Boolean,
+    isPresentationRequested: () -> Boolean = { PosterCardStyleRepository.uiState.value.showLibraryBadge },
 ): LibraryMembershipLookup {
+    val presentationRequested = rememberUpdatedState(isPresentationRequested)
     val session = SimklAuthRepository.bookmarkSession.collectAsStateWithLifecycle().value
     val sync = SimklSyncRepository.state.collectAsStateWithLifecycle().value
     val auth = SimklAuthRepository.uiState.collectAsStateWithLifecycle().value
     val preference = TrackingSettingsRepository.uiState.collectAsStateWithLifecycle().value.simklAnimeIdPreference
-    val proofState = remember(selection, session, enabled) { mutableStateOf<SimklBookmarkEvidence?>(null) }
-    val attempted = remember(selection, session, enabled) { mutableStateOf<Pair<Long?, String?>?>(null) }
+    // Retain only same-selection/session evidence across presentation-demand changes.
+    // Live admission below still denies reads when neither presentation is requested.
+    val proofState = remember(selection, session) { mutableStateOf<SimklBookmarkEvidence?>(null) }
+    val attempted = remember(selection, session) { mutableStateOf<Pair<Long?, String?>?>(null) }
     DisposableEffect(proofState) {
         onDispose { proofState.value = null }
     }
@@ -42,10 +47,10 @@ internal fun rememberSimklBookmarkLookup(
             SimklAuthRepository.isBookmarkSessionCurrent(session) &&
             TrackingSettingsRepository.uiState.value.librarySourceMode == LibrarySourceMode.SIMKL &&
             library.sourceMode == LibrarySourceMode.SIMKL && library.isLoaded &&
-            PosterCardStyleRepository.uiState.value.showLibraryBadge
+            presentationRequested.value()
     }
 
-    LaunchedEffect(proofState, sync.hasLoaded, sync.isLoading, sync.errorMessage, sync.snapshot.lastCheckedAtEpochMs, sync.snapshot.watermark) {
+    LaunchedEffect(proofState, enabled, sync.hasLoaded, sync.isLoading, sync.errorMessage, sync.snapshot.lastCheckedAtEpochMs, sync.snapshot.watermark) {
         if (selection == null || session == null || !scopeCurrent() ||
             !sync.hasLoaded || sync.isLoading || sync.errorMessage != null
         ) return@LaunchedEffect
@@ -76,6 +81,7 @@ internal fun rememberSimklBookmarkLookup(
                 selection, session, verified.first, verified.second, observed.entries, observed.watermark,
             )
         } catch (error: CancellationException) {
+            if (attempted.value == attempt && proofState.value == null) attempted.value = null
             throw error
         } catch (_: Exception) {
             // Presentation failure must not change auth/sync state or block navigation.
@@ -83,7 +89,7 @@ internal fun rememberSimklBookmarkLookup(
     }
 
     val proof = proofState.value
-    return remember(proofState, proof, sync, auth, preference) {
+    return remember(proofState, proof, sync, auth, preference, enabled) {
         if (proof == null || session == null || !scopeCurrent() ||
             !proof.accepts(selection, session, sync) ||
             !SimklAuthRepository.isBookmarkSessionCurrent(session, proof.accountId)

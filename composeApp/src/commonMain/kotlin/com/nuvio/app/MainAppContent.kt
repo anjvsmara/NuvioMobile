@@ -123,6 +123,8 @@ import com.nuvio.app.features.home.components.shouldBlurContinueWatchingArtwork
 import com.nuvio.app.features.library.LibraryItem
 import com.nuvio.app.features.library.LibraryMembershipLookup
 import com.nuvio.app.features.library.LocalLibraryMembershipLookup
+import com.nuvio.app.features.library.LocalDetailLibraryMembershipLookup
+import com.nuvio.app.features.library.posterLibraryMembershipLookup
 import com.nuvio.app.features.library.guardedLibraryMembershipLookup
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.library.LibrarySection
@@ -329,18 +331,20 @@ internal fun MainAppContent(
         val aniListBadgeAuth = AniListTracker.authState.collectAsStateWithLifecycle().value
         val simklBookmarkLookup = rememberSimklBookmarkLookup(
             selection = libraryBadgeSelection,
-            enabled = showLibraryBadge && requestedLibrarySourceForBadge == LibrarySourceMode.SIMKL &&
+            enabled = (showLibraryBadge || currentRoute is DetailRoute) &&
+                requestedLibrarySourceForBadge == LibrarySourceMode.SIMKL &&
                 libraryBadgeState.sourceMode == LibrarySourceMode.SIMKL && libraryBadgeState.isLoaded,
+            isPresentationRequested = {
+                PosterCardStyleRepository.uiState.value.showLibraryBadge || navBackStack.lastOrNull() is DetailRoute
+            },
         )
-        val libraryMembershipLookup = remember(
-            libraryBadgeState, libraryBadgeSelection, requestedLibrarySourceForBadge, showLibraryBadge,
+        val detailLibraryMembershipLookup = remember(
+            libraryBadgeState, libraryBadgeSelection, requestedLibrarySourceForBadge,
             aniListBadgeEvidence, aniListBadgeState, aniListBadgeAuth, simklBookmarkLookup,
         ) {
-            if (showLibraryBadge && libraryBadgeSelection != null && requestedLibrarySourceForBadge == LibrarySourceMode.LOCAL) {
-                guardedLibraryMembershipLookup(
-                    LibraryRepository.membershipLookup(libraryBadgeSelection, libraryBadgeState),
-                ) { PosterCardStyleRepository.uiState.value.showLibraryBadge }
-            } else if (showLibraryBadge && libraryBadgeSelection != null &&
+            if (libraryBadgeSelection != null && requestedLibrarySourceForBadge == LibrarySourceMode.LOCAL) {
+                LibraryRepository.membershipLookup(libraryBadgeSelection, libraryBadgeState)
+            } else if (libraryBadgeSelection != null &&
                 requestedLibrarySourceForBadge == LibrarySourceMode.ANILIST &&
                 libraryBadgeState.sourceMode == LibrarySourceMode.ANILIST && libraryBadgeState.isLoaded
             ) {
@@ -349,22 +353,32 @@ internal fun MainAppContent(
                 ) {
                     CalendarRuntimeRepository.isReady(libraryBadgeSelection) &&
                         TrackingSettingsRepository.uiState.value.librarySourceMode == LibrarySourceMode.ANILIST &&
-                        LibraryRepository.uiState.value === libraryBadgeState &&
-                        PosterCardStyleRepository.uiState.value.showLibraryBadge
+                        LibraryRepository.uiState.value === libraryBadgeState
                 }
-            } else if (showLibraryBadge && libraryBadgeSelection != null &&
+            } else if (libraryBadgeSelection != null &&
                 requestedLibrarySourceForBadge == LibrarySourceMode.SIMKL &&
                 libraryBadgeState.sourceMode == LibrarySourceMode.SIMKL && libraryBadgeState.isLoaded
             ) {
                 guardedLibraryMembershipLookup(simklBookmarkLookup) {
                     CalendarRuntimeRepository.isReady(libraryBadgeSelection) &&
                         TrackingSettingsRepository.uiState.value.librarySourceMode == LibrarySourceMode.SIMKL &&
-                        LibraryRepository.uiState.value === libraryBadgeState &&
-                        PosterCardStyleRepository.uiState.value.showLibraryBadge
+                        LibraryRepository.uiState.value === libraryBadgeState
                 }
-            } else {
+            } else if (requestedLibrarySourceForBadge in setOf(
+                    LibrarySourceMode.LOCAL, LibrarySourceMode.ANILIST, LibrarySourceMode.SIMKL,
+                )
+            ) {
                 LibraryMembershipLookup.NONE
+            } else {
+                null
             }
+        }
+        val libraryMembershipLookup = remember(detailLibraryMembershipLookup, showLibraryBadge) {
+            if (showLibraryBadge) {
+                posterLibraryMembershipLookup(detailLibraryMembershipLookup) {
+                    PosterCardStyleRepository.uiState.value.showLibraryBadge
+                }
+            } else LibraryMembershipLookup.NONE
         }
         val authState by AuthRepository.state.collectAsStateWithLifecycle()
         val openPosterActions: (PosterActionTarget) -> Unit = { target ->
@@ -1406,6 +1420,7 @@ internal fun MainAppContent(
                     LocalNativeNavigationBarHidden provides (currentRoute?.hidesNavigationBar == true),
                     LocalVerticalBarPadding provides if (drawsUnderVerticalBar) verticalBarPadding else PaddingValues(),
                     LocalLibraryMembershipLookup provides libraryMembershipLookup,
+                    LocalDetailLibraryMembershipLookup provides detailLibraryMembershipLookup,
                 ) {
                 NavDisplay(
                     backStack = navBackStack,

@@ -80,6 +80,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,6 +154,7 @@ import com.nuvio.app.features.details.components.TrailerPlayerPopup
 import com.nuvio.app.features.home.MetaPreview
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
+import com.nuvio.app.features.library.LocalDetailLibraryMembershipLookup
 import com.nuvio.app.features.library.PendingTrackingMembershipRemoval
 import com.nuvio.app.features.library.TrackingMembershipRemovalConfirmationHost
 import com.nuvio.app.features.library.executeTrackingMembershipOperation
@@ -569,7 +571,8 @@ fun MetaDetailsScreen(
                 val meta = displayedMeta
                 val metaPreview = remember(meta) { meta.toMetaPreview() }
                 val todayIsoDate = CurrentDateProvider.todayIsoDate()
-                val isSaved = remember(
+                val detailMembership = LocalDetailLibraryMembershipLookup.current
+                val isSaved = detailMembership?.contains(meta.id, meta.type) ?: remember(
                     libraryUiState.items,
                     libraryUiState.sections,
                     libraryUiState.sourceMode,
@@ -1156,6 +1159,7 @@ fun MetaDetailsScreen(
                     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                     val episodeToolbarTop = (statusTop - 6.dp).coerceAtLeast(statusTop * 0.8f) + 56.dp
                     val episodeToolbarTopPx = with(density) { episodeToolbarTop.roundToPx() }
+                    val listEpisodeScrollOffset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() + 8.dp.roundToPx() }
                     val listToolbarPinned by remember(listState, episodeToolbarTopPx, currentEpisodeListSeason) {
                         derivedStateOf {
                             val visible = listState.layoutInfo.visibleItemsInfo
@@ -1187,7 +1191,7 @@ fun MetaDetailsScreen(
                             } else if (anchor != null && target >= 0) {
                                 detailsScope.launch {
                                     val destination = anchor + target
-                                    val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                                    val offset = listEpisodeScrollOffset
                                     val distance = destination - listState.firstVisibleItemIndex
                                     if (kotlin.math.abs(distance) > 8) {
                                         listState.scrollToItem((destination - if (distance > 0) 2 else -2).coerceIn(0, listState.layoutInfo.totalItemsCount - 1))
@@ -1202,7 +1206,7 @@ fun MetaDetailsScreen(
                         if (season != currentEpisodeListSeason) return@LaunchedEffect
                         val target = sortedNavigationEpisodes.indexOf(video)
                         if (target >= 0) {
-                            val offset = -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                            val offset = listEpisodeScrollOffset
                             // Explicitly override the old season's lazy-list key anchoring on remeasure.
                             listState.requestScrollToItem(anchor + target, offset)
                         }
@@ -1218,7 +1222,7 @@ fun MetaDetailsScreen(
                     val focusScrollOffset = if (horizontalEpisodes) {
                         -episodeToolbarTopPx
                     } else {
-                        -episodeToolbarTopPx - with(density) { 56.dp.roundToPx() }
+                        listEpisodeScrollOffset
                     }
                     LaunchedEffect(
                         listState, focusedEpisode, episodeSectionIndex, focusedRowIndex, horizontalEpisodes,
@@ -1705,7 +1709,7 @@ fun MetaDetailsScreen(
                                     contentMaxWidth = if (isTablet && !useTabletLayout) contentMaxWidth else Dp.Unspecified,
                                     bottomPadding = 0.dp,
                                 ) {
-                                    renderEpisodeToolbar(Modifier, Color.Transparent)
+                                    renderEpisodeToolbar(Modifier.testTag("extra_pinned_episode_toolbar"), Color.Transparent)
                                 }
                                 // A bottom-only shadow avoids introducing a new seam
                                 // between the two adjoining header surfaces.
@@ -2537,7 +2541,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                 horizontalPadding = contentHorizontalPadding,
                 contentMaxWidth = contentMaxWidth,
                 bottomPadding = if (index == episodes.lastIndex) 20.dp else 12.dp,
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem().testTag("extra_episode_row"),
             ) {
                 DetailSeriesListEpisode(
                     meta = meta,

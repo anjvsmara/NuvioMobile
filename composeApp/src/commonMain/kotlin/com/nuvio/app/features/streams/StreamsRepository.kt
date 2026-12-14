@@ -10,6 +10,7 @@ import com.nuvio.app.features.debrid.DirectDebridStreamPreparer
 import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.debrid.DebridStreamPresentation
 import com.nuvio.app.features.details.MetaDetailsRepository
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.player.PlayerSettingsRepository
 import com.nuvio.app.features.plugins.PluginRepository
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -20,6 +21,8 @@ import com.nuvio.app.features.usenet.UsenetPlayback
 import com.nuvio.app.features.usenet.UsenetRepository
 import com.nuvio.app.features.usenet.UsenetStreamSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +33,30 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.source_embedded
+import org.jetbrains.compose.resources.getString
+
+internal fun needsEmbeddedMetadataRefresh(
+    forceRefresh: Boolean,
+    alreadyRefreshed: Boolean,
+    hasEmbeddedStreams: Boolean,
+    sameRequestWasEmbedded: Boolean,
+): Boolean = forceRefresh && !alreadyRefreshed && (hasEmbeddedStreams || sameRequestWasEmbedded)
+
+internal fun streamStateWithoutCompatibleSources(
+    requestToken: String,
+    freshEmbedded: AddonStreamGroup?,
+    refreshedEmbedded: Boolean,
+): StreamsUiState = StreamsUiState(
+    requestToken = requestToken,
+    groups = listOfNotNull(freshEmbedded),
+    activeAddonIds = if (freshEmbedded != null) setOf(freshEmbedded.addonId) else emptySet(),
+    autoPlayDecided = true,
+    emptyStateReason = if (freshEmbedded != null) null else if (refreshedEmbedded)
+        StreamsEmptyStateReason.StreamFetchFailed else StreamsEmptyStateReason.NoCompatibleAddons,
+)
 
 object StreamsRepository {
     private val log = Logger.withTag("StreamsRepo")
@@ -88,7 +115,7 @@ object StreamsRepository {
         )
     }
 
-    private fun load(type: String, videoId: String, parentMetaId: String?, season: Int?, episode: Int?, manualSelection: Boolean, forceRefresh: Boolean) {
+    private fun load(type: String, videoId: String, parentMetaId: String?, season: Int?, episode: Int?, manualSelection: Boolean, forceRefresh: Boolean, refreshedEmbedded: List<StreamItem>? = null) {
         InAppLogger.emit(InAppLogLevel.Info, "Streams/Repository") { "Search type=$type id=$videoId season=$season episode=$episode forceRefresh=$forceRefresh" }
         val pluginUiState = if (AppFeaturePolicy.pluginsEnabled) {
             PluginRepository.initialize()
@@ -150,7 +177,7 @@ object StreamsRepository {
         val bingeGroupDirectFlow = !manualSelection &&
             persistedBingeGroup != null &&
             autoPlayMode == StreamAutoPlayMode.MANUAL
-        val isDirectAutoPlayFlow = isAutoPlayEnabled || bingeGroupDirectFlow
+        val isDirectAutoPlayFlow = (isAutoPlayEnabled || bingeGroupDirectFlow) && refreshedEmbedded == null
 
         if (isDirectAutoPlayFlow) {
             _uiState.value = StreamsUiState(
@@ -161,22 +188,48 @@ object StreamsRepository {
             )
         }
 
-        val embeddedStreams = MetaDetailsRepository.findEmbeddedStreams(videoId)
-        if (embeddedStreams.isNotEmpty()) {
+        val embeddedStreams = refreshedEmbedded ?: MetaDetailsRepository.findEmbeddedStreams(videoId)
+        val wasEmbedded = currentState.requestToken == requestToken && currentState.groups.any { it.addonId == "embedded" }
+        if (needsEmbeddedMetadataRefresh(forceRefresh, refreshedEmbedded != null, embeddedStreams.isNotEmpty(), wasEmbedded)) {
+            val selection = CalendarRuntimeRepository.selection.value
+            if (selection == null || !CalendarRuntimeRepository.isReady(selection)) {
+                _uiState.value = StreamsUiState(requestToken = requestToken, autoPlayDecided = true,
+                    emptyStateReason = StreamsEmptyStateReason.StreamFetchFailed)
+                return
+            }
+            _uiState.value = StreamsUiState(requestToken = requestToken, autoPlayDecided = true, isAnyLoading = true)
+            // The metadata cache is Main-owned. A cancelled or superseded refresh cannot publish.
+            val refreshJob = scope.launch(Dispatchers.Main, start = CoroutineStart.LAZY) {
+                val fresh = MetaDetailsRepository.refreshEmbeddedStreams(type, parentMetaId, videoId, season, episode)
+                if (activeJob !== currentCoroutineContext()[Job] || activeRequestKey != requestKey ||
+                    !CalendarRuntimeRepository.isReady(selection)
+                ) return@launch
+                InAppLogger.emit(InAppLogLevel.Info, "Streams/Repository") { "Embedded refresh count=${fresh?.size ?: 0} verified=${fresh != null}" }
+                load(type, videoId, parentMetaId, season, episode, manualSelection, forceRefresh = true,
+                    refreshedEmbedded = fresh.orEmpty())
+            }
+            activeJob = refreshJob
+            refreshJob.start()
+            return
+        }
+        val embeddedGroup = if (embeddedStreams.isNotEmpty()) {
             log.d { "Using ${embeddedStreams.size} embedded streams for type=$type id=$videoId" }
             val group = AddonStreamGroup(
-                addonName = embeddedStreams.first().addonName,
+                addonName = embeddedStreams.map { it.addonName }.distinct().singleOrNull()
+                    ?: runBlocking { getString(Res.string.source_embedded) },
                 addonId = "embedded",
                 streams = embeddedStreams,
                 isLoading = false,
             )
-            val presentedGroup = StreamBadgePresentation.apply(
+            StreamBadgePresentation.apply(
                 groups = listOf(group),
                 rules = streamBadgeRules,
             ).firstOrNull() ?: group
+        } else null
+        if (embeddedGroup != null && refreshedEmbedded == null) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
-                groups = listOf(presentedGroup),
+                groups = listOf(embeddedGroup),
                 autoPlayDecided = true,
                 activeAddonIds = setOf("embedded"),
                 isAnyLoading = false,
@@ -200,11 +253,11 @@ object StreamsRepository {
         // Built-in sources are searched on play, so a title can play even with no addon installed.
         val usenetSource = if (isNativeServerRequest) null else UsenetStreamSource.create(type, videoId, season, episode, parentMetaId)
 
-        if (installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
+        if (embeddedGroup == null && installedAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
             _uiState.value = StreamsUiState(
                 requestToken = requestToken,
                 isAnyLoading = false,
-                emptyStateReason = StreamsEmptyStateReason.NoAddonsInstalled,
+                emptyStateReason = if (refreshedEmbedded != null) StreamsEmptyStateReason.StreamFetchFailed else StreamsEmptyStateReason.NoAddonsInstalled,
                 autoPlayDecided = true,
             )
             return
@@ -226,12 +279,7 @@ object StreamsRepository {
         log.d { "Found ${streamAddons.size} addons for stream type=$type id=$videoId" }
 
         if (streamAddons.isEmpty() && pluginProviderGroups.isEmpty() && serverSources.isEmpty() && usenetSource == null) {
-            _uiState.value = StreamsUiState(
-                requestToken = requestToken,
-                isAnyLoading = false,
-                emptyStateReason = StreamsEmptyStateReason.NoCompatibleAddons,
-                autoPlayDecided = true,
-            )
+            _uiState.value = streamStateWithoutCompatibleSources(requestToken, embeddedGroup, refreshedEmbedded != null)
             return
         }
 
@@ -267,7 +315,7 @@ object StreamsRepository {
                 streams = emptyList(),
                 isLoading = true,
             )
-        } + serverSources.map { it.loadingGroup() } + listOfNotNull(usenetSource?.loadingGroup()),
+        } + serverSources.map { it.loadingGroup() } + listOfNotNull(usenetSource?.loadingGroup(), embeddedGroup),
             installedAddonOrder, preferredGroupIds)
         val isInitiallyLoading = initialGroups.any { it.isLoading }
         _uiState.value = StreamsUiState(

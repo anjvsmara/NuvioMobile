@@ -17,6 +17,33 @@ import kotlin.test.assertTrue
 
 class MetaDetailsParserTest {
     @Test
+    fun embeddedRefreshSelectsOnlyTheExactOrUniqueScopedEpisode() {
+        val first = MetaVideo(id = "fixture:1:1", title = "First", season = 1, episode = 1)
+        val second = MetaVideo(id = "fixture:1:2", title = "Second", season = 1, episode = 2)
+        val meta = MetaDetails(id = "fixture", type = "series", name = "Fixture", videos = listOf(first, second))
+        assertEquals(second, selectEmbeddedRefreshVideo(meta, "fixture", second.id, 1, 2))
+        assertEquals(second, selectEmbeddedRefreshVideo(meta, "fixture", "fixture:alias", 1, 2))
+        assertNull(selectEmbeddedRefreshVideo(meta, "other", "other:1:2", 1, 2))
+        assertNull(selectEmbeddedRefreshVideo(meta, "fixture", first.id, 1, 2))
+        assertNull(selectEmbeddedRefreshVideo(meta, "fixture", "fixture", null, null))
+        val ambiguous = meta.copy(videos = listOf(second, second.copy(id = "fixture:duplicate")))
+        assertNull(selectEmbeddedRefreshVideo(ambiguous, "fixture", "fixture:alias", 1, 2))
+        assertNull(selectEmbeddedRefreshVideo(meta.copy(videos = listOf(second, second)), "fixture", second.id, 1, 2))
+    }
+
+    @Test
+    fun embeddedLinkNameIsNotUsedAsAddonIdentity() {
+        val result = MetaDetailsParser.parse(
+            """{"meta":{"id":"fixture","type":"series","name":"Fixture","videos":[{"id":"fixture:1:1","title":"Episode","season":1,"episode":1,"streams":[{"name":"Link 4K","url":"https://example.invalid/video"},{"name":"Link HD","url":"https://example.invalid/other","streamData":{"addon":"Explicit provider"}}]}]}}""",
+            embeddedSourceName = "Metadata provider",
+        )
+        val streams = result.videos.single().streams
+        assertEquals(listOf("Link 4K", "Link HD"), streams.map { it.name })
+        assertEquals(listOf("Metadata provider", "Explicit provider"), streams.map { it.addonName })
+        assertTrue(streams.all { it.addonId == "embedded" })
+    }
+
+    @Test
     fun `parse preserves addon cast IDs through duplicate entries`() {
         val result = MetaDetailsParser.parse(
             """

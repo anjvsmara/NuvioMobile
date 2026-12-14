@@ -12,6 +12,16 @@ fun interface LibraryMembershipLookup {
 
 val LocalLibraryMembershipLookup = compositionLocalOf { LibraryMembershipLookup.NONE }
 
+// Null denotes a source without a scoped presentation lookup. NONE denotes fail-closed evidence.
+internal val LocalDetailLibraryMembershipLookup = compositionLocalOf<LibraryMembershipLookup?> { null }
+
+internal fun posterLibraryMembershipLookup(
+    lookup: LibraryMembershipLookup?,
+    isBadgeEnabled: () -> Boolean,
+): LibraryMembershipLookup = guardedLibraryMembershipLookup(
+    lookup ?: LibraryMembershipLookup.NONE, isBadgeEnabled,
+)
+
 /** Admission is checked before and after reading a captured membership snapshot. */
 internal fun guardedLibraryMembershipLookup(
     lookup: LibraryMembershipLookup,

@@ -7,6 +7,10 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -37,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "en-rUS-w393dp-h852dp-port-mdpi")
@@ -117,6 +122,12 @@ class NextUpEpisodeFocusTest {
 
         openDetails()
         compose.onNodeWithText(tappedTitle, substring = true).assertIsDisplayed()
+        val toolbar = compose.onNodeWithTag("extra_pinned_episode_toolbar", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val row = compose.onNode(hasTestTag("extra_episode_row") and hasAnyDescendant(hasText(tappedTitle, substring = true)),
+            useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        // This fixture runs at mdpi; allow one pixel for layout rounding.
+        assertTrue(row.top >= toolbar.bottom + 7f, "Focused episode overlaps or touches the pinned toolbar")
     }
 
     @Test

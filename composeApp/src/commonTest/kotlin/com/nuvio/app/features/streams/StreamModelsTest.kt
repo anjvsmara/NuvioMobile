@@ -7,6 +7,30 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class StreamModelsTest {
+    @Test
+    fun embeddedRefreshIsExplicitAndDoesNotLoop() {
+        assertFalse(needsEmbeddedMetadataRefresh(false, false, true, false))
+        assertFalse(needsEmbeddedMetadataRefresh(true, false, false, false))
+        assertTrue(needsEmbeddedMetadataRefresh(true, false, true, false))
+        assertTrue(needsEmbeddedMetadataRefresh(true, false, false, true))
+        assertFalse(needsEmbeddedMetadataRefresh(true, true, true, true))
+        assertFalse(needsEmbeddedMetadataRefresh(true, true, false, true))
+    }
+
+    @Test
+    fun embeddedOnlyRefreshRetainsFreshGroupAndNeverInventsOldResults() {
+        val fresh = AddonStreamGroup("Metadata provider", "embedded", listOf(stream(url = "https://example.invalid/fresh")))
+        val success = streamStateWithoutCompatibleSources("fixture", fresh, true)
+        assertEquals(listOf(fresh), success.groups)
+        assertEquals(setOf("embedded"), success.activeAddonIds)
+        assertNull(success.emptyStateReason)
+        assertFalse(success.isAnyLoading)
+        val failed = streamStateWithoutCompatibleSources("fixture", null, true)
+        assertTrue(failed.groups.isEmpty())
+        assertEquals(StreamsEmptyStateReason.StreamFetchFailed, failed.emptyStateReason)
+        assertEquals(StreamsEmptyStateReason.NoCompatibleAddons, streamStateWithoutCompatibleSources("fixture", null, false).emptyStateReason)
+    }
+
 
     private val hexHash = "0123456789abcdef0123456789abcdef01234567"
     private val base32Hash = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"

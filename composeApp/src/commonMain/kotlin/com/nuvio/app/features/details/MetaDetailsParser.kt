@@ -22,13 +22,15 @@ import org.jetbrains.compose.resources.getString
 internal object MetaDetailsParser {
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun parse(payload: String): MetaDetails {
+    fun parse(payload: String): MetaDetails = parse(payload, null)
+
+    internal fun parse(payload: String, embeddedSourceName: String?): MetaDetails {
         val root = json.parseToJsonElement(payload).asJsonObjectOrNull()
             ?: error("Expected top-level JSON object in response")
         val meta = root.extractMetaObject()
             ?: error("Response did not contain a valid meta object")
         val links = meta.links()
-        val videos = meta.videos()
+        val videos = meta.videos(embeddedSourceName)
 
         return MetaDetails(
             id = meta.requiredString("id"),
@@ -236,7 +238,7 @@ internal object MetaDetailsParser {
         return merged.values.toList()
     }
 
-    private fun JsonObject.videos(): List<MetaVideo> =
+    private fun JsonObject.videos(embeddedSourceName: String?): List<MetaVideo> =
         array("videos").mapNotNull { element ->
             val video = element as? JsonObject ?: return@mapNotNull null
             val id = video.string("id") ?: return@mapNotNull null
@@ -253,7 +255,7 @@ internal object MetaDetailsParser {
                 overview = video.string("overview") ?: video.string("description"),
                 runtime = parseRuntimeMinutes((video["runtime"] as? JsonPrimitive)?.contentOrNull),
                 rating = video.string("rating")?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 },
-                streams = video.embeddedStreams(),
+                streams = video.embeddedStreams(embeddedSourceName),
                 // Anime catalogs number episodes their own way and give the IMDb id and numbering
                 // beside them. Read leniently, so one addon's unusual form cannot fail the whole meta.
                 imdbId = (video["imdb_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
@@ -339,7 +341,7 @@ internal object MetaDetailsParser {
             )
         }
 
-    private fun JsonObject.embeddedStreams(): List<StreamItem> {
+    private fun JsonObject.embeddedStreams(embeddedSourceName: String?): List<StreamItem> {
         val arr = this["streams"] as? JsonArray ?: return emptyList()
         return arr.mapNotNull { element ->
             val obj = element as? JsonObject ?: return@mapNotNull null
@@ -353,8 +355,8 @@ internal object MetaDetailsParser {
                 ?.objectValue("proxyHeaders")
                 ?.toProxyHeaders()
             val streamData = obj["streamData"] as? JsonObject
-            val addonName = streamData?.string("addon")
-                ?: obj.string("name")
+            val addonName = streamData?.string("addon")?.takeIf(String::isNotBlank)
+                ?: embeddedSourceName?.takeIf(String::isNotBlank)
                 ?: runBlocking { getString(Res.string.source_embedded) }
             StreamItem(
                 name = obj.string("name"),

@@ -11,6 +11,8 @@ import com.nuvio.app.features.addons.fetchAddonResponseText
 import com.nuvio.app.core.poster.withCustomPosterUrls
 import com.nuvio.app.features.addons.supportsResource
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
+import com.nuvio.app.features.streams.StreamItem
 import com.nuvio.app.features.home.filterReleasedItems
 import com.nuvio.app.features.mdblist.MdbListMetadataService
 import com.nuvio.app.features.mdblist.MdbListSettingsRepository
@@ -331,6 +333,7 @@ object MetaDetailsRepository {
         includeMdbList: Boolean,
         caller: MetadataCaller,
     ): MetaDetails? {
+        val embeddedSelection = CalendarRuntimeRepository.selection.value
         val url = buildAddonResourceUrl(
             manifestUrl = manifest.transportUrl,
             resource = "meta",
@@ -344,7 +347,12 @@ object MetaDetailsRepository {
                 fetchAddonResponseText(url)
             }
             val result = PerformanceLog.measure("Metadata", caller.name, "parse") {
-                MetaDetailsParser.parse(payload)
+                val parsed = MetaDetailsParser.parse(payload, embeddedSourceName = manifest.name)
+                if (embeddedSelection != null && parsed.videos.any { it.streams.isNotEmpty() } &&
+                    CalendarRuntimeRepository.isReady(embeddedSelection) &&
+                    AddonRepository.uiState.value.addons.enabledAddons().any { it.manifest == manifest }
+                ) parsed.copy(embeddedMetadataOrigin = EmbeddedMetadataOrigin(embeddedSelection, manifest, type, id))
+                else parsed
             }
             val tmdbEnriched = withTimeoutOrNull(TMDB_ENRICH_TIMEOUT_MS) {
                 TmdbMetadataService.enrichMeta(
@@ -650,6 +658,40 @@ object MetaDetailsRepository {
     }
 
    
+    /** Refresh only the admitted originating metadata endpoint; never mutate the shared cache. */
+    internal suspend fun refreshEmbeddedStreams(
+        type: String,
+        parentMetaId: String?,
+        videoId: String,
+        season: Int?,
+        episode: Int?,
+    ): List<StreamItem>? {
+        val parentId = parentMetaId ?: videoId
+        val previous = peek(type, parentId) ?: return null
+        val origin = previous.embeddedMetadataOrigin ?: return null
+        val target = selectEmbeddedRefreshVideo(previous, parentId, videoId, season, episode) ?: return null
+        if (target.streams.isEmpty() || !target.available) return null
+        fun current(): Boolean = origin.type == type && previous.type == type &&
+            CalendarRuntimeRepository.isReady(origin.selection) &&
+            AddonRepository.uiState.value.addons.enabledAddons().any { it.manifest == origin.manifest }
+        if (!current()) return null
+        val fresh = try {
+            withTimeoutOrNull(FETCH_TIMEOUT_MS) {
+                val url = buildAddonResourceUrl(origin.manifest.transportUrl, "meta", origin.type, origin.lookupId)
+                val payload = fetchAddonResponseText(url, forceRefresh = true)
+                MetaDetailsParser.parse(payload, embeddedSourceName = origin.manifest.name)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        if (!current() || fresh.id != previous.id || fresh.type != previous.type) return null
+        return selectEmbeddedRefreshVideo(fresh, previous.id, target.id, target.season, target.episode)
+            ?.takeIf { it.id == target.id && it.season == target.season && it.episode == target.episode && it.available }
+            ?.streams
+    }
+
     fun findEmbeddedStreams(videoId: String): List<com.nuvio.app.features.streams.StreamItem> {
         val meta = _uiState.value.meta ?: return emptyList()
         val videosWithStreams = meta.videos.filter { it.streams.isNotEmpty() }
@@ -682,3 +724,22 @@ object MetaDetailsRepository {
         return emptyList()
     }
 }
+
+/** A scoped metadata snapshot has already been selected by the caller. Never flatten all episodes. */
+internal fun selectEmbeddedRefreshVideo(
+    meta: MetaDetails,
+    parentId: String,
+    videoId: String,
+    season: Int?,
+    episode: Int?,
+): MetaVideo? {
+    val exact = meta.videos.filter { it.id == videoId }
+    if (exact.isNotEmpty()) return exact.singleOrNull()?.takeIf {
+        (season == null || it.season == season) && (episode == null || it.episode == episode)
+    }
+    if (meta.id != parentId) return null
+    if (meta.type == "movie" && videoId == meta.id) return meta.videos.singleOrNull()
+    if (season == null || episode == null || !videoId.startsWith("$parentId:")) return null
+    return meta.videos.filter { it.season == season && it.episode == episode }.singleOrNull()
+}
+
