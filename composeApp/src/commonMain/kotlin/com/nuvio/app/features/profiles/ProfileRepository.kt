@@ -112,6 +112,7 @@ object ProfileRepository {
 
     fun ensureLoaded(userId: String) {
         if (loadedCacheForUserId == userId && _state.value.isLoaded) return
+        DownloadsRepository.invalidateTorrentProfileSelection()
         ProfileSettingsSync.beginProfileChange()
         CalendarRuntimeRepository.invalidate()
 
@@ -133,6 +134,7 @@ object ProfileRepository {
     }
 
     fun clearInMemory() {
+        DownloadsRepository.invalidateTorrentProfileSelection()
         ProfileSettingsSync.beginProfileChange()
         CalendarRuntimeRepository.invalidate()
         loadedCacheForUserId = null
@@ -394,6 +396,7 @@ object ProfileRepository {
 
     suspend fun deleteProfile(profileIndex: Int) {
         if (profileIndex == activeProfileIndex) {
+            DownloadsRepository.invalidateTorrentProfileSelection()
             ProfileSettingsSync.beginProfileChange()
             CalendarRuntimeRepository.invalidate()
         }
@@ -624,12 +627,14 @@ object ProfileRepository {
         if (previous?.profileIndex != next?.profileIndex || previous?.userId != next?.userId ||
             previous?.id != next?.id
         ) {
+            DownloadsRepository.invalidateTorrentProfileSelection()
             ProfileSettingsSync.beginProfileChange()
             CalendarRuntimeRepository.invalidate()
         }
     }
 
     private fun applyStoredPayload(stored: StoredProfilePayload) {
+        DownloadsRepository.invalidateTorrentProfileSelection()
         ProfileSettingsSync.beginProfileChange()
         CalendarRuntimeRepository.invalidate()
         val profiles = stored.profiles.sortedBy { it.profileIndex }

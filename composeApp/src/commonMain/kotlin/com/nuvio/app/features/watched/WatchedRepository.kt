@@ -12,6 +12,7 @@ import com.nuvio.app.features.watchprogress.buildPlaybackVideoId
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaVideo
 import com.nuvio.app.features.profiles.ProfilePreload
+import com.nuvio.app.features.profiles.ProfileEntryTarget
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.servers.ServerWatched
 import com.nuvio.app.features.tracking.TrackingProviderId
@@ -707,16 +708,11 @@ object WatchedRepository {
         contentType: String,
         season: Int?,
         episode: Int?,
-    ): String? = targetItems.entries.firstOrNull { (_, item) ->
-        item.id == contentId &&
-            watchedDeleteTypesCompatible(remoteType = contentType, localType = item.type) &&
-            item.season == season &&
-            item.episode == episode
-    }?.key
-
-    private fun watchedDeleteTypesCompatible(remoteType: String, localType: String): Boolean {
-        if (remoteType.equals(localType, ignoreCase = true)) return true
-        return remoteType.isEpisodicType(includeAnime = false) && localType.isEpisodicType(includeAnime = false)
+    ): String? {
+        val matches = targetItems.entries.filter { (_, item) ->
+            item.id == contentId && item.season == season && item.episode == episode
+        }
+        return selectWatchedDeleteAlias(contentType, matches.map { it.key to it.value.type })
     }
 
     private fun itemsForSourceSnapshot(source: WatchProgressSource): List<WatchedItem> =
@@ -772,7 +768,9 @@ object WatchedRepository {
         markWatched(listOf(item))
     }
 
-    fun markWatched(items: Collection<WatchedItem>) {
+    fun markWatched(items: Collection<WatchedItem>) = markWatched(items, mirrorAniList = true)
+
+    internal fun markWatched(items: Collection<WatchedItem>, mirrorAniList: Boolean) {
         items.filter { it.isEpisode }.map { it.id }.distinct().forEach {
             ContinueWatchingPreferencesRepository.removeDismissedNextUpKeysForContent(it)
         }
@@ -781,7 +779,7 @@ object WatchedRepository {
         } else {
             emptyList()
         }
-        markWatched(items = items, trackerHistorySync = WatchedTrackerHistorySync.Mirror)
+        markWatched(items = items, trackerHistorySync = WatchedTrackerHistorySync.Mirror, mirrorAniList = mirrorAniList)
         emitAddonWatchedEvents(changedItems, AddonLibraryAction.WATCHED)
     }
 
@@ -863,13 +861,15 @@ object WatchedRepository {
         )
     }
 
-    fun unmarkWatched(items: Collection<WatchedItem>) {
+    fun unmarkWatched(items: Collection<WatchedItem>) = unmarkWatched(items, mirrorAniList = true)
+
+    internal fun unmarkWatched(items: Collection<WatchedItem>, mirrorAniList: Boolean) {
         val changedItems = if (AddonEventDispatcher.hasEnabledAddonFor(ADDON_LIBRARY_RESOURCE)) {
             items.filter { isWatched(it.id, it.type, it.season, it.episode) }
         } else {
             emptyList()
         }
-        unmarkWatched(items = items, syncRemote = true)
+        unmarkWatched(items = items, syncRemote = true, mirrorAniList = mirrorAniList)
         emitAddonWatchedEvents(changedItems, AddonLibraryAction.UNWATCHED)
     }
 
@@ -971,12 +971,33 @@ object WatchedRepository {
         return keys.any(_fullyWatchedSeriesKeys.value::contains)
     }
 
+    internal fun usesEpisodicWatchedMutation(type: String): Boolean {
+        if (type.isEpisodicType(includeAnime = false)) return true
+        if (!type.isEpisodicType()) return false
+        ensureLoaded()
+        return episodicWatchedMutationAllowed(
+            type,
+            activeSource.providerId == TrackingProviderId.ANILIST ||
+                TrackingProviderRegistry.isAuthenticated(TrackingProviderId.ANILIST),
+        )
+    }
+
+    // Reuse the existing watched generation and profile snapshot for newly
+    // enabled anime continuations. A stale metadata result must not mutate.
+    internal fun captureAnimeWatchedAction(): (() -> Boolean)? {
+        if (!usesEpisodicWatchedMutation("anime")) return null
+        val operation = newRefreshOperation(ProfileRepository.activeProfileId) ?: return null
+        val profile = ProfileRepository.state.value.activeProfile ?: return null
+        val target = ProfileEntryTarget.capture(profile) ?: return null
+        return { target.isCurrent() && isActiveOperation(operation) && usesEpisodicWatchedMutation("anime") }
+    }
+
     fun reconcileSeriesWatchedState(
         meta: MetaDetails,
         todayIsoDate: String,
         isEpisodeCompleted: (com.nuvio.app.features.details.MetaVideo) -> Boolean = { false },
     ) {
-        if (!meta.type.isEpisodicType(includeAnime = false)) return
+        if (!usesEpisodicWatchedMutation(meta.type)) return
 
         ensureLoaded()
         val shouldMarkSeriesWatched = reconcileFullyWatchedSeriesState(
@@ -1020,7 +1041,7 @@ object WatchedRepository {
         },
         isEpisodeCompleted: (MetaVideo) -> Boolean = { false },
     ): Boolean {
-        if (!meta.type.isEpisodicType(includeAnime = false)) return false
+        if (!usesEpisodicWatchedMutation(meta.type)) return false
 
         val shouldMarkSeriesWatched = calculateFullyWatchedSeriesState(
             meta = meta,
@@ -1040,7 +1061,7 @@ object WatchedRepository {
         isEpisodeWatched: (MetaVideo) -> Boolean,
         isEpisodeCompleted: (MetaVideo) -> Boolean,
     ): Boolean {
-        if (!meta.type.isEpisodicType(includeAnime = false)) return false
+        if (!usesEpisodicWatchedMutation(meta.type)) return false
 
         ensureLoaded()
         return meta.hasWatchedAllMainSeasonEpisodes(todayIsoDate) { episode ->
@@ -1053,7 +1074,7 @@ object WatchedRepository {
         type: String,
         isFullyWatched: Boolean,
     ) {
-        if (!type.isEpisodicType(includeAnime = false)) return
+        if (!usesEpisodicWatchedMutation(type)) return
         ensureLoaded()
         updateFullyWatchedSeriesKey(
             key = watchedItemKey(type, id),

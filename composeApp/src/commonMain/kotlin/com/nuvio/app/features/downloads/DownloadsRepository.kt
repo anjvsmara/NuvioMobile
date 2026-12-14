@@ -50,6 +50,9 @@ object DownloadsRepository {
     private var quarantinedLegacyTorrentItems = emptyList<DownloadItem>()
     private var quarantinedScopedItems = emptyList<DownloadItem>()
     private var profileTransitionPending = false
+    // Consent settings are reloaded by explicit profile selection before
+    // this owner is eligible for a new torrent admission.
+    private var torrentReadyOwnerKey: String? = null
     private var hasLoaded = false
     private var nextDownloadOrdinal = 0L
 
@@ -97,6 +100,7 @@ object DownloadsRepository {
     internal fun beginProfileChange() {
         synchronized(repositoryLock) {
             profileTransitionPending = true
+            torrentReadyOwnerKey = null
             detachActiveObservers()
             loadedSelection = null
             quarantinedLegacyTorrentItems = emptyList()
@@ -112,6 +116,27 @@ object DownloadsRepository {
         synchronized(repositoryLock) {
             profileTransitionPending = false
             loadFromDisk()
+            torrentReadyOwnerKey = loadedSelection?.torrentOwnerKey?.takeIf { isReady() }
+        }
+    }
+
+    /** An implicit profile replacement must retire old permits even for A-B-A.
+     * Do not reload P2P consent from an unselected numeric slot. HTTP is unchanged.
+     */
+    internal fun invalidateTorrentProfileSelection() = synchronized(repositoryLock) {
+        torrentReadyOwnerKey = null
+        TorrentDownloadAdmission.revokeAll()
+        val torrentIds = activeHandles.filterValues { it.item.torrentSource != null }.keys.toList()
+        torrentIds.forEach(::cancelActiveHandle)
+        val items = _uiState.value.items
+        val paused = items.map {
+            if (it.torrentSource != null && it.status == DownloadStatus.Downloading) {
+                it.copy(status = DownloadStatus.Paused, errorMessage = null)
+            } else it
+        }
+        if (paused != items) {
+            _uiState.value = _uiState.value.copy(items = paused)
+            notifyLiveStatusPlatform()
         }
     }
 
@@ -148,6 +173,7 @@ object DownloadsRepository {
     fun clearLocalState() {
         synchronized(repositoryLock) {
             attempts.invalidateAll()
+            torrentReadyOwnerKey = null
             TorrentDownloadAdmission.revokeAll()
             val handles = activeHandles.values.map { it.handle } + detachedHandles.values
             activeHandles.clear()
@@ -682,7 +708,10 @@ object DownloadsRepository {
             Random.nextLong().toULong().toString(16).padStart(16, '0')
 
     private fun admitTorrent(selection: DownloadSelection, item: DownloadItem): Boolean {
-        if (!selection.isCurrent() || !torrentDownloadOwnsFile(selection.torrentOwnerKey, item.torrentOwnerKey, item.fileName)) return false
+        if (!selection.isCurrent() || selection.torrentOwnerKey == null ||
+            selection.torrentOwnerKey != torrentReadyOwnerKey ||
+            !torrentDownloadOwnsFile(selection.torrentOwnerKey, item.torrentOwnerKey, item.fileName)
+        ) return false
         P2pSettingsRepository.ensureLoaded()
         val settings = P2pSettingsRepository.uiState.value
         if (!P2pSettingsRepository.isVisible || !settings.p2pEnabled) return false

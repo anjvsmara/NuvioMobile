@@ -28,19 +28,22 @@ object WatchingActions {
     private val actionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     suspend fun togglePosterWatched(preview: MetaPreview) {
-        if (!preview.type.isEpisodicType(includeAnime = false)) {
+        if (!WatchedRepository.usesEpisodicWatchedMutation(preview.type)) {
             WatchedRepository.toggleWatched(preview.toWatchedItem(markedAtEpochMs = 0L))
             return
         }
 
+        val anime = preview.type.trim().equals("anime", ignoreCase = true)
+        val animeAction = if (anime) WatchedRepository.captureAnimeWatchedAction() ?: return else null
         val isCurrentlyWatched = WatchedRepository.isWatched(
             id = preview.id,
             type = preview.type,
         ) || WatchedRepository.isFullyWatchedSeries(id = preview.id, type = preview.type)
         val meta = MetaDetailsRepository.fetch(type = preview.type, id = preview.id, caller = MetadataCaller.Watched)
+        if (animeAction?.invoke() == false) return
         if (meta == null) {
             if (isCurrentlyWatched) {
-                WatchedRepository.unmarkWatched(preview.toWatchedItem(markedAtEpochMs = 0L))
+                WatchedRepository.unmarkWatched(listOf(preview.toWatchedItem(markedAtEpochMs = 0L)), mirrorAniList = !anime)
                 WatchedRepository.updateFullyWatchedSeries(
                     id = preview.id,
                     type = preview.type,
@@ -50,11 +53,12 @@ object WatchingActions {
             return
         }
 
+        if (anime && !meta.type.isEpisodicType()) return
         val todayIsoDate = CurrentDateProvider.todayIsoDate()
         val releasedMainEpisodes = meta.releasedMainSeasonEpisodes(todayIsoDate)
         if (releasedMainEpisodes.isEmpty()) {
             if (isCurrentlyWatched) {
-                WatchedRepository.unmarkWatched(meta.toSeriesWatchedItem())
+                WatchedRepository.unmarkWatched(listOf(meta.toSeriesWatchedItem()), mirrorAniList = !anime)
                 WatchedRepository.updateFullyWatchedSeries(
                     id = meta.id,
                     type = meta.type,
@@ -69,7 +73,7 @@ object WatchingActions {
         }
 
         if (isCurrentlyWatched) {
-            WatchedRepository.unmarkWatched(seriesItems)
+            WatchedRepository.unmarkWatched(seriesItems, mirrorAniList = !anime)
             WatchProgressRepository.clearProgress(
                 videoIds = releasedMainEpisodes.map(meta::episodePlaybackId),
                 parentMetaId = meta.id,
@@ -80,7 +84,7 @@ object WatchingActions {
                 isFullyWatched = false,
             )
         } else {
-            WatchedRepository.markWatched(seriesItems)
+            WatchedRepository.markWatched(seriesItems, mirrorAniList = !anime)
             WatchedRepository.updateFullyWatchedSeries(
                 id = meta.id,
                 type = meta.type,
@@ -143,7 +147,7 @@ object WatchingActions {
         meta: MetaDetails,
         todayIsoDate: String = CurrentDateProvider.todayIsoDate(),
     ) {
-        if (!meta.type.isEpisodicType(includeAnime = false)) return
+        if (!WatchedRepository.usesEpisodicWatchedMutation(meta.type)) return
 
         WatchedRepository.reconcileSeriesWatchedState(
             meta = meta,
@@ -174,6 +178,8 @@ object WatchingActions {
         WatchedRepository.markWatchedFromPlaybackCompletion(watchedItem, syncRemote = syncRemote)
 
         if (!syncRemote || !entry.isEpisode) return
+        val anime = entry.parentMetaType.trim().equals("anime", ignoreCase = true)
+        val animeAction = if (anime) WatchedRepository.captureAnimeWatchedAction() ?: return else null
         actionScope.launch {
             val meta = runCatching {
                 MetaDetailsRepository.fetch(
@@ -183,6 +189,7 @@ object WatchingActions {
                 )
             }.getOrNull() ?: return@launch
 
+            if (animeAction?.invoke() == false) return@launch
             reconcileSeriesWatchedState(meta = meta)
         }
     }
@@ -194,10 +201,12 @@ object WatchingActions {
             videoId = item.videoId,
             parentMetaId = item.parentMetaId,
         )
-        if (!item.parentMetaType.isEpisodicType(includeAnime = false)) return
+        if (!WatchedRepository.usesEpisodicWatchedMutation(item.parentMetaType)) return
+        val anime = item.parentMetaType.trim().equals("anime", ignoreCase = true)
+        val animeAction = if (anime) WatchedRepository.captureAnimeWatchedAction() ?: return else null
         actionScope.launch {
             MetaDetailsRepository.fetch(type = item.parentMetaType, id = item.parentMetaId, caller = MetadataCaller.Watched)
-                ?.let { meta -> reconcileSeriesWatchedState(meta) }
+                ?.let { meta -> if (animeAction?.invoke() != false) reconcileSeriesWatchedState(meta) }
         }
     }
 
