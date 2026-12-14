@@ -29,7 +29,7 @@ class DownloadsTransferJobService : JobService() {
         val fileName = params.extras.getString(AndroidDownloadScheduler.FILE_NAME) ?: return false
         val generation = params.extras.getString(AndroidDownloadScheduler.GENERATION) ?: return false
         val transfer = scheduler.store.get(fileName)?.takeIf { it.generation == generation } ?: return false
-        if (!scheduler.isActive(transfer)) return false
+        if (!scheduler.canExecute(transfer)) return false
         DownloadsLiveStatusPlatform.initialize(this)
         setNotification(params, DownloadsLiveStatusPlatform.notificationId(transfer.item.id),
             DownloadsLiveStatusPlatform.buildNotification(this, transfer.item), JOB_END_NOTIFICATION_POLICY_REMOVE)
@@ -58,10 +58,10 @@ class DownloadsTransferJobService : JobService() {
         runs.remove(generation)?.cancel()
         val transfer = scheduler.store.get(fileName)?.takeIf { it.generation == generation } ?: return false
         if (params.stopReason == JobParameters.STOP_REASON_USER) {
-            scheduler.pause(fileName)
+            scheduler.pause(fileName, expectedGeneration = generation)
             return false
         }
-        return scheduler.isActive(transfer)
+        return scheduler.canExecute(transfer)
     }
 
     override fun onDestroy() {

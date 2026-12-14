@@ -15,7 +15,7 @@ class DownloadsTransferWorker(context: Context, parameters: WorkerParameters) : 
         val fileName = inputData.getString(AndroidDownloadScheduler.FILE_NAME) ?: return Result.failure()
         val generation = inputData.getString(AndroidDownloadScheduler.GENERATION) ?: return Result.failure()
         val transfer = scheduler.store.get(fileName)?.takeIf { it.generation == generation } ?: return Result.success()
-        if (!scheduler.isActive(transfer)) return Result.success()
+        if (!scheduler.canExecute(transfer)) return Result.success()
         DownloadsLiveStatusPlatform.initialize(applicationContext)
         try {
             if (AppFeaturePolicy.downloadForegroundServiceEnabled) {

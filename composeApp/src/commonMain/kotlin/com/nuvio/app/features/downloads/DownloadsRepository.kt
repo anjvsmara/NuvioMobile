@@ -4,6 +4,13 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfiguration
 import com.nuvio.app.core.network.ServerConfigurationRepository
+import com.nuvio.app.core.network.SupabaseProvider
+import com.nuvio.app.features.p2p.P2pSettingsRepository
+import com.nuvio.app.features.p2p.buildP2pMagnetUri
+import com.nuvio.app.features.p2p.canonicalP2pInfoHash
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import kotlin.random.Random
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.ProfilePinCrypto
 import com.nuvio.app.features.player.SubtitleRequestExtras
@@ -32,7 +39,9 @@ object DownloadsRepository {
 
     private val repositoryLock = SynchronizedObject()
     private val attempts = DownloadAttemptGate()
-    private data class ActiveHandle(val fileName: String, val handle: DownloadsTaskHandle)
+    private data class ActiveHandle(val item: DownloadItem, val handle: DownloadsTaskHandle) {
+        val fileName: String get() = item.fileName
+    }
     private val activeHandles = mutableMapOf<String, ActiveHandle>()
     // Android transfers can continue in the OS while their old UI observers
     // are detached. Retain their cancellation handles for account cleanup.
@@ -111,14 +120,22 @@ object DownloadsRepository {
         val handles = activeHandles.values.toList()
         activeHandles.clear()
         handles.forEach { active ->
-            active.handle.detach()
-            detachedHandles[active.fileName] = active.handle
+            if (active.item.torrentSource != null) {
+                TorrentDownloadAdmission.revoke(active.item)
+                active.handle.cancel()
+            } else {
+                active.handle.detach()
+                detachedHandles[active.fileName] = active.handle
+            }
         }
+        TorrentDownloadAdmission.revokeAll()
     }
 
     private fun cancelActiveHandle(downloadId: String) {
         attempts.retire(downloadId)
         val active = activeHandles.remove(downloadId)
+        val item = active?.item ?: _uiState.value.items.firstOrNull { it.id == downloadId }
+        item?.let(TorrentDownloadAdmission::revoke)
         active?.handle?.cancel()
         val fileName = active?.fileName ?: _uiState.value.items.firstOrNull { it.id == downloadId }?.fileName
         if (fileName != null) detachedHandles.remove(fileName)?.cancel()
@@ -131,6 +148,7 @@ object DownloadsRepository {
     fun clearLocalState() {
         synchronized(repositoryLock) {
             attempts.invalidateAll()
+            TorrentDownloadAdmission.revokeAll()
             val handles = activeHandles.values.map { it.handle } + detachedHandles.values
             activeHandles.clear()
             detachedHandles.clear()
@@ -192,7 +210,7 @@ object DownloadsRepository {
                 it.id == item.id && it.fileName == item.fileName && it.status == DownloadStatus.Completed
             } ?: return null
             val resolvedUri = DownloadsPlatformDownloader.resolveLocalFileUri(
-                localFileUri = currentItem.localFileUri,
+                localFileUri = currentItem.localFileUri.takeIf { currentItem.torrentSource == null },
                 destinationFileName = currentItem.fileName,
             ) ?: return null
 
@@ -233,13 +251,24 @@ object DownloadsRepository {
             ensureLoaded()
             if (!isReady()) return DownloadEnqueueResult.UnsupportedFormat
 
-            val sourceUrl = stream.playableDirectUrl
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
+            val directUrl = stream.playableDirectUrl?.trim()?.takeIf { it.isNotBlank() }
+            val selection = loadedSelection ?: return DownloadEnqueueResult.UnsupportedFormat
+            val torrentSource = if (directUrl == null) {
+                val infoHash = stream.p2pInfoHash ?: return DownloadEnqueueResult.MissingUrl
+                if (!DownloadsPlatformDownloader.supportsTorrentDownloads || !P2pSettingsRepository.isVisible ||
+                    selection.torrentOwnerKey == null
+                ) return DownloadEnqueueResult.UnsupportedFormat
+                P2pSettingsRepository.ensureLoaded()
+                if (!P2pSettingsRepository.uiState.value.p2pEnabled) return DownloadEnqueueResult.P2pDisabled
+                val canonical = runCatching { canonicalP2pInfoHash(infoHash) }.getOrNull()
+                    ?: return DownloadEnqueueResult.UnsupportedFormat
+                DownloadTorrentSource(canonical, stream.p2pFileIdx, stream.behaviorHints.filename, stream.p2pTrackers)
+            } else null
+            val sourceUrl = directUrl ?: torrentSource?.let { buildP2pMagnetUri(it.infoHash, it.trackers) }
                 ?: return DownloadEnqueueResult.MissingUrl
 
             // A ClearKey file would be stored encrypted, with no keys to play it back.
-            if (!sourceUrl.isSupportedDownloadUrl() || stream.behaviorHints.clearKeys != null) {
+            if ((torrentSource == null && !sourceUrl.isSupportedDownloadUrl()) || stream.behaviorHints.clearKeys != null) {
                 return DownloadEnqueueResult.UnsupportedFormat
             }
 
@@ -253,16 +282,8 @@ object DownloadsRepository {
             var replacedExisting = false
             val currentItems = _uiState.value.items.toMutableList()
             val existing = currentItems.firstOrNull { it.logicalContentKey == logicalKey }
-            if (existing != null) {
-                replacedExisting = true
-                cancelActiveHandle(existing.id)
-                DownloadsPlatformDownloader.removeFile(playableLocalFileUri(existing) ?: existing.localFileUri)
-                DownloadsPlatformDownloader.removePartialFile(existing.fileName)
-                currentItems.removeAll { it.id == existing.id }
-            }
-
-            val downloadId = nextDownloadId(now)
-            val fileName = buildFileName(
+            val downloadId = if (torrentSource == null) nextDownloadId(now) else newTorrentAttemptKey()
+            val baseFileName = buildFileName(
                 title = title,
                 seasonNumber = seasonNumber,
                 episodeNumber = episodeNumber,
@@ -272,6 +293,8 @@ object DownloadsRepository {
                 sourceFileName = stream.behaviorHints.filename,
                 downloadId = downloadId,
             )
+            val ownerKey = selection.torrentOwnerKey.takeIf { torrentSource != null }
+            val fileName = if (ownerKey == null) baseFileName else "td_${ownerKey}_$baseFileName"
 
             val item = DownloadItem(
                 id = downloadId,
@@ -292,8 +315,8 @@ object DownloadsRepository {
                 providerName = stream.addonName,
                 providerAddonId = stream.addonId,
                 sourceUrl = sourceUrl,
-                sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
-                sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+                sourceHeaders = if (torrentSource == null) sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request) else emptyMap(),
+                sourceResponseHeaders = if (torrentSource == null) sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response) else emptyMap(),
                 subtitleRequests = addonSubtitleRequests(
                     type = contentType,
                     videoId = videoId,
@@ -308,8 +331,23 @@ object DownloadsRepository {
                 errorMessage = null,
                 createdAtEpochMs = now,
                 updatedAtEpochMs = now,
+                torrentSource = torrentSource,
+                torrentOwnerKey = ownerKey,
+                torrentAttemptKey = torrentSource?.let { newTorrentAttemptKey() },
             )
+            if (torrentSource != null && !admitTorrent(selection, item)) return DownloadEnqueueResult.P2pDisabled
+            if (!isReady()) {
+                TorrentDownloadAdmission.revoke(item)
+                return DownloadEnqueueResult.UnsupportedFormat
+            }
 
+            if (existing != null) {
+                replacedExisting = true
+                cancelActiveHandle(existing.id)
+                DownloadsPlatformDownloader.removeFile(playableLocalFileUri(existing) ?: existing.localFileUri.takeIf { existing.torrentSource == null })
+                DownloadsPlatformDownloader.removePartialFile(existing.fileName)
+                currentItems.removeAll { it.id == existing.id }
+            }
             currentItems.add(0, item)
             publish(currentItems)
             persist()
@@ -363,14 +401,19 @@ object DownloadsRepository {
             if (!isReady()) return
             val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
             if (item.status != DownloadStatus.Paused && item.status != DownloadStatus.Failed) return
-            if (item.torrentSource != null) return
+            val selection = loadedSelection ?: return
+            if (item.torrentSource != null && (!DownloadsPlatformDownloader.supportsTorrentDownloads ||
+                    !torrentDownloadOwnsFile(selection.torrentOwnerKey, item.torrentOwnerKey, item.fileName)
+                )) return
 
             val reset = item.copy(
                 status = DownloadStatus.Downloading,
                 errorMessage = null,
                 localFileUri = null,
                 updatedAtEpochMs = DownloadsClock.nowEpochMs(),
+                torrentAttemptKey = item.torrentSource?.let { newTorrentAttemptKey() },
             )
+            if (reset.torrentSource != null && !admitTorrent(selection, reset)) return
 
             replaceItem(reset)
             persist()
@@ -402,7 +445,7 @@ object DownloadsRepository {
             val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
 
             cancelActiveHandle(downloadId)
-            DownloadsPlatformDownloader.removeFile(playableLocalFileUri(item) ?: item.localFileUri)
+            DownloadsPlatformDownloader.removeFile(playableLocalFileUri(item) ?: item.localFileUri.takeIf { item.torrentSource == null })
             DownloadsPlatformDownloader.removePartialFile(item.fileName)
 
             publish(_uiState.value.items.filterNot { it.id == downloadId })
@@ -437,13 +480,11 @@ object DownloadsRepository {
         var shouldPersistNormalized = false
         val normalized = (legacyItems.filter { it.torrentSource == null } + ownedTorrents)
             .map { item ->
-                // The Beta 8 source model is staged, but its worker is not
-                // admitted until persistent owner/consent checks are implemented.
-                val statusNormalized = if (item.torrentSource != null) {
-                    if (item.status == DownloadStatus.Downloading) item.copy(status = DownloadStatus.Paused) else item
-                } else {
-                    DownloadsPlatformDownloader.restoreItem(item)
-                }
+                val restored = DownloadsPlatformDownloader.restoreItem(item)
+                // A restored torrent never grants a new process-local permit.
+                val statusNormalized = if (restored.torrentSource != null && restored.status == DownloadStatus.Downloading) {
+                    restored.copy(status = DownloadStatus.Paused, errorMessage = null)
+                } else restored
 
                 val localUriNormalized = normalizeCompletedLocalFileUri(statusNormalized)
                 if (localUriNormalized != item) {
@@ -471,7 +512,7 @@ object DownloadsRepository {
 
     private fun startDownload(item: DownloadItem) {
         val selection = loadedSelection ?: return
-        if (!isReady() || item.torrentSource != null) return
+        if (!isReady() || (item.torrentSource != null && !TorrentDownloadAdmission.isAdmitted(item))) return
         val attempt = attempts.begin(item.id)
         detachedHandles.remove(item.fileName)
         val request = DownloadPlatformRequest(item)
@@ -482,6 +523,7 @@ object DownloadsRepository {
                 if (terminal) {
                     attempts.finish(attempt)
                     activeHandles.remove(item.id)
+                    TorrentDownloadAdmission.revoke(item)
                 }
                 action()
             }
@@ -551,15 +593,22 @@ object DownloadsRepository {
             )
         } catch (error: Throwable) {
             attempts.finish(attempt)
+            TorrentDownloadAdmission.revoke(item)
             throw error
         }
 
         // A platform can finish synchronously before start() returns.
         if (attempts.accepts(attempt) && loadedSelection === selection && selection.isCurrent()) {
-            activeHandles[item.id] = ActiveHandle(item.fileName, handle)
+            activeHandles[item.id] = ActiveHandle(item, handle)
         } else {
-            handle.detach()
-            if (attempts.finish(attempt)) detachedHandles[item.fileName] = handle
+            if (item.torrentSource != null) {
+                TorrentDownloadAdmission.revoke(item)
+                handle.cancel()
+                attempts.finish(attempt)
+            } else {
+                handle.detach()
+                if (attempts.finish(attempt)) detachedHandles[item.fileName] = handle
+            }
         }
     }
 
@@ -620,6 +669,28 @@ object DownloadsRepository {
         }
     }
 
+    private fun newTorrentAttemptKey(): String =
+        Random.nextLong().toULong().toString(16).padStart(16, '0') +
+            Random.nextLong().toULong().toString(16).padStart(16, '0')
+
+    private fun admitTorrent(selection: DownloadSelection, item: DownloadItem): Boolean {
+        if (!selection.isCurrent() || !torrentDownloadOwnsFile(selection.torrentOwnerKey, item.torrentOwnerKey, item.fileName)) return false
+        P2pSettingsRepository.ensureLoaded()
+        val settings = P2pSettingsRepository.uiState.value
+        if (!P2pSettingsRepository.isVisible || !settings.p2pEnabled) return false
+        val auth = selection.auth as? AuthState.Authenticated ?: return false
+        val client = SupabaseProvider.client
+        val session = client.auth.sessionStatus.value as? SessionStatus.Authenticated ?: return false
+        if (session.session.user?.id != auth.userId) return false
+        return TorrentDownloadAdmission.admit(item) {
+            val now = P2pSettingsRepository.uiState.value
+            selection.isCurrent() && SupabaseProvider.client === client &&
+                client.auth.sessionStatus.value === session && P2pSettingsRepository.isVisible &&
+                now.p2pEnabled && now.enableUpload == settings.enableUpload &&
+                now.torrentProfile == settings.torrentProfile && now.cacheSize == settings.cacheSize
+        }
+    }
+
     private fun nextDownloadId(nowEpochMs: Long): String {
         nextDownloadOrdinal += 1L
         return buildString {
@@ -632,7 +703,7 @@ object DownloadsRepository {
     private fun normalizeCompletedLocalFileUri(item: DownloadItem): DownloadItem {
         if (item.status != DownloadStatus.Completed) return item
         val resolvedUri = DownloadsPlatformDownloader.resolveLocalFileUri(
-            localFileUri = item.localFileUri,
+            localFileUri = item.localFileUri.takeIf { item.torrentSource == null },
             destinationFileName = item.fileName,
         ) ?: return item
         return if (resolvedUri != item.localFileUri) {
@@ -645,7 +716,7 @@ object DownloadsRepository {
     private fun DownloadItem.hasPlayableLocalFile(): Boolean =
         status == DownloadStatus.Completed &&
             DownloadsPlatformDownloader.resolveLocalFileUri(
-                localFileUri = localFileUri,
+                localFileUri = localFileUri.takeIf { torrentSource == null },
                 destinationFileName = fileName,
             ) != null
 }

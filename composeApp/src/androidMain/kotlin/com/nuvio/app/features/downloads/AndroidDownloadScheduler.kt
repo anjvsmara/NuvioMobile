@@ -43,6 +43,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
     @Synchronized
     fun enqueue(item: DownloadItem): AndroidDownloadTransfer {
         val previous = store.get(item.fileName)
+        if (item.torrentSource != null) check(TorrentDownloadAdmission.isAdmitted(item)) { "Torrent download admission expired" }
         val transfer = store.begin(item)
         val existing = previous?.generation == transfer.generation
         if (existing && Build.VERSION.SDK_INT >= 34) return transfer
@@ -94,10 +95,17 @@ internal class AndroidDownloadScheduler(val context: Context) {
         context.getSystemService(JobScheduler::class.java).forNamespace(JOB_NAMESPACE)
 
     fun restore(item: DownloadItem): DownloadItem {
-        var transfer = store.get(item.fileName)?.takeIf { it.item.id == item.id }
+        var transfer = store.get(item.fileName)?.takeIf { it.item.id == item.id &&
+            it.item.torrentOwnerKey == item.torrentOwnerKey && it.item.torrentSource == item.torrentSource &&
+            it.item.torrentAttemptKey == item.torrentAttemptKey }
             ?: return if (item.status == DownloadStatus.Downloading) {
                 item.copy(status = DownloadStatus.Paused, errorMessage = null)
             } else item
+        if (transfer.item.status == DownloadStatus.Downloading && transfer.item.torrentSource != null &&
+            !TorrentDownloadAdmission.isAdmitted(transfer.item)) {
+            pause(item.fileName, expectedGeneration = transfer.generation)
+            transfer = store.get(item.fileName) ?: transfer
+        }
         if (transfer.item.status == DownloadStatus.Downloading && Build.VERSION.SDK_INT >= 34 &&
             jobScheduler().getPendingJob(transfer.jobId) == null) {
             pause(item.fileName, expectedGeneration = transfer.generation)
@@ -116,6 +124,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
             else it.copy(item = it.item.copy(status = DownloadStatus.Paused, errorMessage = null))
         } ?: return
         if (paused.item.status != DownloadStatus.Paused) return
+        TorrentDownloadAdmission.revoke(transfer.item)
         cancelScheduled(transfer)
         DownloadsLiveStatusPlatform.notifyTransfer(paused.item)
     }
@@ -124,7 +133,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
     fun remove(fileName: String) {
         val transfer = store.get(fileName)
         store.remove(fileName)
-        transfer?.let(::cancelScheduled)
+        transfer?.let { TorrentDownloadAdmission.revoke(it.item); cancelScheduled(it) }
         transfer?.let { DownloadsLiveStatusPlatform.removeNotification(it.item.id) }
         cleanupScope.launch {
             lock(fileName).withLock {
@@ -148,12 +157,8 @@ internal class AndroidDownloadScheduler(val context: Context) {
     ): Boolean = lock(transfer.item.fileName).withLock {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
-        // A persisted torrent source must not fall through to the HTTP worker
-        // before the owner-bound torrent admission path is available.
-        if (transfer.item.torrentSource != null) {
-            updateActive(transfer) { it.copy(item = it.item.copy(status = DownloadStatus.Paused)) }
-            return@withLock false
-        }
+        val torrentSource = transfer.item.torrentSource
+        if (!canExecute(transfer)) return@withLock false
         val destination = File(directory, fileName)
         val client = if (network != null) {
             downloadHttpClient.newBuilder()
@@ -165,28 +170,39 @@ internal class AndroidDownloadScheduler(val context: Context) {
         try {
             DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
             currentCoroutineContext().ensureActive()
-            if (!isActive(transfer)) return@withLock false
+            if (!canExecute(transfer)) return@withLock false
             var lastProgressAt = 0L
-            val partial = if (destination.isFile) destination else transferAndroidDownload(
-                item = transfer.item,
-                directory = directory,
-                validator = transfer.validator,
-                client = client,
-                onHeaders = { total, validator ->
-                    updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
-                },
-                onProgress = { bytes, total ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastProgressAt >= 1_000L || bytes == total) {
-                        lastProgressAt = now
-                        updateActive(transfer) {
-                            it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
-                        }?.let(onProgress)
-                    }
-                },
-            )
+            val onHeaders = { total: Long?, validator: String? ->
+                updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                Unit
+            }
+            val onTransferProgress = { bytes: Long, total: Long? ->
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastProgressAt >= 1_000L || bytes == total) {
+                    lastProgressAt = now
+                    updateActive(transfer) {
+                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
+                    }?.let(onProgress)
+                }
+                Unit
+            }
+            val partial = when {
+                torrentSource != null -> transferTorrentDownload(
+                    context, transfer.item, torrentSource, directory,
+                    isAdmitted = { isActive(transfer) && TorrentDownloadAdmission.isAdmitted(transfer.item) },
+                    onHeaders = onHeaders, onProgress = onTransferProgress,
+                    onStats = { TorrentDownloadAdmission.updateStats(transfer.item, it) },
+                )
+                destination.isFile -> destination
+                else -> transferAndroidDownload(
+                    item = transfer.item, directory = directory, validator = transfer.validator,
+                    client = client, onHeaders = onHeaders, onProgress = onTransferProgress,
+                )
+            }
             currentCoroutineContext().ensureActive()
-            updateActive(transfer) { current ->
+            if (!canExecute(transfer)) return@withLock false
+            val finalizeFile = {
+                updateActive(transfer) { current ->
                 if (partial != destination && !partial.renameTo(destination)) {
                     throw IOException("Could not finalize the downloaded file")
                 }
@@ -198,20 +214,44 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     totalBytes = bytes,
                     errorMessage = null,
                 ))
+                }
+                Unit
             }
+            if (torrentSource == null) finalizeFile()
+            else if (!TorrentDownloadAdmission.withAdmission(transfer.item, finalizeFile)) {
+                pauseUnadmitted(transfer)
+            }
+            TorrentDownloadAdmission.revoke(transfer.item)
             false
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
-            if (!isActive(transfer)) return@withLock false
+            if (!canExecute(transfer)) return@withLock false
             val retry = shouldRetryAndroidDownload(error, transfer.retryCount)
             if (retry) updateActive(transfer) { it.copy(retryCount = it.retryCount + 1) }
-            else fail(transfer, error)
+            else {
+                fail(transfer, error)
+                TorrentDownloadAdmission.revoke(transfer.item)
+            }
             retry
         } finally {
             if (network != null) withContext(NonCancellable + Dispatchers.IO) { client.connectionPool.evictAll() }
         }
+    }
+
+    fun canExecute(transfer: AndroidDownloadTransfer): Boolean {
+        if (!isActive(transfer)) return false
+        if (transfer.item.torrentSource != null && !TorrentDownloadAdmission.isAdmitted(transfer.item)) {
+            pauseUnadmitted(transfer)
+            return false
+        }
+        return true
+    }
+
+    private fun pauseUnadmitted(transfer: AndroidDownloadTransfer) {
+        updateActive(transfer) { it.copy(item = it.item.copy(status = DownloadStatus.Paused, errorMessage = null)) }
+        TorrentDownloadAdmission.revoke(transfer.item)
     }
 
     fun isActive(transfer: AndroidDownloadTransfer): Boolean = store.get(transfer.item.fileName)?.let {
@@ -225,7 +265,13 @@ internal class AndroidDownloadScheduler(val context: Context) {
     }
 
     fun notifyCurrent(fileName: String) {
-        store.get(fileName)?.let { DownloadsLiveStatusPlatform.notifyTransfer(it.item) }
+        store.get(fileName)?.let {
+            if (it.item.torrentSource == null || TorrentDownloadAdmission.isAdmitted(it.item)) {
+                DownloadsLiveStatusPlatform.notifyTransfer(it.item)
+            } else {
+                DownloadsLiveStatusPlatform.removeNotification(it.item.id)
+            }
+        }
     }
 
     private fun updateActive(

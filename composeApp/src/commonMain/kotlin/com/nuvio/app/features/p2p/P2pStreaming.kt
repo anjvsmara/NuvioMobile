@@ -1,6 +1,7 @@
 package com.nuvio.app.features.p2p
 
 import com.nuvio.app.core.build.AppFeaturePolicy
+import com.nuvio.app.features.downloads.TorrentDownloadAdmission
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,10 +73,12 @@ object P2pSettingsRepository {
     }
 
     fun onProfileChanged() {
+        TorrentDownloadAdmission.revokeAll()
         loadFromDisk()
     }
 
     fun clearLocalState() {
+        TorrentDownloadAdmission.revokeAll()
         hasLoaded = false
         p2pEnabled = false
         enableUpload = true
@@ -88,6 +91,7 @@ object P2pSettingsRepository {
     fun setP2pEnabled(enabled: Boolean) {
         ensureLoaded()
         if (p2pEnabled == enabled) return
+        TorrentDownloadAdmission.revokeAll()
         p2pEnabled = enabled
         P2pSettingsStorage.saveP2pEnabled(enabled)
         publish()
@@ -96,6 +100,7 @@ object P2pSettingsRepository {
     fun setEnableUpload(enabled: Boolean) {
         ensureLoaded()
         if (enableUpload == enabled) return
+        TorrentDownloadAdmission.revokeAll()
         enableUpload = enabled
         P2pSettingsStorage.saveEnableUpload(enabled)
         publish()
@@ -112,6 +117,7 @@ object P2pSettingsRepository {
     fun setTorrentProfile(profile: P2pTorrentProfile) {
         ensureLoaded()
         if (torrentProfile == profile) return
+        TorrentDownloadAdmission.revokeAll()
         torrentProfile = profile
         P2pSettingsStorage.saveTorrentProfile(profile.name)
         publish()
@@ -120,6 +126,7 @@ object P2pSettingsRepository {
     fun setCacheSize(size: P2pCacheSize) {
         ensureLoaded()
         if (cacheSize == size) return
+        TorrentDownloadAdmission.revokeAll()
         cacheSize = size
         P2pSettingsStorage.saveCacheSize(size.name)
         publish()

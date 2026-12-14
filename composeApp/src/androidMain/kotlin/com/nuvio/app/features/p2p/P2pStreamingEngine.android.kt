@@ -267,9 +267,12 @@ actual object P2pStreamingEngine {
                             prepared = null
                         }
                     } finally {
-                        synchronized(lifecycleLock) { downloadOpening = false }
-                        prepared?.let { stream ->
-                            withContext(NonCancellable) { stopPreparedStream(activeEngine, stream.id) }
+                        try {
+                            prepared?.let { stream ->
+                                withContext(NonCancellable) { stopPreparedStream(activeEngine, stream.id) }
+                            }
+                        } finally {
+                            synchronized(lifecycleLock) { downloadOpening = false }
                         }
                     }
                 }
@@ -330,9 +333,6 @@ actual object P2pStreamingEngine {
                 "requestTrackers=${request.trackers.size}",
         )
         stopStreamNow(shutdownEngine = false)
-        // Playback takes precedence over a download of the same torrent.
-        val playbackHash = canonicalP2pInfoHash(request.infoHash)
-        retireDownloadRoutes { it.torrentHash == playbackHash }
         logPhase(requestSequence, startedAtMs, phase.get())
         val generation = beginStreamGeneration()
 
@@ -349,6 +349,9 @@ actual object P2pStreamingEngine {
             )
             logPhase(requestSequence, startedAtMs, phase.get())
 
+            // Playback takes precedence over a download of the same torrent.
+            val playbackHash = canonicalP2pInfoHash(request.infoHash)
+            retireDownloadRoutes { it.torrentHash == playbackHash }
             phase.set("ensure_engine")
             val resolvedEngine = ensureEngine()
             activeEngine = resolvedEngine

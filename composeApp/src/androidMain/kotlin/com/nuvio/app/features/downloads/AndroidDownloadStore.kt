@@ -28,8 +28,14 @@ internal class AndroidDownloadStore(private val directory: File) {
     fun get(fileName: String): AndroidDownloadTransfer? = state.value[fileName]
 
     fun begin(item: DownloadItem): AndroidDownloadTransfer = synchronized(lock) {
-        val previous = get(item.fileName)?.takeIf { it.item.id == item.id }
-        if (previous?.item?.status == DownloadStatus.Downloading) return@synchronized previous
+        val existing = get(item.fileName)
+        if (item.torrentSource != null || existing?.item?.torrentSource != null) {
+            check(existing == null || (existing.item.id == item.id && existing.item.torrentOwnerKey == item.torrentOwnerKey &&
+                existing.item.torrentSource == item.torrentSource)) { "Torrent destination already belongs to another item" }
+        }
+        val previous = existing?.takeIf { it.item.id == item.id }
+        if (previous?.item?.status == DownloadStatus.Downloading &&
+            previous.item.torrentAttemptKey == item.torrentAttemptKey) return@synchronized previous
         val transfer = AndroidDownloadTransfer(
             item = item.copy(status = DownloadStatus.Downloading, errorMessage = null, localFileUri = null),
             jobId = previous?.jobId ?: ((state.value.values.maxOfOrNull { it.jobId } ?: 0) + 1),
