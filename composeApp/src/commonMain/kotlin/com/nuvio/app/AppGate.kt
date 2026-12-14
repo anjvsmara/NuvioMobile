@@ -48,6 +48,8 @@ import com.nuvio.app.features.profiles.NuvioProfile
 import com.nuvio.app.features.profiles.ProfileEditScreen
 import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.profiles.ProfileSelectionScreen
+import com.nuvio.app.features.profiles.RememberedStartup
+import com.nuvio.app.features.profiles.rememberedStartup
 import com.nuvio.app.features.profiles.profileAvatarImageUrl
 import com.nuvio.app.navigation.AppRoute
 import kotlinx.coroutines.Job
@@ -264,16 +266,16 @@ internal fun AppGate(
 
     fun rememberedStartupProfile(profiles: List<NuvioProfile>): NuvioProfile? {
         val currentProfileState = ProfileRepository.state.value
-        if (
-            !currentProfileState.rememberLastProfileEnabled ||
-            !currentProfileState.hasEverSelectedProfile
-        ) {
-            return null
+        return when (val startup = rememberedStartup(
+            profiles,
+            currentProfileState.rememberLastProfileEnabled,
+            currentProfileState.hasEverSelectedProfile,
+            ProfileRepository.activeProfileId,
+        )) {
+            is RememberedStartup.Enter -> startup.profile
+            // A remembered locked profile still requires explicit PIN verification.
+            is RememberedStartup.Unlock, RememberedStartup.None -> null
         }
-
-        return profiles
-            .find { it.profileIndex == ProfileRepository.activeProfileId }
-            ?.takeUnless { it.pinEnabled }
     }
 
     fun selectProfile(profile: NuvioProfile, sync: Boolean) {

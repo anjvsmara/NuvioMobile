@@ -594,7 +594,10 @@ object ProfileRepository {
 
     private fun verifyPinLocally(profileIndex: Int, pin: String): PinVerifyResult {
         val profile = _state.value.profiles.find { it.profileIndex == profileIndex }
-        if (profile?.pinEnabled != true) {
+        if (profile == null) {
+            return PinVerifyResult(unlocked = false)
+        }
+        if (!profile.pinEnabled) {
             return PinVerifyResult(unlocked = true)
         }
 
