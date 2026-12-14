@@ -66,9 +66,7 @@ internal actual object DownloadsPlatformDownloader {
 
             override fun cancel() {
                 observer.cancel()
-                if (scheduler.store.get(request.destinationFileName)?.generation == transfer.generation) {
-                    scheduler.pause(request.destinationFileName)
-                }
+                scheduler.pause(request.destinationFileName, expectedGeneration = transfer.generation)
             }
         }
     }

@@ -37,6 +37,7 @@ object DownloadsRepository {
     // are detached. Retain their cancellation handles for account cleanup.
     private val detachedHandles = mutableMapOf<String, DownloadsTaskHandle>()
     private var loadedSelection: DownloadSelection? = null
+    private var profileTransitionPending = false
     private var hasLoaded = false
     private var nextDownloadOrdinal = 0L
 
@@ -50,6 +51,7 @@ object DownloadsRepository {
         fun isCurrent(): Boolean {
             val selected = ProfileRepository.state.value.activeProfile
             return profileIndex == ProfileRepository.activeProfileId &&
+                (selected == null || selected.profileIndex == profileIndex) &&
                 ownerId == selected?.userId && instanceId == selected?.id &&
                 auth === AuthRepository.state.value &&
                 backend === ServerConfigurationRepository.active.value
@@ -66,13 +68,31 @@ object DownloadsRepository {
 
     fun ensureLoaded() {
         synchronized(repositoryLock) {
-            if (hasLoaded && loadedSelection?.isCurrent() == true) return
+            if (profileTransitionPending || isReady()) return
             loadFromDisk()
         }
     }
 
+    private fun isReady(): Boolean =
+        !profileTransitionPending && hasLoaded && loadedSelection?.isCurrent() == true
+
+    internal fun beginProfileChange() {
+        synchronized(repositoryLock) {
+            profileTransitionPending = true
+            detachActiveObservers()
+            loadedSelection = null
+            hasLoaded = false
+            _hasUnseenCompleted.value = false
+            _uiState.value = DownloadsUiState()
+            notifyLiveStatusPlatform()
+        }
+    }
+
     fun onProfileChanged() {
-        synchronized(repositoryLock) { loadFromDisk() }
+        synchronized(repositoryLock) {
+            profileTransitionPending = false
+            loadFromDisk()
+        }
     }
 
     private fun detachActiveObservers() {
@@ -87,7 +107,10 @@ object DownloadsRepository {
 
     private fun cancelActiveHandle(downloadId: String) {
         attempts.retire(downloadId)
-        activeHandles.remove(downloadId)?.handle?.cancel()
+        val active = activeHandles.remove(downloadId)
+        active?.handle?.cancel()
+        val fileName = active?.fileName ?: _uiState.value.items.firstOrNull { it.id == downloadId }?.fileName
+        if (fileName != null) detachedHandles.remove(fileName)?.cancel()
     }
 
     fun markCompletedSeen() {
@@ -101,6 +124,7 @@ object DownloadsRepository {
             activeHandles.clear()
             detachedHandles.clear()
             loadedSelection = null
+            profileTransitionPending = false
             hasLoaded = false
             handles.forEach(DownloadsTaskHandle::cancel)
             _hasUnseenCompleted.value = false
@@ -150,15 +174,19 @@ object DownloadsRepository {
     fun playableLocalFileUri(item: DownloadItem): String? {
         synchronized(repositoryLock) {
             ensureLoaded()
-            if (item.status != DownloadStatus.Completed) return null
+            if (!isReady()) return null
+            val currentItem = _uiState.value.items.singleOrNull {
+                it.id == item.id && it.fileName == item.fileName && it.status == DownloadStatus.Completed
+            } ?: return null
             val resolvedUri = DownloadsPlatformDownloader.resolveLocalFileUri(
-                localFileUri = item.localFileUri,
-                destinationFileName = item.fileName,
+                localFileUri = currentItem.localFileUri,
+                destinationFileName = currentItem.fileName,
             ) ?: return null
 
-            if (resolvedUri != item.localFileUri) {
-                mutateItem(item.id) { current ->
-                    if (current.fileName == item.fileName) {
+            if (!isReady()) return null
+            if (resolvedUri != currentItem.localFileUri) {
+                mutateItem(currentItem.id) { current ->
+                    if (current.fileName == currentItem.fileName) {
                         current.copy(
                             localFileUri = resolvedUri,
                             updatedAtEpochMs = DownloadsClock.nowEpochMs(),
@@ -190,6 +218,7 @@ object DownloadsRepository {
     ): DownloadEnqueueResult {
         synchronized(repositoryLock) {
             ensureLoaded()
+            if (!isReady()) return DownloadEnqueueResult.UnsupportedFormat
 
             val sourceUrl = stream.playableDirectUrl
                 ?.trim()
@@ -284,6 +313,7 @@ object DownloadsRepository {
     fun pauseDownload(downloadId: String) {
         synchronized(repositoryLock) {
             ensureLoaded()
+            if (!isReady()) return
             val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
             if (item.status != DownloadStatus.Downloading) return
 
@@ -317,6 +347,7 @@ object DownloadsRepository {
     fun resumeDownload(downloadId: String) {
         synchronized(repositoryLock) {
             ensureLoaded()
+            if (!isReady()) return
             val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
             if (item.status != DownloadStatus.Paused && item.status != DownloadStatus.Failed) return
             if (item.torrentSource != null) return
@@ -340,7 +371,7 @@ object DownloadsRepository {
 
     internal fun reattachBackgroundDownload(downloadId: String) {
         synchronized(repositoryLock) {
-            if (!hasLoaded) return
+            if (!isReady()) return
             val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
             if (item.torrentSource != null) return
             cancelActiveHandle(downloadId)
@@ -354,6 +385,7 @@ object DownloadsRepository {
     fun cancelDownload(downloadId: String) {
         synchronized(repositoryLock) {
             ensureLoaded()
+            if (!isReady()) return
             val item = _uiState.value.items.firstOrNull { it.id == downloadId } ?: return
 
             cancelActiveHandle(downloadId)
@@ -370,7 +402,12 @@ object DownloadsRepository {
         val selection = captureSelection()
         loadedSelection = selection
         _hasUnseenCompleted.value = false
-        hasLoaded = true
+        hasLoaded = selection.isCurrent()
+        if (!hasLoaded) {
+            _uiState.value = DownloadsUiState()
+            notifyLiveStatusPlatform()
+            return
+        }
         val payload = DownloadsStorage.loadPayload(selection.profileIndex).orEmpty().trim()
         if (payload.isEmpty()) {
             _uiState.value = DownloadsUiState()
@@ -407,13 +444,15 @@ object DownloadsRepository {
         if (shouldPersistNormalized) {
             persist()
         }
+        normalized.filter { it.status != DownloadStatus.Downloading }
+            .forEach { detachedHandles.remove(it.fileName) }
         normalized.filter { it.status == DownloadStatus.Downloading && it.id !in activeHandles }
             .forEach(::startDownload)
     }
 
     private fun startDownload(item: DownloadItem) {
         val selection = loadedSelection ?: return
-        if (!selection.isCurrent() || item.torrentSource != null) return
+        if (!isReady() || item.torrentSource != null) return
         val attempt = attempts.begin(item.id)
         detachedHandles.remove(item.fileName)
         val request = DownloadPlatformRequest(item)
@@ -431,65 +470,65 @@ object DownloadsRepository {
 
         val handle = try {
             DownloadsPlatformDownloader.start(
-            request = request,
-            onProgress = { downloadedBytes, totalBytes ->
-                applyCallback {
-                mutateItem(item.id) { current ->
-                    if (current.status != DownloadStatus.Downloading) {
-                        current
-                    } else {
-                        current.copy(
-                            downloadedBytes = downloadedBytes.coerceAtLeast(0L),
-                            totalBytes = totalBytes?.takeIf { it > 0L },
-                            updatedAtEpochMs = DownloadsClock.nowEpochMs(),
-                            errorMessage = null,
-                        )
+                request = request,
+                onProgress = { downloadedBytes, totalBytes ->
+                    applyCallback {
+                        mutateItem(item.id) { current ->
+                            if (current.status != DownloadStatus.Downloading) {
+                                current
+                            } else {
+                                current.copy(
+                                    downloadedBytes = downloadedBytes.coerceAtLeast(0L),
+                                    totalBytes = totalBytes?.takeIf { it > 0L },
+                                    updatedAtEpochMs = DownloadsClock.nowEpochMs(),
+                                    errorMessage = null,
+                                )
+                            }
+                        }
                     }
-                }
-                }
-            },
-            onSuccess = { localFileUri, totalBytes ->
-                applyCallback(terminal = true) {
-                mutateItem(item.id) { current ->
-                    if (current.status != DownloadStatus.Downloading) return@mutateItem current
-                    current.copy(
-                        status = DownloadStatus.Completed,
-                        localFileUri = localFileUri,
-                        downloadedBytes = if (totalBytes != null && totalBytes > 0L) {
-                            totalBytes
-                        } else {
-                            current.downloadedBytes
-                        },
-                        totalBytes = totalBytes?.takeIf { it > 0L } ?: current.totalBytes,
-                        errorMessage = null,
-                        updatedAtEpochMs = DownloadsClock.nowEpochMs(),
-                    )
-                }
-                }
-            },
-            onFailure = { message ->
-                applyCallback(terminal = true) {
-                mutateItem(item.id) { current ->
-                    if (current.status != DownloadStatus.Downloading) {
-                        current
-                    } else {
-                        current.copy(
-                            status = DownloadStatus.Failed,
-                            errorMessage = message.ifBlank { runBlocking { getString(Res.string.download_failed) } },
-                            updatedAtEpochMs = DownloadsClock.nowEpochMs(),
-                        )
+                },
+                onSuccess = { localFileUri, totalBytes ->
+                    applyCallback(terminal = true) {
+                        mutateItem(item.id) { current ->
+                            if (current.status != DownloadStatus.Downloading) return@mutateItem current
+                            current.copy(
+                                status = DownloadStatus.Completed,
+                                localFileUri = localFileUri,
+                                downloadedBytes = if (totalBytes != null && totalBytes > 0L) {
+                                    totalBytes
+                                } else {
+                                    current.downloadedBytes
+                                },
+                                totalBytes = totalBytes?.takeIf { it > 0L } ?: current.totalBytes,
+                                errorMessage = null,
+                                updatedAtEpochMs = DownloadsClock.nowEpochMs(),
+                            )
+                        }
                     }
-                }
-                }
-            },
-            onPaused = {
-                applyCallback(terminal = true) {
-                mutateItem(item.id) { current ->
-                    if (current.status != DownloadStatus.Downloading) return@mutateItem current
-                    current.copy(status = DownloadStatus.Paused, errorMessage = null)
-                }
-                }
-            },
+                },
+                onFailure = { message ->
+                    applyCallback(terminal = true) {
+                        mutateItem(item.id) { current ->
+                            if (current.status != DownloadStatus.Downloading) {
+                                current
+                            } else {
+                                current.copy(
+                                    status = DownloadStatus.Failed,
+                                    errorMessage = message.ifBlank { runBlocking { getString(Res.string.download_failed) } },
+                                    updatedAtEpochMs = DownloadsClock.nowEpochMs(),
+                                )
+                            }
+                        }
+                    }
+                },
+                onPaused = {
+                    applyCallback(terminal = true) {
+                        mutateItem(item.id) { current ->
+                            if (current.status != DownloadStatus.Downloading) return@mutateItem current
+                            current.copy(status = DownloadStatus.Paused, errorMessage = null)
+                        }
+                    }
+                },
             )
         } catch (error: Throwable) {
             attempts.finish(attempt)
@@ -501,6 +540,7 @@ object DownloadsRepository {
             activeHandles[item.id] = ActiveHandle(item.fileName, handle)
         } else {
             handle.detach()
+            if (attempts.finish(attempt)) detachedHandles[item.fileName] = handle
         }
     }
 
@@ -547,7 +587,7 @@ object DownloadsRepository {
 
     private fun persist() {
         val selection = loadedSelection ?: return
-        if (!selection.isCurrent()) return
+        if (!isReady()) return
         DownloadsStorage.savePayload(
             selection.profileIndex,
             DownloadsCodec.encodeItems(_uiState.value.items),

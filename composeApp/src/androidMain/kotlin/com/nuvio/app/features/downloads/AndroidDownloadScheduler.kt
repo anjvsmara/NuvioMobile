@@ -40,6 +40,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Synchronized
     fun enqueue(item: DownloadItem): AndroidDownloadTransfer {
         val previous = store.get(item.fileName)
         val transfer = store.begin(item)
@@ -99,22 +100,27 @@ internal class AndroidDownloadScheduler(val context: Context) {
             } else item
         if (transfer.item.status == DownloadStatus.Downloading && Build.VERSION.SDK_INT >= 34 &&
             jobScheduler().getPendingJob(transfer.jobId) == null) {
-            pause(item.fileName)
+            pause(item.fileName, expectedGeneration = transfer.generation)
             transfer = store.get(item.fileName) ?: transfer
         }
         return transfer.item
     }
 
-    fun pause(fileName: String) {
+    @Synchronized
+    fun pause(fileName: String, expectedGeneration: String? = null) {
         val transfer = store.get(fileName) ?: return
+        if (expectedGeneration != null && transfer.generation != expectedGeneration) return
         if (transfer.item.status != DownloadStatus.Downloading) return
         val paused = store.update(fileName, transfer.generation) {
-            it.copy(item = it.item.copy(status = DownloadStatus.Paused, errorMessage = null))
-        }
+            if (it.item.status != DownloadStatus.Downloading) it
+            else it.copy(item = it.item.copy(status = DownloadStatus.Paused, errorMessage = null))
+        } ?: return
+        if (paused.item.status != DownloadStatus.Paused) return
         cancelScheduled(transfer)
-        paused?.let { DownloadsLiveStatusPlatform.notifyTransfer(it.item) }
+        DownloadsLiveStatusPlatform.notifyTransfer(paused.item)
     }
 
+    @Synchronized
     fun remove(fileName: String) {
         val transfer = store.get(fileName)
         store.remove(fileName)
@@ -142,6 +148,12 @@ internal class AndroidDownloadScheduler(val context: Context) {
     ): Boolean = lock(transfer.item.fileName).withLock {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
+        // A persisted torrent source must not fall through to the HTTP worker
+        // before the owner-bound torrent admission path is available.
+        if (transfer.item.torrentSource != null) {
+            updateActive(transfer) { it.copy(item = it.item.copy(status = DownloadStatus.Paused)) }
+            return@withLock false
+        }
         val destination = File(directory, fileName)
         val client = if (network != null) {
             downloadHttpClient.newBuilder()

@@ -181,6 +181,7 @@ object ProfileRepository {
     }
 
     fun selectProfile(profileIndex: Int) {
+        DownloadsRepository.beginProfileChange()
         val settingsTransition = ProfileSettingsSync.beginProfileChange()
         val calendarTransition = CalendarRuntimeRepository.invalidate()
         activeProfileIndex = profileIndex

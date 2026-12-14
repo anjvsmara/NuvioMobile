@@ -82,6 +82,35 @@ class AndroidDownloadLifecycleTest {
     }
 
     @Test
+    fun oldObserverCannotPauseNewSchedulerGeneration() {
+        val scheduler = AndroidDownloadScheduler(RuntimeEnvironment.getApplication())
+        val first = scheduler.store.begin(downloadItem().copy(fileName = "generation-guard.mkv"))
+        scheduler.store.update(first.item.fileName, first.generation) {
+            it.copy(item = it.item.copy(status = DownloadStatus.Paused))
+        }
+        val resumed = scheduler.store.begin(first.item)
+
+        scheduler.pause(first.item.fileName, expectedGeneration = first.generation)
+
+        assertNotEquals(first.generation, resumed.generation)
+        assertEquals(resumed, scheduler.store.get(first.item.fileName))
+    }
+
+    @Test
+    fun unadmittedTorrentCannotFallThroughToHttpWorker(): Unit = runBlocking {
+        val scheduler = AndroidDownloadScheduler(RuntimeEnvironment.getApplication())
+        val item = downloadItem().copy(
+            fileName = "unadmitted.mkv",
+            torrentSource = DownloadTorrentSource("0".repeat(40), fileIdx = 0),
+        )
+        val transfer = scheduler.store.begin(item)
+
+        assertFalse(scheduler.execute(transfer) { error("Unadmitted torrent must not transfer data") })
+        assertEquals(DownloadStatus.Paused, scheduler.store.get(item.fileName)?.item?.status)
+        assertFalse(File(scheduler.directory, item.fileName).exists())
+    }
+
+    @Test
     fun backgroundExecutionDoesNotNeedRepositoryOrActivityCallbacks(): Unit = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         MockWebServer().use { server ->
