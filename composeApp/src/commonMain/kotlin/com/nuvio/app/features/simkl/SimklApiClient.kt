@@ -5,6 +5,9 @@ import com.nuvio.app.features.addons.RawHttpResponse
 import com.nuvio.app.features.addons.httpRequestRaw
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -70,13 +73,38 @@ internal class SimklApiClient(
     private val sleep: suspend (Long) -> Unit = { delayMs -> delay(delayMs) },
     private val retryJitterMs: () -> Long = { Random.nextLong(RETRY_JITTER_BOUND_MS + 1L) },
     private val refreshAfterUnauthorized: suspend (String) -> String? = { onUnauthorized(); null },
+    private val requestIdentity: () -> Pair<Int, Long>? = { null },
+    private val quotaAccount: () -> Long? = { null },
+    private val dailyResetDelayMs: (Long) -> Long = ::simklDailyResetMs,
+    private val loadQuotaHold: suspend () -> Long = { 0L },
+    private val saveQuotaHold: suspend (Long) -> Unit = {},
 ) {
     private val requestMutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
     private var nextGetAtEpochMs = 0L
     private var nextPostAtEpochMs = 0L
 
-    suspend fun execute(request: SimklApiRequest): SimklApiResponse = requestMutex.withLock {
+    // All admission state is confined to the existing serialized client.
+    private var restoredQuotaHold: Long? = null
+    private var providerHoldUntil = 0L
+    private val accountHolds = mutableMapOf<Long, Long>()
+
+    suspend fun execute(request: SimklApiRequest): SimklApiResponse {
+        val identity = if (request.requiresAuthentication) requestIdentity() else null
+        val account = if (request.requiresAuthentication) quotaAccount()?.takeIf { it > 0L } else null
+        return requestMutex.withLock {
+        fun requireCurrent() {
+            if (request.requiresAuthentication && requestIdentity() != identity) {
+                throw SimklApiException(null, "session_changed", "SIMKL session changed")
+            }
+        }
+        requireCurrent()
+        val counted = !request.isQuotaExempt()
+        if (counted) {
+            restoreQuotaHold()
+            checkQuotaHold(account)
+        }
+        requireCurrent()
         var token = if (request.requiresAuthentication) {
             accessToken()?.takeIf(String::isNotBlank)
                 ?: throw SimklApiException(
@@ -94,12 +122,18 @@ internal class SimklApiClient(
             -> MAX_ATTEMPTS
             SimklRetryPolicy.NEVER -> 1
         }
+        requireCurrent()
+        var burstRetried = false
         var syncWriteLockRetried = false
         var authRetried = false
         var attempt = 0
         while (attempt < maxAttempts) {
+            requireCurrent()
+            if (counted) checkQuotaHold(account)
             val response = try {
                 executeRateLimited(request.method) {
+                    requireCurrent()
+                    if (counted) checkQuotaHold(account)
                     engine.execute(
                         method = request.method.name,
                         url = buildSimklApiUrl(request.path, request.query),
@@ -111,6 +145,8 @@ internal class SimklApiClient(
                     )
                 }
             } catch (error: CancellationException) {
+                throw error
+            } catch (error: SimklApiException) {
                 throw error
             } catch (error: Throwable) {
                 if (attempt == maxAttempts - 1) {
@@ -132,11 +168,56 @@ internal class SimklApiClient(
                 attempt = attempt + 1,
             )
 
+            // Read quota headers before returning success, including NEVER/scrobble calls.
+            val errorCode = if (response.status >= 400) response.errorCode(json) else null
+            val remaining = response.headers.headerValue("x-ratelimit-remaining")?.trim()?.toLongOrNull()
+            val now = nowEpochMs()
+            if (counted && response.status in 200..299 && remaining == 0L) {
+                recordQuotaHold(account, now, dailyResetDelayMs(now), durable = true)
+            }
+            if (counted && response.status == 429) {
+                when (errorCode) {
+                    "rate_limit" -> {
+                        // On burst responses Retry-After describes the daily reset, not the short throttle.
+                        recordQuotaHold(null, now, 1_000L, durable = false)
+                        if (request.method == SimklHttpMethod.GET && !burstRetried &&
+                            request.retryPolicy != SimklRetryPolicy.NEVER && attempt < maxAttempts - 1
+                        ) {
+                            burstRetried = true
+                            sleep(1_000L)
+                            attempt++
+                            continue
+                        }
+                    }
+                    "user_limit_exceeded", "app_limit_exceeded" -> {
+                        val wait = retryAfterQuotaMs(response.headers.headerValue("retry-after"))
+                            ?: dailyResetDelayMs(now)
+                        recordQuotaHold(
+                            if (errorCode == "user_limit_exceeded") account else null,
+                            now, wait, durable = true,
+                        )
+                    }
+                    else -> recordQuotaHold(
+                        null, now, max(
+                            if (remaining == 0L) dailyResetDelayMs(now) else 60_000L,
+                            retryAfterQuotaMs(response.headers.headerValue("retry-after")) ?: 0L,
+                        ), durable = true,
+                    )
+                }
+                throw response.toApiException(json)
+            }
+            if (counted && response.status == 412) {
+                recordQuotaHold(null, now,
+                    max(60_000L, retryAfterQuotaMs(response.headers.headerValue("retry-after")) ?: 0L),
+                    durable = true)
+                throw response.toApiException(json)
+            }
+            requireCurrent()
             if (
                 request.retryPolicy == SimklRetryPolicy.SYNC_WRITE &&
                 response.status == 400 &&
                 !syncWriteLockRetried &&
-                response.errorCode(json) == "rate_limit" &&
+                errorCode.equals("rate_limit", ignoreCase = true) &&
                 attempt < maxAttempts - 1
             ) {
                 syncWriteLockRetried = true
@@ -180,6 +261,43 @@ internal class SimklApiClient(
         }
 
         error("Simkl request loop completed without a response")
+        }
+    }
+
+    private suspend fun restoreQuotaHold() {
+        if (restoredQuotaHold != null) return
+        restoredQuotaHold = try {
+            loadQuotaHold().coerceAtLeast(0L)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw SimklApiException(null, "quota_state_unavailable", "SIMKL quota state unavailable", error)
+        }
+    }
+
+    private fun checkQuotaHold(account: Long?) {
+        val now = nowEpochMs()
+        accountHolds.entries.removeAll { it.value <= now }
+        val userHold = if (account == null) accountHolds.values.maxOrNull() ?: 0L else accountHolds[account] ?: 0L
+        val until = maxOf(restoredQuotaHold ?: 0L, providerHoldUntil, userHold)
+        if (now < until) {
+            throw SimklApiException(429, "quota_cooldown", "SIMKL request deferred until quota cooldown ends")
+        }
+    }
+
+    private suspend fun recordQuotaHold(account: Long?, now: Long, waitMs: Long, durable: Boolean) {
+        val until = now + waitMs.coerceAtLeast(1_000L).coerceAtMost(Long.MAX_VALUE - now)
+        if (account == null) providerHoldUntil = max(providerHoldUntil, until)
+        else accountHolds[account] = max(accountHolds[account] ?: 0L, until)
+        if (durable) {
+            val maximum = maxOf(restoredQuotaHold ?: 0L, providerHoldUntil, accountHolds.values.maxOrNull() ?: 0L)
+            // No account identifiers on disk; after a restart the maximum is a conservative app-wide hold.
+            try {
+                withContext(NonCancellable) { saveQuotaHold(maximum) }
+            } catch (error: Exception) {
+                simklSyncLog.w { "SIMKL quota cooldown could not be persisted" }
+            }
+        }
     }
 
     private suspend fun <T> executeRateLimited(
@@ -261,6 +379,10 @@ internal object SimklApi {
             accessToken = SimklAuthRepository::authorizedAccessToken,
             onUnauthorized = {},
             refreshAfterUnauthorized = SimklAuthRepository::refreshAfterUnauthorized,
+            requestIdentity = SimklAuthRepository::quotaRequestIdentity,
+            quotaAccount = { SimklAuthRepository.uiState.value.accountId },
+            loadQuotaHold = { withContext(Dispatchers.Default) { SimklAuthStorage.loadQuotaHoldUntil() } },
+            saveQuotaHold = { until -> withContext(Dispatchers.Default) { SimklAuthStorage.saveQuotaHoldUntil(until) } },
         )
     }
 }
@@ -280,9 +402,19 @@ internal fun classifySimklResponse(
     status in 200..299 -> SimklResponseAction.SUCCESS
     status == 409 && scrobbleStopConflictIsSuccess -> SimklResponseAction.SOFT_SUCCESS
     status == 401 -> SimklResponseAction.REAUTHENTICATE
-    status == 429 || status == 500 || status == 502 || status == 503 -> SimklResponseAction.RETRY
+    status == 500 || status == 502 || status == 503 -> SimklResponseAction.RETRY
     else -> SimklResponseAction.FAIL
 }
+
+// Only documented edge-cache GET families are exempt; never exempt arbitrary writes.
+private fun SimklApiRequest.isQuotaExempt(): Boolean =
+    method == SimklHttpMethod.GET &&
+        (path.trimEnd('/') == "/redirect" ||
+            Regex("^/(movies|tv|anime)/(episodes/)?[0-9]+/?$").matches(path))
+
+private fun retryAfterQuotaMs(header: String?): Long? =
+    header?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+        ?.coerceAtMost(Long.MAX_VALUE / 1_000L)?.times(1_000L)
 
 internal fun retryDelayMs(
     attempt: Int,

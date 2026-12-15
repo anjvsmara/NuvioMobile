@@ -12,6 +12,8 @@ import com.nuvio.app.features.simkl.SimklListStatus
 import com.nuvio.app.features.simkl.SimklMedia
 import com.nuvio.app.features.simkl.SimklMediaType
 import com.nuvio.app.features.simkl.SimklSyncSnapshot
+import com.nuvio.app.features.simkl.SimklSyncUiState
+import com.nuvio.app.features.simkl.hasCurrentBookmarkSnapshot
 import com.nuvio.app.features.simkl.libraryMembershipLookup as simklLookup
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
@@ -65,6 +67,27 @@ class RemoteBookmarkMembershipLookupTest {
     fun simklMissingStatusDoesNotCreateMembership() {
         val lookup = SimklSyncSnapshot(entries = listOf(simkl(SimklMediaType.SHOWS, status = null)))
             .simklLookup(SimklAnimeIdPreference.IMDB)
+        assertFalse(lookup.contains("simkl:101", "series"))
+    }
+
+    @Test
+    fun simklSnapshotBadgeUsesCurrentScopedEntriesWithoutRemoteProof() {
+        val snapshot = SimklSyncSnapshot(isInitialized = true, watermark = "first",
+            entries = listOf(simkl(SimklMediaType.SHOWS)))
+        var live = SimklSyncUiState(snapshot = snapshot, hasLoaded = true)
+        var generation = 1
+        val lookup = guardedLibraryMembershipLookup(snapshot.simklLookup(SimklAnimeIdPreference.IMDB)) {
+            generation == 1 && live.hasCurrentBookmarkSnapshot(snapshot)
+        }
+        assertTrue(lookup.contains("simkl:101", "series"))
+        live = live.copy(isLoading = true)
+        assertFalse(lookup.contains("simkl:101", "series"))
+        live = live.copy(isLoading = false, snapshot = snapshot.copy(entries = emptyList(), watermark = "next"))
+        assertFalse(lookup.contains("simkl:101", "series"))
+        live = SimklSyncUiState(snapshot = snapshot, hasLoaded = true)
+        generation = 2
+        assertFalse(lookup.contains("simkl:101", "series"))
+        generation = 3
         assertFalse(lookup.contains("simkl:101", "series"))
     }
 

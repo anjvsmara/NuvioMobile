@@ -13,7 +13,7 @@ class SimklApiClientTest {
     fun `response classification retries only documented transient statuses`() {
         assertEquals(SimklResponseAction.SUCCESS, classifySimklResponse(200))
         assertEquals(SimklResponseAction.REAUTHENTICATE, classifySimklResponse(401))
-        assertEquals(SimklResponseAction.RETRY, classifySimklResponse(429))
+        assertEquals(SimklResponseAction.FAIL, classifySimklResponse(429))
         assertEquals(SimklResponseAction.RETRY, classifySimklResponse(500))
         assertEquals(SimklResponseAction.RETRY, classifySimklResponse(502))
         assertEquals(SimklResponseAction.RETRY, classifySimklResponse(503))
@@ -275,12 +275,12 @@ class SimklApiClientTest {
     @Test
     fun `retry after and unauthorized handling are applied once`() = runBlocking {
         val retryEngine = RecordingEngine(
-            response(429, headers = mapOf("Retry-After" to "3")),
+            response(429, """{"error":"rate_limit"}""", headers = mapOf("Retry-After" to "3000")),
             response(200),
         )
         val retryHarness = TestHarness(retryEngine)
         retryHarness.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/limited"))
-        assertEquals(listOf(3_000L), retryHarness.sleeps)
+        assertEquals(listOf(1_000L), retryHarness.sleeps)
 
         val unauthorizedEngine = RecordingEngine(response(401))
         val unauthorizedHarness = TestHarness(unauthorizedEngine)
@@ -343,6 +343,125 @@ class SimklApiClientTest {
         val client = SimklApiClient(engine, { "old" }, {}, refreshAfterUnauthorized = { refreshes++; "new" })
         assertFailsWith<SimklApiException> { client.execute(SimklApiRequest(SimklHttpMethod.GET, "/private")) }
         assertEquals(0, refreshes)
+    }
+
+    @Test
+    fun dailyQuotaDefersWithoutSleepingOrRetrying() = runBlocking {
+        val engine = RecordingEngine(response(429, """{"error":"user_limit_exceeded"}""",
+            mapOf("Retry-After" to "3600")), response(200))
+        val harness = TestHarness(engine)
+        val request = SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")
+        assertFailsWith<SimklApiException> { harness.client.execute(request) }
+        assertFailsWith<SimklApiException> { harness.client.execute(request) }
+        assertEquals(1, engine.requests.size)
+        assertTrue(harness.sleeps.isEmpty())
+        harness.now = 3_599_999L
+        assertFailsWith<SimklApiException> { harness.client.execute(request) }
+        harness.now = 3_600_000L
+        assertEquals(200, harness.client.execute(request).status)
+        assertEquals(2, engine.requests.size)
+    }
+
+    @Test
+    fun successfulLastRequestRetainedAndCooldownSurvivesNewClient() = runBlocking {
+        var now = 0L
+        var persisted = 0L
+        val first = RecordingEngine(response(200, headers = mapOf("X-RateLimit-Remaining" to "0")))
+        val client = SimklApiClient(first, { "token" }, {}, nowEpochMs = { now },
+            dailyResetDelayMs = { 5_000L }, loadQuotaHold = { persisted }, saveQuotaHold = { persisted = it })
+        val request = SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")
+        assertEquals(200, client.execute(request).status)
+        assertEquals(5_000L, persisted)
+        val second = RecordingEngine(response(200), response(200))
+        val restarted = SimklApiClient(second, { "token" }, {}, nowEpochMs = { now },
+            loadQuotaHold = { persisted }, saveQuotaHold = { persisted = it })
+        assertFailsWith<SimklApiException> { restarted.execute(request) }
+        assertTrue(second.requests.isEmpty())
+        assertEquals(200, restarted.execute(SimklApiRequest(SimklHttpMethod.GET, "/movies/123")).status)
+        now = 5_000L
+        assertEquals(200, restarted.execute(request).status)
+    }
+
+    @Test
+    fun unknown429NeverRetriesAndBlocksFollowingScrobble() = runBlocking {
+        val engine = RecordingEngine(response(429), response(200))
+        val harness = TestHarness(engine)
+        assertFailsWith<SimklApiException> {
+            harness.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/sync/activities"))
+        }
+        assertFailsWith<SimklApiException> {
+            harness.client.execute(SimklApiRequest(SimklHttpMethod.POST, "/scrobble/stop",
+                retryPolicy = SimklRetryPolicy.NEVER))
+        }
+        assertEquals(1, engine.requests.size)
+        assertTrue(harness.sleeps.isEmpty())
+    }
+
+    @Test
+    fun knownUserQuotaDoesNotBlockAnotherKnownUserInSameProcess() = runBlocking {
+        var account = 1L
+        val engine = RecordingEngine(response(429, """{"error":"user_limit_exceeded"}""",
+            mapOf("Retry-After" to "3600")), response(200))
+        val client = SimklApiClient(engine, { "token" }, {}, nowEpochMs = { 0L },
+            sleep = {}, quotaAccount = { account })
+        val request = SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")
+        assertFailsWith<SimklApiException> { client.execute(request) }
+        account = 2L
+        assertEquals(200, client.execute(request).status)
+        account = 1L
+        assertFailsWith<SimklApiException> { client.execute(request) }
+        assertEquals(2, engine.requests.size)
+    }
+
+    @Test
+    fun missingQuotaHeaderDoesNotBlockFollowingRequest() = runBlocking {
+        val harness = TestHarness(RecordingEngine(response(200), response(200)))
+        val request = SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")
+        assertEquals(200, harness.client.execute(request).status)
+        assertEquals(200, harness.client.execute(request).status)
+    }
+
+    @Test
+    fun rateLimit412StopsFollowingRequestsAndPreservesSession() = runBlocking {
+        val engine = RecordingEngine(response(412, """{"error":"client_id_failed"}"""), response(200))
+        val harness = TestHarness(engine)
+        val request = SimklApiRequest(SimklHttpMethod.POST, "/scrobble/start", retryPolicy = SimklRetryPolicy.NEVER)
+        assertFailsWith<SimklApiException> { harness.client.execute(request) }
+        assertFailsWith<SimklApiException> { harness.client.execute(request) }
+        assertEquals(1, engine.requests.size)
+        assertFalse(harness.wasUnauthorized)
+        assertTrue(harness.sleeps.isEmpty())
+    }
+
+    @Test
+    fun profileChangeDuringPacingDoesNotDispatchWithStaleSession() = runBlocking {
+        var generation = 1L
+        var now = 0L
+        val engine = RecordingEngine(response(200), response(200))
+        val client = SimklApiClient(engine, { "token" }, {}, nowEpochMs = { now },
+            sleep = { now += it; generation++ }, requestIdentity = { 1 to generation })
+        val request = SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")
+        assertEquals(200, client.execute(request).status)
+        assertEquals("session_changed", assertFailsWith<SimklApiException> { client.execute(request) }.errorCode)
+        assertEquals(1, engine.requests.size)
+    }
+
+    @Test
+    fun burst429RetriesAtMostOneReadAndNeverReplaysScrobble() = runBlocking {
+        val burst = response(429, """{"error":"rate_limit"}""", mapOf("Retry-After" to "40000"))
+        val readEngine = RecordingEngine(burst, burst, response(200))
+        val read = TestHarness(readEngine)
+        assertFailsWith<SimklApiException> { read.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")) }
+        assertEquals(2, readEngine.requests.size)
+        assertEquals(listOf(1_000L), read.sleeps)
+        val writeEngine = RecordingEngine(burst, response(200))
+        val write = TestHarness(writeEngine)
+        assertFailsWith<SimklApiException> {
+            write.client.execute(SimklApiRequest(SimklHttpMethod.POST, "/scrobble/pause",
+                retryPolicy = SimklRetryPolicy.NEVER))
+        }
+        assertEquals(1, writeEngine.requests.size)
+        assertTrue(write.sleeps.isEmpty())
     }
 
     private class TestHarness(

@@ -208,6 +208,11 @@ object SimklAuthRepository : TrackingAuthProvider {
     private fun sameSession(generation: Long, profile: Int): Boolean =
         generation == sessionGeneration && profile == ProfileRepository.activeProfileId
 
+    internal fun quotaRequestIdentity(): Pair<Int, Long> {
+        ensureLoaded()
+        return ProfileRepository.activeProfileId to sessionGeneration
+    }
+
     internal suspend fun authorizedAccessToken(): String? = refreshAccessTokenIfNeeded(null)
 
     internal suspend fun refreshAfterUnauthorized(rejected: String): String? =

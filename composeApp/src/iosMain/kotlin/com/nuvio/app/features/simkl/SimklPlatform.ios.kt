@@ -24,6 +24,11 @@ import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFBooleanTrue
 import platform.CoreFoundation.kCFStringEncodingUTF8
 import platform.Foundation.NSDate
+import platform.Foundation.NSCalendar
+import platform.Foundation.NSCalendarIdentifierGregorian
+import platform.Foundation.NSCalendarUnitDay
+import platform.Foundation.NSTimeZone
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.timeIntervalSince1970
 import platform.Security.SecItemAdd
@@ -41,6 +46,15 @@ import platform.Security.kSecMatchLimitOne
 import platform.Security.kSecRandomDefault
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
+
+internal actual fun simklDailyResetMs(nowEpochMs: Long): Long {
+    val calendar = NSCalendar(calendarIdentifier = NSCalendarIdentifierGregorian)
+    calendar.timeZone = checkNotNull(NSTimeZone.timeZoneWithName("America/New_York"))
+    val now = NSDate.dateWithTimeIntervalSince1970(nowEpochMs / 1_000.0)
+    val midnight = calendar.startOfDayForDate(now)
+    val next = checkNotNull(calendar.dateByAddingUnit(NSCalendarUnitDay, value = 1, toDate = midnight, options = 0u))
+    return ((next.timeIntervalSince1970 * 1_000.0).toLong() - nowEpochMs).coerceAtLeast(1_000L)
+}
 
 internal actual object SimklPlatformClock {
     actual fun nowEpochMs(): Long = (NSDate().timeIntervalSince1970 * 1_000.0).toLong()
@@ -71,6 +85,13 @@ internal actual object SimklAuthStorage {
     private const val REFRESH_TOKEN_KEY = "simkl_refresh_token"
     private const val CODE_VERIFIER_KEY = "simkl_code_verifier"
     private const val KEYCHAIN_SERVICE = "com.nuvio.media.simkl"
+
+    actual fun loadQuotaHoldUntil(): Long =
+        NSUserDefaults.standardUserDefaults.stringForKey("simkl_quota_hold_until")?.toLongOrNull() ?: 0L
+
+    actual fun saveQuotaHoldUntil(untilEpochMs: Long) {
+        NSUserDefaults.standardUserDefaults.setObject(untilEpochMs.toString(), forKey = "simkl_quota_hold_until")
+    }
 
     actual fun loadMetadataPayload(): String? =
         NSUserDefaults.standardUserDefaults.stringForKey(ProfileScopedKey.of(METADATA_KEY))

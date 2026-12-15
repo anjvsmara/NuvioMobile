@@ -9,10 +9,23 @@ import com.nuvio.app.core.storage.ProfileScopedKey
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Calendar
+import java.util.TimeZone
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+internal actual fun simklDailyResetMs(nowEpochMs: Long): Long {
+    val calendar = Calendar.getInstance(TimeZone.getTimeZone("America/New_York"))
+    calendar.timeInMillis = nowEpochMs
+    calendar.add(Calendar.DAY_OF_MONTH, 1)
+    calendar.set(Calendar.HOUR_OF_DAY, 0)
+    calendar.set(Calendar.MINUTE, 0)
+    calendar.set(Calendar.SECOND, 0)
+    calendar.set(Calendar.MILLISECOND, 0)
+    return (calendar.timeInMillis - nowEpochMs).coerceAtLeast(1_000L)
+}
 
 internal actual object SimklPlatformClock {
     actual fun nowEpochMs(): Long = System.currentTimeMillis()
@@ -43,6 +56,13 @@ internal actual object SimklAuthStorage {
 
     fun initialize(context: Context) {
         preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    }
+
+    actual fun loadQuotaHoldUntil(): Long =
+        checkNotNull(preferences).getLong("simkl_quota_hold_until", 0L)
+
+    actual fun saveQuotaHoldUntil(untilEpochMs: Long) {
+        check(checkNotNull(preferences).edit().putLong("simkl_quota_hold_until", untilEpochMs).commit())
     }
 
     actual fun loadMetadataPayload(): String? =

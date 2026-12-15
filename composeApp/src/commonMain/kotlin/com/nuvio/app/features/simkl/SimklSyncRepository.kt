@@ -45,6 +45,7 @@ object SimklSyncRepository : TrackingProfileStore {
 
     private var hasLoaded = false
     private var profileGeneration = 0L
+    private var lastFailedRefreshAtEpochMs: Long? = null
 
     init {
         TrackingProviderRegistry.registerProfileStore(this)
@@ -107,6 +108,8 @@ object SimklSyncRepository : TrackingProfileStore {
                 val nowEpochMs = SimklPlatformClock.nowEpochMs()
                 val eligible = requestedGeneration == profileGeneration &&
                     authenticated &&
+                    (intent != TrackingRefreshIntent.AUTOMATIC ||
+                        lastFailedRefreshAtEpochMs?.let { nowEpochMs - it !in 0L until 60_000L } != false) &&
                     shouldRunSimklRefresh(
                         intent = intent,
                         lastCheckedAtEpochMs = current.snapshot.lastCheckedAtEpochMs,
@@ -156,6 +159,7 @@ object SimklSyncRepository : TrackingProfileStore {
         } catch (error: Throwable) {
             log.w { "Simkl sync failed: ${error.message}" }
             if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId) {
+                lastFailedRefreshAtEpochMs = SimklPlatformClock.nowEpochMs()
                 _state.value = previous.copy(
                     isLoading = false,
                     hasLoaded = true,
@@ -173,6 +177,7 @@ object SimklSyncRepository : TrackingProfileStore {
             return@withLock
         }
         SimklSyncStorage.savePayload(json.encodeToString(result))
+        lastFailedRefreshAtEpochMs = null
         _state.value = SimklSyncUiState(
             snapshot = result,
             hasLoaded = true,
@@ -258,6 +263,7 @@ object SimklSyncRepository : TrackingProfileStore {
 
     override fun onProfileChanged() {
         profileGeneration += 1L
+        lastFailedRefreshAtEpochMs = null
         hasLoaded = false
         _state.value = SimklSyncUiState()
         ensureLoaded()
@@ -265,6 +271,7 @@ object SimklSyncRepository : TrackingProfileStore {
 
     override fun clearLocalState() {
         profileGeneration += 1L
+        lastFailedRefreshAtEpochMs = null
         hasLoaded = false
         _state.value = SimklSyncUiState()
         SimklSyncStorage.savePayload("")

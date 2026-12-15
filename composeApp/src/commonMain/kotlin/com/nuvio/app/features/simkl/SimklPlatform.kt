@@ -1,5 +1,7 @@
 package com.nuvio.app.features.simkl
 
+internal expect fun simklDailyResetMs(nowEpochMs: Long): Long
+
 internal expect object SimklPlatformClock {
     fun nowEpochMs(): Long
 }
@@ -10,6 +12,8 @@ internal expect object SimklPkceCrypto {
 }
 
 internal expect object SimklAuthStorage {
+    fun loadQuotaHoldUntil(): Long
+    fun saveQuotaHoldUntil(untilEpochMs: Long)
     fun loadMetadataPayload(): String?
     fun saveMetadataPayload(payload: String)
     fun loadAccessToken(): String?
