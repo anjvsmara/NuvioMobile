@@ -49,7 +49,7 @@ class AniListAiringSchedulesTest {
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         })
         try {
-            val api = AniListApiClient(authorization, client) { 100_000L + testScheduler.currentTime }
+            val api = AniListApiClient(authorization, client, monotonicNow = { testScheduler.currentTime }) { 100_000L + testScheduler.currentTime }
             val schedules = api.airingSchedule(authorization.scope(), listOf(169581, 77, 169581)) { true }
             assertEquals(2, calls)
             assertEquals((1..68).toList(), schedules.getValue(169581).keys.toList())
@@ -69,7 +69,7 @@ class AniListAiringSchedulesTest {
             respond(body, headers = headersOf(HttpHeaders.ContentType, "application/json"))
         })
         try {
-            val api = AniListApiClient(authorization, client) { 100_000L + testScheduler.currentTime }
+            val api = AniListApiClient(authorization, client, monotonicNow = { testScheduler.currentTime }) { 100_000L + testScheduler.currentTime }
             assertFailsWith<AniListApiException> {
                 api.airingSchedule(authorization.scope(), listOf(42)) { true }
             }
@@ -107,7 +107,7 @@ class AniListAiringSchedulesTest {
             }
         }
         try {
-            val api = AniListApiClient(authorization, client) { 100_000L + testScheduler.currentTime }
+            val api = AniListApiClient(authorization, client, monotonicNow = { testScheduler.currentTime }) { 100_000L + testScheduler.currentTime }
             api.viewer(authorization.scope())
             val schedule = async {
                 assertFailsWith<AniListApiException> {

@@ -45,6 +45,12 @@ class AniListAuthStore(
         stored.accessToken?.takeIf { isTokenValid(stored) }
     }
 
+    // Read the credential and validate its generation under the same lock.
+    fun accessToken(scope: AniListAuthScope): String? = synchronized(lock) {
+        if (currentScope != scope) throw CancellationException("AniList account changed")
+        stored.accessToken?.takeIf { isTokenValid(stored) }
+    }
+
     fun isPending(): Boolean = synchronized(lock) {
         stored.pendingSinceEpochMs?.let { now() - it in 0..PENDING_WINDOW_MS } == true
     }

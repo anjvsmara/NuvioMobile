@@ -12,7 +12,6 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.content.TextContent
 import io.ktor.http.contentLength
 import kotlinx.atomicfu.atomic
-import kotlinx.atomicfu.updateAndGet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -30,13 +29,12 @@ import kotlinx.serialization.json.putJsonArray
 internal class AniListApiClient(
     private val store: AniListAuthStore,
     private val client: HttpClient = createApiHttpClient(),
+    private val monotonicNow: () -> Long = aniListMonotonicClock(),
     private val now: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
     private val throttle = Mutex()
-    private val trackingQueue = Mutex()
     private val trackingWaiters = atomic(0)
-    private var lastRequestAtEpochMs = 0L
-    private val blockedUntilEpochMs = atomic(0L)
+    private val budget = AniListRateBudget(monotonicNow)
 
     suspend fun viewer(scope: AniListAuthScope): AniListViewer {
         val data = execute(VIEWER_QUERY, buildJsonObject { }, scope)
@@ -76,10 +74,12 @@ internal class AniListApiClient(
     }
 
     suspend fun mediaById(scope: AniListAuthScope?, mediaId: Long): Pair<AniListMedia, AniListEntry?>? =
-        decodeMediaWithEntry(execute(MEDIA_BY_ID_QUERY, buildJsonObject { put("id", mediaId) }, scope, allowNotFound = true))
+        decodeMediaWithEntry(execute(if (scope == null) PUBLIC_MEDIA_BY_ID_QUERY else MEDIA_BY_ID_QUERY,
+            buildJsonObject { put("id", mediaId) }, scope, allowNotFound = true), requireEntry = scope != null)
 
     suspend fun mediaByMalId(scope: AniListAuthScope?, malId: Long): Pair<AniListMedia, AniListEntry?>? =
-        decodeMediaWithEntry(execute(MEDIA_BY_MAL_QUERY, buildJsonObject { put("idMal", malId) }, scope, allowNotFound = true))
+        decodeMediaWithEntry(execute(if (scope == null) PUBLIC_MEDIA_BY_MAL_QUERY else MEDIA_BY_MAL_QUERY,
+            buildJsonObject { put("idMal", malId) }, scope, allowNotFound = true), requireEntry = scope != null)
 
     suspend fun mediaPage(scope: AniListAuthScope?, ids: List<Long>): List<AniListMedia> {
         if (ids.isEmpty()) return emptyList()
@@ -188,10 +188,11 @@ internal class AniListApiClient(
         return entry
     }
 
-    private fun decodeMediaWithEntry(data: JsonObject): Pair<AniListMedia, AniListEntry?>? {
+    private fun decodeMediaWithEntry(data: JsonObject, requireEntry: Boolean): Pair<AniListMedia, AniListEntry?>? {
         if (data.isEmpty() || data["Media"] == JsonNull) return null
         val element = data["Media"] as? JsonObject ?: throw AniListApiException(200, message = "Missing media")
         val media = aniListJson.decodeFromJsonElement(AniListMedia.serializer(), element)
+        if (!requireEntry) return media to null
         if (!element.containsKey("mediaListEntry")) throw AniListApiException(200, message = "Missing media history")
         val entry = element["mediaListEntry"]?.takeUnless { it is JsonNull }?.let { raw ->
             decodeCompleteEntry(raw, requireMedia = false).also {
@@ -211,46 +212,17 @@ internal class AniListApiClient(
         var attempt = 0
         while (true) {
             attempt += 1
-            val token = if (scope != null) {
-                store.checkScope(scope)
-                store.accessToken() ?: throw AniListAuthException(AniListAuthError.AUTHORIZATION_REVOKED)
-            } else {
-                store.accessToken()
-            }
-            awaitSlot(scheduleRead != null)
-            if (scheduleRead != null) {
-                store.checkScope(checkNotNull(scope))
-                if (!scheduleRead()) throw CancellationException("AniList schedule scope changed")
-            }
             val payload = buildJsonObject {
                 put("query", query)
                 put("variables", variables)
             }.toString()
-            val response = client.prepareRequest(AniListConfig.GRAPHQL_URL) {
-                method = HttpMethod.Post
-                header("Accept", "application/json")
-                token?.let { header("Authorization", "Bearer $it") }
-                setBody(TextContent(payload, ContentType.Application.Json))
-            }.execute { response ->
-                AniListRawResponse(
-                    status = response.status.value,
-                    body = readBoundedResponseBody(response.bodyAsChannel(), response.contentLength()),
-                    retryAfterSeconds = response.headers["Retry-After"]?.trim()?.toLongOrNull(),
-                )
-            }
+            val (response, token) = dispatch(payload, scope, scheduleRead)
             scope?.let(store::checkScope)
             if (scheduleRead?.invoke() == false) throw CancellationException("AniList schedule scope changed")
-            val root = runCatching { aniListJson.parseToJsonElement(response.body) as? JsonObject }.getOrNull()
+            val root = response.root
             val errorMessage = root?.errorMessage()
-            if (response.status == 429) {
-                val waitSeconds = (response.retryAfterSeconds ?: 60L).coerceIn(1L, 86_400L)
-                val retryAt = now() + waitSeconds * 1_000L
-                val blockedUntil = blockedUntilEpochMs.updateAndGet { maxOf(it, retryAt) }
-                if (scheduleRead == null && !query.startsWith("mutation") && attempt < MAX_ATTEMPTS && waitSeconds <= 120L) {
-                    delay(waitSeconds * 1_000L)
-                    continue
-                }
-                throw AniListApiException(429, retryAtEpochMs = blockedUntil, message = errorMessage)
+            if (response.status == 429 || root?.isRateLimited() == true) {
+                throw AniListApiException(429, retryAtEpochMs = response.retryAtEpochMs, message = errorMessage)
             }
             if (response.status == 401 || (response.status == 400 && errorMessage.isInvalidTokenMessage())) {
                 if (scheduleRead == null && scope != null && token != null) {
@@ -278,36 +250,71 @@ internal class AniListApiClient(
         }
     }
 
-    private suspend fun awaitSlot(schedule: Boolean) {
-        if (schedule) {
-            awaitSharedSlot(schedule = true)
-            return
-        }
-        trackingWaiters.incrementAndGet()
+    private suspend fun dispatch(
+        payload: String,
+        scope: AniListAuthScope?,
+        scheduleRead: (() -> Boolean)?,
+    ): Pair<AniListRawResponse, String?> {
+        val schedule = scheduleRead != null
+        if (!schedule) trackingWaiters.incrementAndGet()
         try {
-            trackingQueue.withLock { awaitSharedSlot(schedule = false) }
+            while (true) {
+                scope?.let(store::checkScope)
+                if (scheduleRead?.invoke() == false) throw CancellationException("AniList schedule scope changed")
+                var waitMs = 0L
+                val result = throttle.withLock {
+                    val blocked = budget.blockedForMs()
+                    if (blocked > 120_000L || schedule && blocked > 0L) {
+                        throw AniListApiException(429, retryAtEpochMs = budget.retryAtEpochMs(now()))
+                    }
+                    waitMs = budget.waitMs()
+                    if (schedule && trackingWaiters.value > 0) waitMs = maxOf(waitMs, 100L)
+                    if (waitMs > 0L) return@withLock null
+                    // Capture the scoped token only after the wait; public reads never attach a token.
+                    val token = scope?.let {
+                        store.accessToken(it) ?: throw AniListAuthException(AniListAuthError.AUTHORIZATION_REVOKED)
+                    }
+                    if (scheduleRead?.invoke() == false) throw CancellationException("AniList schedule scope changed")
+                    scope?.let(store::checkScope)
+                    try {
+                        val raw = client.prepareRequest(AniListConfig.GRAPHQL_URL) {
+                            method = HttpMethod.Post
+                            header("Accept", "application/json")
+                            header("User-Agent", "Nuvio Extra")
+                            token?.let { header("Authorization", "Bearer $it") }
+                            setBody(TextContent(payload, ContentType.Application.Json))
+                        }.execute { response ->
+                            val status = response.status.value
+                            val limit = response.headers["X-RateLimit-Limit"]
+                            val remaining = response.headers["X-RateLimit-Remaining"]
+                            val retryAfter = response.headers["Retry-After"]
+                            val reset = response.headers["X-RateLimit-Reset"]
+                            // Honor server admission before reading a potentially failed body or checking scope.
+                            budget.observe(status, limit, remaining, retryAfter, reset, now())
+                            val body = readBoundedResponseBody(response.bodyAsChannel(), response.contentLength())
+                            val root = runCatching { aniListJson.parseToJsonElement(body) as? JsonObject }.getOrNull()
+                            if (status != 429 && root?.isRateLimited() == true) {
+                                budget.observe(429, limit, remaining, retryAfter, reset, now())
+                            }
+                            AniListRawResponse(status, root, budget.retryAtEpochMs(now()))
+                        }
+                        raw to token
+                    } finally {
+                        budget.complete()
+                    }
+                }
+                if (result != null) return result
+                delay(waitMs)
+            }
         } finally {
-            trackingWaiters.decrementAndGet()
+            if (!schedule) trackingWaiters.decrementAndGet()
         }
     }
 
-    private suspend fun awaitSharedSlot(schedule: Boolean) {
-        while (true) {
-            val waitMs = throttle.withLock {
-                val current = now()
-                val blockedUntil = blockedUntilEpochMs.value
-                if (blockedUntil - current > 120_000L || schedule && blockedUntil > current) {
-                    throw AniListApiException(429, retryAtEpochMs = blockedUntil)
-                }
-                val availableIn = maxOf(lastRequestAtEpochMs + MIN_REQUEST_SPACING_MS, blockedUntil) - current
-                if (schedule && trackingWaiters.value > 0) return@withLock maxOf(availableIn, 100L)
-                if (availableIn <= 0L) lastRequestAtEpochMs = current
-                availableIn
-            }
-            if (waitMs <= 0L) return
-            delay(waitMs)
-        }
-    }
+    private fun JsonObject.isRateLimited(): Boolean =
+        (get("errors") as? JsonArray)?.any { error ->
+            ((error as? JsonObject)?.get("status") as? JsonPrimitive)?.contentOrNull?.toIntOrNull() == 429
+        } == true
 
     private fun JsonObject.errorMessage(): String? =
         (this["errors"] as? JsonArray)?.firstNotNullOfOrNull { element ->
@@ -321,13 +328,12 @@ internal class AniListApiClient(
 
     private data class AniListRawResponse(
         val status: Int,
-        val body: String,
-        val retryAfterSeconds: Long?,
+        val root: JsonObject?,
+        val retryAtEpochMs: Long,
     )
 
     companion object {
         private const val MAX_ATTEMPTS = 3
-        private const val MIN_REQUEST_SPACING_MS = 2_100L
         private const val MAX_COLLECTION_CHUNKS = 100
         internal const val AIRING_SCHEDULE_BATCH_SIZE = 12
         private const val MAX_AIRING_SCHEDULE_PAGES = 200
@@ -350,6 +356,9 @@ internal class AniListApiClient(
 
         private val MEDIA_BY_MAL_QUERY = "query (\$idMal: Int) { Media(idMal: \$idMal, type: ANIME) { $MEDIA_FIELDS " +
             "mediaListEntry { $ENTRY_FIELDS } } }"
+
+        private val PUBLIC_MEDIA_BY_ID_QUERY = "query (\$id: Int) { Media(id: \$id, type: ANIME) { $MEDIA_FIELDS } }"
+        private val PUBLIC_MEDIA_BY_MAL_QUERY = "query (\$idMal: Int) { Media(idMal: \$idMal, type: ANIME) { $MEDIA_FIELDS } }"
 
         private val MEDIA_PAGE_QUERY = "query (\$ids: [Int]) { Page(perPage: 50) { media(id_in: \$ids, type: ANIME) " +
             "{ $MEDIA_FIELDS } } }"

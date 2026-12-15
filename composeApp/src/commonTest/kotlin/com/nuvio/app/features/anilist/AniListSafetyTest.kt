@@ -66,7 +66,7 @@ class AniListSafetyTest {
         })
         try {
             val store = store()
-            val api = AniListApiClient(store, client) { 100_000L + testScheduler.currentTime }
+            val api = AniListApiClient(store, client, monotonicNow = { testScheduler.currentTime }) { 100_000L + testScheduler.currentTime }
             assertEquals(listOf(1L, 2L), api.collection(store.scope(), 88).map { it.mediaId })
             assertEquals(2, calls)
         } finally { client.close() }
@@ -78,7 +78,7 @@ class AniListSafetyTest {
         })
         try {
             val store = store()
-            val api = AniListApiClient(store, client) { 100_000L + testScheduler.currentTime }
+            val api = AniListApiClient(store, client, monotonicNow = { testScheduler.currentTime }) { 100_000L + testScheduler.currentTime }
             assertFailsWith<AniListApiException> { api.collection(store.scope(), 88) }
         } finally { client.close() }
     }
@@ -89,7 +89,7 @@ class AniListSafetyTest {
         })
         try {
             val store = store()
-            val api = AniListApiClient(store, client) { 100_000L + testScheduler.currentTime }
+            val api = AniListApiClient(store, client, monotonicNow = { testScheduler.currentTime }) { 100_000L + testScheduler.currentTime }
             assertFailsWith<AniListApiException> { api.collection(store.scope(), 88) }
         } finally { client.close() }
     }
@@ -102,7 +102,7 @@ class AniListSafetyTest {
         })
         try {
             val store = store()
-            val api = AniListApiClient(store, client) { 100_000L + testScheduler.currentTime }
+            val api = AniListApiClient(store, client, monotonicNow = { testScheduler.currentTime }) { 100_000L + testScheduler.currentTime }
             val error = assertFailsWith<AniListApiException> { api.saveEntry(store.scope(), 42, progress = 10) }
             assertEquals(429, error.status)
             assertTrue((error.retryAtEpochMs ?: 0) >= 280_000L)
