@@ -292,7 +292,7 @@ fun MetaDetailsScreen(
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val actionProfile = profileState.activeProfile?.let { it.id to it.userId }
     val actionSelection by CalendarRuntimeRepository.selection.collectAsStateWithLifecycle()
-    val barProfileId = actionProfile?.first
+    val barProfileId: Int? = profileState.activeProfile?.profileIndex
     val barMeta = displayedMeta
     val barSelection = actionSelection
     val barSnapshot = watchProgressUiState
