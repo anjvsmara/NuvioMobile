@@ -248,13 +248,13 @@ internal fun NuvioAccentFilterChip(
     // outer modifier: that includes the extra touch-target padding.
     val tonal = if (themed) {
         val parent = LocalTonalChoiceParent.current ?: tokens.colors.surface
-        val inactive = tonalChoiceFill(parent, tokens.colors.accent, false)
-        val active = tonalChoiceFill(parent, tokens.colors.accent, true)
+        val inactive = quietChoiceFill(parent, tokens.colors.accent, false, QuietChoiceFamily.Chip)
+        val active = quietChoiceFill(parent, tokens.colors.accent, true, QuietChoiceFamily.Chip)
         colors.copy(
             containerColor = inactive,
             selectedContainerColor = active,
-            labelColor = tonalChoiceForeground(inactive, tokens.colors.textMuted),
-            selectedLabelColor = tonalChoiceAccent(active, tokens.colors.accent),
+            labelColor = quietChoiceLabel(inactive),
+            selectedLabelColor = quietChoiceLabel(active),
         )
     } else colors
     FilterChip(
@@ -287,22 +287,23 @@ internal fun NuvioTonalFilterChip(
     contentPadding: PaddingValues = FilterChipDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     parentSurface: Color? = null,
+    quietSelection: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio.colors
     val parent = parentSurface ?: LocalTonalChoiceParent.current ?: tokens.background
     val resolved = colors ?: run {
-        val inactive = tonalChoiceFill(parent, tokens.accent, false)
-        val active = tonalChoiceFill(parent, tokens.accent, true)
-        val inactiveText = tonalChoiceForeground(inactive, tokens.textMuted)
-        val activeText = tonalChoiceAccent(active, tokens.accent)
+        val inactive = if (quietSelection) quietChoiceFill(parent, tokens.accent, false, QuietChoiceFamily.Chip) else tonalChoiceFill(parent, tokens.accent, false)
+        val active = if (quietSelection) quietChoiceFill(parent, tokens.accent, true, QuietChoiceFamily.Chip) else tonalChoiceFill(parent, tokens.accent, true)
+        val inactiveText = if (quietSelection) quietChoiceLabel(inactive) else tonalChoiceForeground(inactive, tokens.textMuted)
+        val activeText = if (quietSelection) quietChoiceLabel(active) else tonalChoiceForeground(active, tokens.textPrimary)
         FilterChipDefaults.filterChipColors(
             containerColor = inactive,
             selectedContainerColor = active,
             labelColor = inactiveText,
             selectedLabelColor = activeText,
             iconColor = inactiveText,
-            selectedLeadingIconColor = activeText,
-            selectedTrailingIconColor = activeText,
+            selectedLeadingIconColor = if (quietSelection) tonalChoiceAccent(active, tokens.accent) else activeText,
+            selectedTrailingIconColor = if (quietSelection) tonalChoiceAccent(active, tokens.accent) else activeText,
         )
     }
     FilterChip(

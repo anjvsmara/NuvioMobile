@@ -42,9 +42,15 @@ class NeutralSurfaceExperimentTest {
                     assertEquals(tonalChoiceFill(parent, reference.accent, false), tonalChoiceFill(parent, colors.accent, false))
                     val inactive = episodeCardStyleFill(parent, colors.accent, false)
                     val active = episodeCardStyleFill(parent, colors.accent, true)
-                    assertEquals(settingsTonalFill(parent, colors.accent, true), active)
-                    assertTrue(choiceContrast(active, inactive) >= 1.3f)
-                    assertTrue(choiceContrast(tonalChoiceForeground(active, colors.textPrimary).compositeOver(active), active) >= 4.5f)
+                    assertEquals(quietChoiceFill(parent, reference.accent, false, QuietChoiceFamily.Card), inactive)
+                    assertEquals(quietChoiceFill(parent, colors.accent, true, QuietChoiceFamily.Card), active)
+                    assertEquals(Color.White, quietChoiceLabel(active))
+                    assertTrue(choiceContrast(quietChoiceLabel(active), active) >= 4.5f)
+                    assertTrue(choiceContrast(tonalChoiceAccent(active, colors.accent), active) >= 4.5f)
+                    val legacyActive = settingsTonalFill(parent, colors.accent, true)
+                    val legacyInactive = settingsTonalFill(parent, colors.accent, false)
+                    assertTrue(choiceContrast(legacyActive, legacyInactive) >= 1.3f)
+                    assertTrue(choiceContrast(tonalChoiceForeground(legacyActive, colors.textPrimary).compositeOver(legacyActive), legacyActive) >= 4.5f)
                 }
             }
         }

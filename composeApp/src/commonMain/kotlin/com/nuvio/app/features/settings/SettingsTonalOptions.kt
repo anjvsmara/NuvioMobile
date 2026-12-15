@@ -1,6 +1,8 @@
 package com.nuvio.app.features.settings
 
-import com.nuvio.app.core.ui.tonalChoiceLabel
+import com.nuvio.app.core.ui.quietChoiceLabel
+import com.nuvio.app.core.ui.quietChoiceFill
+import com.nuvio.app.core.ui.QuietChoiceFamily
 
 import com.nuvio.app.core.ui.withTonalInputSurface
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -35,13 +37,13 @@ internal fun tonalSettingsInputColors(): TextFieldColors {
 @Composable
 internal fun TonalDetailOption(label: String, selected: Boolean, onClick: () -> Unit) {
     val tokens = MaterialTheme.nuvio
-    val fill = settingsTonalFill(tokens.colors.surface, tokens.colors.accent, selected)
+    val fill = quietChoiceFill(tokens.colors.surface, tokens.colors.accent, selected, QuietChoiceFamily.Chip)
     Surface(
         selected = selected,
         onClick = onClick,
         shape = RoundedCornerShape(NuvioTokens.Radius.md),
         color = fill,
-        contentColor = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textMuted, selected),
+        contentColor = quietChoiceLabel(fill),
     ) {
         Text(
             text = label,
@@ -64,5 +66,6 @@ internal fun TonalPosterOption(label: String, selected: Boolean, onClick: () -> 
         onClick = onClick,
         label = { Text(label) },
         parentSurface = tokens.colors.surface,
+        quietSelection = true,
     )
 }

@@ -4,7 +4,9 @@ import com.nuvio.app.core.ui.choiceAccentGlyph
 
 import com.nuvio.app.core.ui.tonalChoiceAccent
 
-import com.nuvio.app.core.ui.tonalChoiceLabel
+import com.nuvio.app.core.ui.quietChoiceLabel
+import com.nuvio.app.core.ui.quietChoiceFill
+import com.nuvio.app.core.ui.QuietChoiceFamily
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -490,7 +492,7 @@ private fun MetaEpisodeCardStyleSelector(
 }
 
 internal fun episodeCardStyleFill(parent: Color, accent: Color, selected: Boolean): Color =
-    settingsTonalFill(parent, accent, selected)
+    quietChoiceFill(parent, accent, selected, QuietChoiceFamily.Card)
 
 @Composable
 internal fun MetaEpisodeCardStyleOption(
@@ -539,8 +541,7 @@ internal fun MetaEpisodeCardStyleOption(
             Text(
                 text = stringResource(style.labelRes),
                 style = MaterialTheme.typography.bodyMedium,
-                color = tonalChoiceLabel(fill, tokens.accent, tokens.textMuted, selected),
-                modifier = Modifier.choiceAccentGlyph(fill, selected),
+                color = quietChoiceLabel(fill),
                 fontWeight = FontWeight.SemiBold,
             )
             Text(

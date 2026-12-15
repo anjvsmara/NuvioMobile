@@ -6,9 +6,10 @@ import com.nuvio.app.core.ui.tonalChoiceAccent
 
 import com.nuvio.app.core.ui.tonalChoiceForeground
 
-import com.nuvio.app.core.ui.tonalChoiceLabel
+import com.nuvio.app.core.ui.quietChoiceLabel
+import com.nuvio.app.core.ui.QuietChoiceFamily
 
-import com.nuvio.app.core.ui.tonalChoiceFill
+import com.nuvio.app.core.ui.quietChoiceFill
 
 import com.nuvio.app.core.ui.nuvio
 
@@ -289,7 +290,7 @@ private fun ContinueWatchingStyleOption(
     onClick: () -> Unit,
 ) {
     val tokens = MaterialTheme.nuvio.colors
-    val fill = tonalChoiceFill(tokens.surface, tokens.accent, selected)
+    val fill = quietChoiceFill(tokens.background, tokens.accent, selected, QuietChoiceFamily.Card)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -333,8 +334,7 @@ private fun ContinueWatchingStyleOption(
             Text(
                 text = stringResource(style.labelRes),
                 style = if (isTablet) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
-                modifier = Modifier.choiceAccentGlyph(fill, selected),
-                color = tonalChoiceLabel(fill, tokens.accent, tokens.textMuted, selected),
+                color = quietChoiceLabel(fill),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

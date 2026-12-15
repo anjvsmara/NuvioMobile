@@ -52,8 +52,8 @@ fun NuvioDropdownChip(
     val tokens = MaterialTheme.nuvio
     val highlighted = enabled && highlightSelection && selectedKey != null
     val parent = LocalTonalChoiceParent.current ?: tokens.colors.background
-    val fill = tonalChoiceFill(parent, tokens.colors.accent, highlighted)
-    val foreground = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textPrimary, highlighted)
+    val fill = quietChoiceFill(parent, tokens.colors.accent, highlighted, QuietChoiceFamily.Chip)
+    val foreground = quietChoiceLabel(fill)
     var isSheetVisible by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
@@ -85,7 +85,7 @@ fun NuvioDropdownChip(
             imageVector = Icons.Rounded.KeyboardArrowDown,
             contentDescription = null,
             modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2).choiceAccentGlyph(fill, highlighted),
-            tint = if (highlighted) foreground else if (enabled) tonalChoiceForeground(fill, tokens.colors.textMuted) else tokens.colors.borderDefault,
+            tint = if (highlighted) tonalChoiceAccent(fill, tokens.colors.accent) else if (enabled) tonalChoiceForeground(fill, tokens.colors.textMuted) else tokens.colors.borderDefault,
         )
     }
 

@@ -19,7 +19,7 @@ fun Chip(
 ) {
     val tokens = MaterialTheme.nuvio
     val parent = LocalTonalChoiceParent.current ?: tokens.colors.surface
-    val fill = tonalChoiceFill(parent, tokens.colors.accent, selected && enabled)
+    val fill = quietChoiceFill(parent, tokens.colors.accent, selected && enabled, QuietChoiceFamily.Chip)
     Surface(
         selected = selected,
         onClick = onClick,
@@ -29,7 +29,7 @@ fun Chip(
         color = fill,
         contentColor = when {
             !enabled -> tokens.colors.textDisabled
-            else -> tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textMuted, selected)
+            else -> quietChoiceLabel(fill)
         },
         border = null,
     ) {

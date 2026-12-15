@@ -29,7 +29,7 @@ internal fun tonalChoiceFill(parent: Color, accent: Color, selected: Boolean): C
     } else {
         Color.Black
     }
-    val seed = if (selected) lerp(base, accent.compositeOver(base), 0.14f) else base
+    val seed = if (selected) lerp(base, accent.compositeOver(base), 0.24f) else base
     val target = if (selected) ActiveChoiceContrast else InactiveChoiceContrast
     if (choiceContrast(seed, base) >= target) return seed
     var low = 0f
@@ -64,5 +64,23 @@ internal fun tonalChoiceAccent(fill: Color, accent: Color): Color {
     return lerp(seed, endpoint, high)
 }
 
-internal fun tonalChoiceLabel(fill: Color, accent: Color, muted: Color, selected: Boolean): Color =
-    if (selected) tonalChoiceAccent(fill, accent) else tonalChoiceForeground(fill, muted)
+// Ordinary choices follow the dark Extra surface hierarchy. Artwork and existing
+// contrast-tonal controls retain their own policies.
+internal enum class QuietChoiceFamily(val wash: Float, val neutralMix: Float) {
+    Card(0.10f, 0.45f),
+    Chip(0.14f, 0.75f),
+    Dialog(0.12f, 0.75f),
+    Sheet(0.10f, 0f),
+}
+
+internal fun quietChoiceFill(parent: Color, accent: Color, selected: Boolean, family: QuietChoiceFamily): Color {
+    val base = parent.copy(alpha = 1f)
+    if (!selected) return if (family.neutralMix == 0f) base else lerp(base, NeutralDarkSurfaces.card, family.neutralMix)
+    val tint = accent.compositeOver(base).withAccentLuminance(0.19f)
+    // Bright/white accents need less wash. Never lift the surface to a contrast target.
+    val strength = if (tint.luminance() > 0.8f) family.wash * 0.65f else family.wash
+    return tint.copy(alpha = strength).compositeOver(base)
+}
+
+internal fun quietChoiceLabel(fill: Color): Color =
+    tonalChoiceForeground(fill, Color.White)

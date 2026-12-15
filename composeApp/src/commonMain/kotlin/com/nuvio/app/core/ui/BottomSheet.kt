@@ -188,15 +188,15 @@ internal fun NuvioBottomSheetChoiceRow(
     selectedDescription: String? = null,
 ) {
     val tokens = MaterialTheme.nuvio
-    val fill = tonalChoiceFill(tokens.colors.surfaceSheet, tokens.colors.accent, selected)
-    val foreground = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textMuted, selected)
+    val fill = quietChoiceFill(tokens.colors.surfaceSheet, tokens.colors.accent, selected, QuietChoiceFamily.Sheet)
+    val foreground = quietChoiceLabel(fill)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = NuvioTokens.Space.s8)
             .heightIn(min = NuvioTokens.Space.s56)
             .clip(tokens.shapes.compactCard)
-            .background(fill)
+            .background(if (selected) fill else Color.Transparent)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(NuvioTokens.Space.s8),
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s14),
@@ -215,7 +215,7 @@ internal fun NuvioBottomSheetChoiceRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = selectedDescription,
-                tint = foreground,
+                tint = tonalChoiceAccent(fill, tokens.colors.accent),
                 modifier = Modifier.size(tokens.icons.md).choiceAccentGlyph(fill, true),
             )
         }

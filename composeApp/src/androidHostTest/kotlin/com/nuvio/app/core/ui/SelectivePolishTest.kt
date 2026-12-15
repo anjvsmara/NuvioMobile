@@ -579,7 +579,7 @@ class SelectivePolishTest {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio UI Lab 03").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio UI Lab 03 r2").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 

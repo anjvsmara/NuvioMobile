@@ -180,8 +180,8 @@ fun DialogOption(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
-    val fill = tonalChoiceFill(tokens.colors.surfaceDialog, tokens.colors.accent, selected && enabled)
-    val foreground = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textMuted, selected)
+    val fill = quietChoiceFill(tokens.colors.surfaceDialog, tokens.colors.accent, selected && enabled, QuietChoiceFamily.Dialog)
+    val foreground = quietChoiceLabel(fill)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -215,7 +215,7 @@ fun DialogOption(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = if (enabled) foreground else tokens.colors.textDisabled,
+                tint = if (enabled) tonalChoiceAccent(fill, tokens.colors.accent) else tokens.colors.textDisabled,
                 modifier = Modifier.size(tokens.icons.md).choiceAccentGlyph(fill, enabled),
             )
         }

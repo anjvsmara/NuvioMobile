@@ -68,39 +68,43 @@ class SelectiveTonalContrastTest {
     }
 
     @Test
-    fun episodeCardInactiveFillFollowsTheActualSettingsSurface() {
+    fun episodeCardFollowsQuietCardPolicyOnActualSettingsSurface() {
         for (theme in AppTheme.entries) {
             for (amoled in listOf(false, true)) {
                 val colors = defaultNuvioThemeTokens(ThemeColors.getColorPalette(theme), amoled, null).colors
-                val inactive = episodeCardStyleFill(colors.surface, colors.accent, false)
-                assertEquals(settingsTonalFill(colors.surface, colors.accent, false), inactive)
-                assertTrue(contrast(inactive, colors.surface) >= InactiveChoiceContrast - 0.01f)
-                assertTrue(contrast(tonalChoiceForeground(inactive, colors.textPrimary).compositeOver(inactive), inactive) >= 4.5f)
-                assertTrue(contrast(tonalChoiceForeground(inactive, colors.textMuted).compositeOver(inactive), inactive) >= 4.5f)
-                val active = episodeCardStyleFill(colors.surface, colors.accent, true)
-                assertEquals(settingsTonalFill(colors.surface, colors.accent, true), active)
-                assertTrue(contrast(active, inactive) >= 1.3f)
-                assertTrue(contrast(tonalChoiceForeground(active, colors.textPrimary).compositeOver(active), active) >= 4.5f)
+                for (selected in listOf(false, true)) {
+                    val fill = episodeCardStyleFill(colors.surface, colors.accent, selected)
+                    assertEquals(quietChoiceFill(colors.surface, colors.accent, selected, QuietChoiceFamily.Card), fill)
+                    assertEquals(Color.White, quietChoiceLabel(fill))
+                    assertTrue(contrast(quietChoiceLabel(fill), fill) >= 4.5f)
+                    assertTrue(contrast(tonalChoiceForeground(fill, colors.textMuted).compositeOver(fill), fill) >= 4.5f)
+                    if (selected) assertTrue(contrast(tonalChoiceAccent(fill, colors.accent), fill) >= 4.5f)
+                }
             }
         }
-        val blackParent = episodeCardStyleFill(Color.Black, Color.Black, false)
-        assertEquals(settingsTonalFill(Color.Black, Color.Black, false), blackParent)
-        assertTrue(contrast(blackParent, Color.Black) >= InactiveChoiceContrast - 0.01f)
     }
 
     @Test
-    fun unifiedChoiceAccentIsReadableAcrossThemesAndParentSurfaces() {
+    fun quietChoicesKeepWhiteLabelsAndBoundedWashAcrossThemesAndParents() {
         for (theme in AppTheme.entries) {
             for (amoled in listOf(false, true)) {
                 val colors = defaultNuvioThemeTokens(ThemeColors.getColorPalette(theme), amoled, null).colors
                 for (parent in listOf(colors.background, colors.surface, colors.surfaceDialog, colors.surfaceSheet)) {
-                    for (accent in listOf(colors.accent, Color.Black, Color.White, Color(0xFF021326), Color(0xFF5ED4D8))) {
-                        val active = tonalChoiceFill(parent, accent, true)
-                        val inactive = tonalChoiceFill(parent, accent, false)
-                        assertTrue(contrast(tonalChoiceAccent(active, accent), active) >= 4.5f, "Selected accent $theme")
-                        assertTrue(contrast(tonalChoiceLabel(inactive, accent, colors.textMuted, false).compositeOver(inactive), inactive) >= 4.5f)
-                        assertEquals(tonalChoiceFill(parent, Color.White, false), inactive)
-                        assertEquals(tonalChoiceAccent(active, accent), tonalChoiceLabel(active, accent, colors.textMuted, true))
+                    for (family in QuietChoiceFamily.entries) {
+                        for (accent in listOf(colors.accent, Color.Black, Color.White, Color(0xFF021326), Color(0xFF5ED4D8))) {
+                            val active = quietChoiceFill(parent, accent, true, family)
+                            val inactive = quietChoiceFill(parent, accent, false, family)
+                            val tint = accent.compositeOver(parent).withAccentLuminance(0.19f)
+                            val strength = if (tint.luminance() > 0.8f) family.wash * 0.65f else family.wash
+                            assertEquals(tint.copy(alpha = strength).compositeOver(parent), active)
+                            assertEquals(quietChoiceFill(parent, Color.White, false, family), inactive)
+                            assertEquals(Color.White, quietChoiceLabel(active))
+                            assertEquals(Color.White, quietChoiceLabel(inactive))
+                            assertTrue(contrast(Color.White, active) >= 4.5f)
+                            assertTrue(contrast(Color.White, inactive) >= 4.5f)
+                            assertTrue(contrast(tonalChoiceAccent(active, accent), active) >= 4.5f)
+                            if (family == QuietChoiceFamily.Sheet) assertEquals(parent, inactive)
+                        }
                     }
                 }
             }
