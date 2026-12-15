@@ -16,6 +16,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlin.math.max
 import kotlin.random.Random
+import kotlin.time.TimeSource
 
 private const val SIMKL_MAX_RESPONSE_BODY_BYTES = 8 * 1024 * 1024
 private val simklSyncLog = Logger.withTag("SimklSync")
@@ -65,6 +66,24 @@ internal fun interface SimklHttpEngine {
     ): RawHttpResponse
 }
 
+/** Completion-based pacing; used only inside the existing request mutex. */
+internal class SimklRequestPacer {
+    private var nextCountedAtMs = 0L
+    private var nextGetAtMs = 0L
+    private var nextWriteAtMs = 0L
+
+    fun waitMs(method: SimklHttpMethod, counted: Boolean, now: Long): Long {
+        val methodAt = if (method == SimklHttpMethod.GET) nextGetAtMs else nextWriteAtMs
+        return (maxOf(methodAt, if (counted) nextCountedAtMs else 0L) - now).coerceAtLeast(0L)
+    }
+
+    fun complete(method: SimklHttpMethod, counted: Boolean, now: Long) {
+        if (counted) nextCountedAtMs = maxOf(nextCountedAtMs, now + 550L)
+        if (method == SimklHttpMethod.GET) nextGetAtMs = maxOf(nextGetAtMs, now + 100L)
+        else nextWriteAtMs = maxOf(nextWriteAtMs, now + 1_100L)
+    }
+}
+
 internal class SimklApiClient(
     private val engine: SimklHttpEngine,
     private val accessToken: suspend () -> String?,
@@ -78,11 +97,11 @@ internal class SimklApiClient(
     private val dailyResetDelayMs: (Long) -> Long = ::simklDailyResetMs,
     private val loadQuotaHold: suspend () -> Long = { 0L },
     private val saveQuotaHold: suspend (Long) -> Unit = {},
+    private val pacingNowMs: () -> Long = nowEpochMs,
 ) {
     private val requestMutex = Mutex()
     private val json = Json { ignoreUnknownKeys = true }
-    private var nextGetAtEpochMs = 0L
-    private var nextPostAtEpochMs = 0L
+    private val pacer = SimklRequestPacer()
 
     // All admission state is confined to the existing serialized client.
     private var restoredQuotaHold: Long? = null
@@ -131,7 +150,7 @@ internal class SimklApiClient(
             requireCurrent()
             if (counted) checkQuotaHold(account)
             val response = try {
-                executeRateLimited(request.method) {
+                executeRateLimited(request.method, counted) {
                     requireCurrent()
                     if (counted) checkQuotaHold(account)
                     engine.execute(
@@ -302,40 +321,19 @@ internal class SimklApiClient(
 
     private suspend fun <T> executeRateLimited(
         method: SimklHttpMethod,
+        counted: Boolean,
         block: suspend () -> T,
     ): T {
-        awaitRateLimit(method)
+        val wait = pacer.waitMs(method, counted, pacingNowMs())
+        if (wait > 0L) sleep(wait)
         return try {
             block()
         } finally {
-            recordRateLimitCompletion(method)
-        }
-    }
-
-    private suspend fun awaitRateLimit(method: SimklHttpMethod) {
-        val now = nowEpochMs()
-        val scheduledAt = when (method) {
-            SimklHttpMethod.GET -> nextGetAtEpochMs
-            SimklHttpMethod.POST, SimklHttpMethod.DELETE -> nextPostAtEpochMs
-        }
-        if (scheduledAt > now) sleep(scheduledAt - now)
-    }
-
-    private fun recordRateLimitCompletion(method: SimklHttpMethod) {
-        val completedAt = nowEpochMs()
-        when (method) {
-            SimklHttpMethod.GET -> {
-                nextGetAtEpochMs = max(nextGetAtEpochMs, completedAt + GET_INTERVAL_MS)
-            }
-            SimklHttpMethod.POST, SimklHttpMethod.DELETE -> {
-                nextPostAtEpochMs = max(nextPostAtEpochMs, completedAt + POST_INTERVAL_MS)
-            }
+            pacer.complete(method, counted, pacingNowMs())
         }
     }
 
     private companion object {
-        const val GET_INTERVAL_MS = 100L
-        const val POST_INTERVAL_MS = 1_000L
         const val MAX_ATTEMPTS = 5
         const val SYNC_WRITE_LOCK_RETRY_DELAY_MS = 3_000L
         const val RETRY_JITTER_BOUND_MS = 1_000L
@@ -366,6 +364,7 @@ internal fun simklSyncResponseLogMessage(
 
 internal object SimklApi {
     val client: SimklApiClient by lazy {
+        val pacingStart = TimeSource.Monotonic.markNow()
         SimklApiClient(
             engine = SimklHttpEngine { method, url, headers, body ->
                 httpRequestRaw(
@@ -379,6 +378,7 @@ internal object SimklApi {
             accessToken = SimklAuthRepository::authorizedAccessToken,
             onUnauthorized = {},
             refreshAfterUnauthorized = SimklAuthRepository::refreshAfterUnauthorized,
+            pacingNowMs = { pacingStart.elapsedNow().inWholeMilliseconds },
             requestIdentity = SimklAuthRepository::quotaRequestIdentity,
             quotaAccount = { SimklAuthRepository.uiState.value.accountId },
             loadQuotaHold = { withContext(Dispatchers.Default) { SimklAuthStorage.loadQuotaHoldUntil() } },

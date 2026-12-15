@@ -160,7 +160,7 @@ class SimklApiClientTest {
     }
 
     @Test
-    fun `authenticated requests are serialized at documented method rates`() = runBlocking {
+    fun `counted requests share pacing across methods`() = runBlocking {
         val engine = RecordingEngine(response(200), response(200), response(200), response(200))
         val harness = TestHarness(engine)
 
@@ -169,8 +169,8 @@ class SimklApiClientTest {
         harness.client.execute(SimklApiRequest(SimklHttpMethod.POST, "/three", body = "{}"))
         harness.client.execute(SimklApiRequest(SimklHttpMethod.POST, "/four", body = "{}"))
 
-        assertEquals(listOf(100L, 1_000L), harness.sleeps)
-        assertEquals(listOf(0L, 100L, 100L, 1_100L), engine.requests.map { it.atEpochMs })
+        assertEquals(listOf(550L, 550L, 1_100L), harness.sleeps)
+        assertEquals(listOf(0L, 550L, 1_100L, 2_200L), engine.requests.map { it.atEpochMs })
     }
 
     @Test
@@ -189,8 +189,8 @@ class SimklApiClientTest {
         )
         harness.client.execute(SimklApiRequest(SimklHttpMethod.POST, "/users/settings"))
 
-        assertEquals(listOf(1_000L), harness.sleeps)
-        assertEquals(listOf(0L, 1_400L), engine.requests.map { it.atEpochMs })
+        assertEquals(listOf(1_100L), harness.sleeps)
+        assertEquals(listOf(0L, 1_500L), engine.requests.map { it.atEpochMs })
     }
 
     @Test
@@ -462,6 +462,53 @@ class SimklApiClientTest {
         }
         assertEquals(1, writeEngine.requests.size)
         assertTrue(write.sleeps.isEmpty())
+    }
+
+    @Test
+    fun mixedCountedRequestsNeverStartThreeWithinRollingSecond() = runBlocking {
+        val engine = RecordingEngine(*Array(36) { response(200) })
+        val harness = TestHarness(engine, responseDurationMs = 10L)
+        repeat(36) { index ->
+            val method = when (index % 4) {
+                0, 1 -> SimklHttpMethod.GET
+                2 -> SimklHttpMethod.POST
+                else -> SimklHttpMethod.DELETE
+            }
+            harness.client.execute(SimklApiRequest(method, "/fixture"))
+        }
+        val times = engine.requests.map { it.atEpochMs }
+        assertEquals(36, times.size)
+        assertTrue(times.zipWithNext().all { (a, b) -> b - a >= 550L })
+        assertTrue(times.indices.drop(2).all { times[it] - times[it - 2] >= 1_000L })
+        val writes = engine.requests.filter { it.method != "GET" }.map { it.atEpochMs }
+        assertTrue(writes.zipWithNext().all { (a, b) -> b - a >= 1_100L })
+    }
+
+    @Test
+    fun countedPacingUsesMonotonicClockInsteadOfWallClock() = runBlocking {
+        var elapsed = 0L
+        var wall = 100_000L
+        val engine = RecordingEngine(response(200), response(200), response(200))
+        engine.now = { elapsed }
+        val client = SimklApiClient(engine, { "token" }, {}, nowEpochMs = { wall },
+            pacingNowMs = { elapsed }, sleep = { elapsed += it })
+        val request = SimklApiRequest(SimklHttpMethod.GET, "/sync/activities")
+        client.execute(request)
+        wall += 500_000L
+        client.execute(request)
+        wall -= 600_000L
+        client.execute(request)
+        assertEquals(listOf(0L, 550L, 1_100L), engine.requests.map { it.atEpochMs })
+    }
+
+    @Test
+    fun exemptGetDoesNotResetCountedPacing() = runBlocking {
+        val engine = RecordingEngine(response(200), response(200), response(200))
+        val harness = TestHarness(engine)
+        harness.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/sync/activities"))
+        harness.client.execute(SimklApiRequest(SimklHttpMethod.GET, "/movies/123"))
+        harness.client.execute(SimklApiRequest(SimklHttpMethod.POST, "/users/settings"))
+        assertEquals(listOf(0L, 100L, 550L), engine.requests.map { it.atEpochMs })
     }
 
     private class TestHarness(
