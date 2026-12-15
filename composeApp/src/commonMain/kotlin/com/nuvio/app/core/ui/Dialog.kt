@@ -180,17 +180,13 @@ fun DialogOption(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val tokens = MaterialTheme.nuvio
+    val fill = tonalChoiceFill(tokens.colors.surfaceDialog, tokens.colors.accent, selected && enabled)
+    val foreground = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textMuted, selected)
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(tokens.shapes.compactCard)
-            .background(
-                if (selected) {
-                    tokens.colors.accent.copy(alpha = tokens.opacity.selected)
-                } else {
-                    tokens.colors.textPrimary.copy(alpha = tokens.opacity.subtle)
-                },
-            )
+            .background(fill)
             .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
             .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s12),
         horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
@@ -205,13 +201,13 @@ fun DialogOption(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else null,
-                color = if (enabled) tokens.colors.textPrimary else tokens.colors.textDisabled,
+                color = if (enabled) foreground else tokens.colors.textDisabled,
             )
             if (description != null) {
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = tokens.colors.textMuted,
+                    color = if (enabled) tonalChoiceForeground(fill, tokens.colors.textMuted) else tokens.colors.textDisabled,
                 )
             }
         }
@@ -219,8 +215,8 @@ fun DialogOption(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = tokens.colors.accent,
-                modifier = Modifier.size(tokens.icons.md).accentGlyph(),
+                tint = if (enabled) foreground else tokens.colors.textDisabled,
+                modifier = Modifier.size(tokens.icons.md).choiceAccentGlyph(fill, enabled),
             )
         }
     }

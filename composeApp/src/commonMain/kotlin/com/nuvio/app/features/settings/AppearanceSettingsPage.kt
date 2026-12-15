@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.ui.AppTheme
-import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
+import com.nuvio.app.core.ui.NuvioBottomSheetChoiceRow
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioStatusModal
 import com.nuvio.app.core.ui.dismissNuvioBottomSheet
@@ -199,7 +199,7 @@ private fun AppearanceLanguageBottomSheet(
             }
 
             items(options) { option ->
-                NuvioBottomSheetActionRow(
+                NuvioBottomSheetChoiceRow(
                     title = stringResource(option.labelRes),
                     selected = option.language == selectedLanguage,
                     onClick = {
@@ -208,16 +208,7 @@ private fun AppearanceLanguageBottomSheet(
                             dismissNuvioBottomSheet(sheetState = sheetState, onDismiss = onDismiss)
                         }
                     },
-                    trailingContent = {
-                        if (option.language == selectedLanguage) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = stringResource(Res.string.cd_selected),
-                                modifier = Modifier.accentGlyph(),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    },
+                    selectedDescription = stringResource(Res.string.cd_selected),
                 )
             }
         }

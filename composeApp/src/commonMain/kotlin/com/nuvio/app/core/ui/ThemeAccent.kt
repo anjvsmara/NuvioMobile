@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
@@ -150,3 +151,15 @@ internal fun Modifier.accentBorder(width: Dp, fallback: Color, shape: Shape): Mo
 @Composable
 internal fun themedBorderStroke(width: Dp, fallback: Color): BorderStroke =
     BorderStroke(width, enhancedAccentBrush(AccentRole.Indicator, alpha = fallback.alpha) ?: SolidColor(fallback))
+
+// Apply the enhanced gradient only when every stop remains legible on this choice fill.
+@Composable
+internal fun Modifier.choiceAccentGlyph(fill: Color, active: Boolean): Modifier {
+    if (!active || !MaterialTheme.appTheme.usesEnhancedAccent) return this
+    val palette = MaterialTheme.themePalette
+    val readable = remember(palette, fill) {
+        val stops = palette.accentStops(AccentRole.Foreground)
+        stops.isNotEmpty() && stops.all { choiceContrast(it.compositeOver(fill), fill) >= 4.5f }
+    }
+    return accentGlyph(readable)
+}

@@ -2,6 +2,10 @@ package com.nuvio.app.core.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -172,4 +176,48 @@ private fun NuvioBottomSheetDragHandle(modifier: Modifier = Modifier) {
             .clip(tokens.shapes.chip)
             .background(tokens.colors.borderStrong),
     )
+}
+
+/** Choice rows share tonal roles; ordinary action rows retain their own styling. */
+@Composable
+internal fun NuvioBottomSheetChoiceRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedDescription: String? = null,
+) {
+    val tokens = MaterialTheme.nuvio
+    val fill = tonalChoiceFill(tokens.colors.surfaceSheet, tokens.colors.accent, selected)
+    val foreground = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textMuted, selected)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = NuvioTokens.Space.s8)
+            .heightIn(min = NuvioTokens.Space.s56)
+            .clip(tokens.shapes.compactCard)
+            .background(fill)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(NuvioTokens.Space.s8),
+        horizontalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s14),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else null,
+            color = foreground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = selectedDescription,
+                tint = foreground,
+                modifier = Modifier.size(tokens.icons.md).choiceAccentGlyph(fill, true),
+            )
+        }
+    }
 }

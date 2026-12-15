@@ -147,6 +147,7 @@ private fun DiscoverFilterRow(
             selectedKey = state.selectedType,
             options = state.typeOptions.map { NuvioDropdownOption(key = it, label = it.displayTypeLabel()) },
             enabled = state.typeOptions.isNotEmpty(),
+            highlightSelection = state.selectedType != null,
             onSelected = { onTypeSelected(it.key) },
         )
         NuvioDropdownChip(
@@ -155,6 +156,7 @@ private fun DiscoverFilterRow(
             selectedKey = state.selectedCatalogKey,
             options = state.catalogOptions.map { option -> NuvioDropdownOption(key = option.key, label = option.catalogName) },
             enabled = state.catalogOptions.isNotEmpty(),
+            highlightSelection = state.selectedCatalogKey != null,
             onSelected = { onCatalogSelected(it.key) },
         )
 
@@ -171,6 +173,7 @@ private fun DiscoverFilterRow(
             selectedKey = state.selectedGenre ?: "",
             options = genreOptions,
             enabled = genreOptions.size > 1 || selectedCatalog?.genreRequired == true,
+            highlightSelection = state.selectedGenre != null,
             onSelected = { option ->
                 onGenreSelected(option.key.ifBlank { null })
             },

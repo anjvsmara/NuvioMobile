@@ -1,5 +1,17 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.choiceAccentGlyph
+
+import com.nuvio.app.core.ui.tonalChoiceAccent
+
+import com.nuvio.app.core.ui.tonalChoiceForeground
+
+import com.nuvio.app.core.ui.tonalChoiceLabel
+
+import com.nuvio.app.core.ui.tonalChoiceFill
+
+import com.nuvio.app.core.ui.nuvio
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,7 +91,6 @@ import nuvio.composeapp.generated.resources.settings_continue_watching_use_episo
 import nuvio.composeapp.generated.resources.settings_continue_watching_use_episode_thumbnails_title
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
-import com.nuvio.app.core.ui.accentGlyph
 
 internal fun LazyListScope.continueWatchingSettingsContent(
     isTablet: Boolean,
@@ -277,15 +288,13 @@ private fun ContinueWatchingStyleOption(
     isTablet: Boolean,
     onClick: () -> Unit,
 ) {
+    val tokens = MaterialTheme.nuvio.colors
+    val fill = tonalChoiceFill(tokens.surface, tokens.accent, selected)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+        color = fill,
         shape = RoundedCornerShape(12.dp),
     ) {
         Column(
@@ -304,10 +313,10 @@ private fun ContinueWatchingStyleOption(
                 Icon(
                     imageVector = Icons.Rounded.CheckCircle,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = tonalChoiceAccent(fill, tokens.accent),
                     modifier = Modifier
                         .size(if (isTablet) 24.dp else 18.dp)
-                        .alpha(if (selected) 1f else 0f).accentGlyph(),
+                        .alpha(if (selected) 1f else 0f).choiceAccentGlyph(fill, selected),
                 )
             }
             Box(
@@ -324,8 +333,8 @@ private fun ContinueWatchingStyleOption(
             Text(
                 text = stringResource(style.labelRes),
                 style = if (isTablet) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
-                modifier = Modifier.accentGlyph(active = selected),
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.choiceAccentGlyph(fill, selected),
+                color = tonalChoiceLabel(fill, tokens.accent, tokens.textMuted, selected),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -333,7 +342,7 @@ private fun ContinueWatchingStyleOption(
             Text(
                 text = stringResource(style.descriptionRes),
                 style = if (isTablet) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = tonalChoiceForeground(fill, tokens.textMuted),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -254,7 +254,7 @@ internal fun NuvioAccentFilterChip(
             containerColor = inactive,
             selectedContainerColor = active,
             labelColor = tonalChoiceForeground(inactive, tokens.colors.textMuted),
-            selectedLabelColor = tonalChoiceForeground(active, tokens.colors.textPrimary),
+            selectedLabelColor = tonalChoiceAccent(active, tokens.colors.accent),
         )
     } else colors
     FilterChip(
@@ -294,7 +294,7 @@ internal fun NuvioTonalFilterChip(
         val inactive = tonalChoiceFill(parent, tokens.accent, false)
         val active = tonalChoiceFill(parent, tokens.accent, true)
         val inactiveText = tonalChoiceForeground(inactive, tokens.textMuted)
-        val activeText = tonalChoiceForeground(active, tokens.textPrimary)
+        val activeText = tonalChoiceAccent(active, tokens.accent)
         FilterChipDefaults.filterChipColors(
             containerColor = inactive,
             selectedContainerColor = active,

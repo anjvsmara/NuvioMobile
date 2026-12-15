@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.nuvio.app.core.ui.NuvioBottomSheetActionRow
+import com.nuvio.app.core.ui.NuvioBottomSheetChoiceRow
 import com.nuvio.app.core.ui.NuvioBottomSheetDivider
 import com.nuvio.app.core.ui.NuvioModalBottomSheet
 import com.nuvio.app.core.ui.NuvioPrimaryButton
@@ -61,7 +61,7 @@ internal fun NavigationBarSettingsSheet(
             if (!isTablet) {
                 NavBarStyle.entries.forEach { style ->
                     item(key = style.key) {
-                        NuvioBottomSheetActionRow(
+                        NuvioBottomSheetChoiceRow(
                             title = stringResource(style.labelRes),
                             onClick = { onStyleSelected(style) },
                             selected = style == selectedStyle,
@@ -69,11 +69,7 @@ internal fun NavigationBarSettingsSheet(
                                 role = Role.RadioButton
                                 selected = style == selectedStyle
                             },
-                            trailingContent = {
-                                if (style == selectedStyle) {
-                                    Icon(Icons.Default.Check, null, modifier = Modifier.accentGlyph(), tint = MaterialTheme.colorScheme.primary)
-                                }
-                            },
+
                         )
                     }
                 }

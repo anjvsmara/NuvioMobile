@@ -88,6 +88,25 @@ class SelectiveTonalContrastTest {
         assertTrue(contrast(blackParent, Color.Black) >= InactiveChoiceContrast - 0.01f)
     }
 
+    @Test
+    fun unifiedChoiceAccentIsReadableAcrossThemesAndParentSurfaces() {
+        for (theme in AppTheme.entries) {
+            for (amoled in listOf(false, true)) {
+                val colors = defaultNuvioThemeTokens(ThemeColors.getColorPalette(theme), amoled, null).colors
+                for (parent in listOf(colors.background, colors.surface, colors.surfaceDialog, colors.surfaceSheet)) {
+                    for (accent in listOf(colors.accent, Color.Black, Color.White, Color(0xFF021326), Color(0xFF5ED4D8))) {
+                        val active = tonalChoiceFill(parent, accent, true)
+                        val inactive = tonalChoiceFill(parent, accent, false)
+                        assertTrue(contrast(tonalChoiceAccent(active, accent), active) >= 4.5f, "Selected accent $theme")
+                        assertTrue(contrast(tonalChoiceLabel(inactive, accent, colors.textMuted, false).compositeOver(inactive), inactive) >= 4.5f)
+                        assertEquals(tonalChoiceFill(parent, Color.White, false), inactive)
+                        assertEquals(tonalChoiceAccent(active, accent), tonalChoiceLabel(active, accent, colors.textMuted, true))
+                    }
+                }
+            }
+        }
+    }
+
     private fun contrast(a: Color, b: Color): Float {
         val first = a.luminance()
         val second = b.luminance()

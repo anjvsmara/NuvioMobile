@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -48,8 +47,13 @@ fun NuvioDropdownChip(
     onSelected: (NuvioDropdownOption) -> Unit,
     modifier: Modifier = Modifier,
     fillWidth: Boolean = false,
+    highlightSelection: Boolean = false,
 ) {
     val tokens = MaterialTheme.nuvio
+    val highlighted = enabled && highlightSelection && selectedKey != null
+    val parent = LocalTonalChoiceParent.current ?: tokens.colors.background
+    val fill = tonalChoiceFill(parent, tokens.colors.accent, highlighted)
+    val foreground = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textPrimary, highlighted)
     var isSheetVisible by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
@@ -57,7 +61,7 @@ fun NuvioDropdownChip(
     Row(
         modifier = modifier
             .clip(tokens.shapes.compactCard)
-            .background(tokens.colors.surface)
+            .background(fill)
             .then(
                 if (enabled) {
                     Modifier.clickable { isSheetVisible = true }
@@ -72,7 +76,7 @@ fun NuvioDropdownChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (enabled) tokens.colors.textPrimary else tokens.colors.textDisabled,
+            color = if (enabled) foreground else tokens.colors.textDisabled,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = if (fillWidth) Modifier.weight(1f) else Modifier,
@@ -80,8 +84,8 @@ fun NuvioDropdownChip(
         Icon(
             imageVector = Icons.Rounded.KeyboardArrowDown,
             contentDescription = null,
-            modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2),
-            tint = if (enabled) tokens.colors.textMuted else tokens.colors.borderDefault,
+            modifier = Modifier.size(NuvioTokens.Icon.sm + NuvioTokens.Space.s2).choiceAccentGlyph(fill, highlighted),
+            tint = if (highlighted) foreground else if (enabled) tonalChoiceForeground(fill, tokens.colors.textMuted) else tokens.colors.borderDefault,
         )
     }
 
@@ -145,20 +149,10 @@ internal fun NuvioDropdownOptionsSheet(
                     .heightIn(max = tokens.breakpoints.largePhone),
             ) {
                 items(options) { option ->
-                    NuvioBottomSheetActionRow(
+                    NuvioBottomSheetChoiceRow(
                         title = option.label,
                         onClick = { onSelected(option) },
                         selected = option.key == selectedKey,
-                        trailingContent = {
-                            if (option.key == selectedKey) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = tokens.colors.accent,
-                                    modifier = Modifier.size(tokens.icons.md).accentGlyph(),
-                                )
-                            }
-                        },
                     )
                 }
             }

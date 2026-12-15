@@ -549,13 +549,37 @@ class SelectivePolishTest {
     }
 
     @Test
+    fun sharedChoiceControlsKeepSelectionAndCallbacksAcrossThemeChanges() {
+        val selected = mutableStateOf(false)
+        val theme = mutableStateOf(AppTheme.MESSENGER)
+        val events = mutableListOf<String>()
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value) {
+                Column {
+                    Chip("Chip choice", selected.value, { selected.value = true; events += "chip" })
+                    DialogOption("Dialog choice", !selected.value, { selected.value = false; events += "dialog" })
+                    NuvioBottomSheetChoiceRow("Sheet choice", selected.value, { selected.value = true; events += "sheet" })
+                    DialogOption("Disabled choice", false, { events += "disabled" }, enabled = false)
+                }
+            }
+        }
+        compose.onNodeWithText("Chip choice").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText("Sheet choice").assertIsSelected()
+        compose.onNodeWithText("Disabled choice").assertIsNotEnabled()
+        compose.runOnIdle { theme.value = AppTheme.WHITE }
+        compose.onNodeWithText("Dialog choice").assertIsNotSelected().performClick().assertIsSelected()
+        compose.onNodeWithText("Sheet choice").assertIsNotSelected().performClick().assertIsSelected()
+        compose.runOnIdle { assertEquals(listOf("chip", "dialog", "sheet"), events) }
+    }
+
+    @Test
     fun footerUsesCurrentExtraDisplayVersionWithoutUpstreamPrefix() {
         compose.setContent {
             NuvioTheme {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 1.20").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio UI Lab 03").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 

@@ -1,5 +1,11 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.choiceAccentGlyph
+
+import com.nuvio.app.core.ui.tonalChoiceAccent
+
+import com.nuvio.app.core.ui.tonalChoiceLabel
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -521,19 +527,20 @@ internal fun MetaEpisodeCardStyleOption(
             ) {
                 MetaEpisodeCardStylePreview(style = style)
                 if (selected) {
-                    val checkColor = tonalChoiceForeground(fill, tokens.accent)
+                    val checkColor = tonalChoiceAccent(fill, tokens.accent)
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = checkColor,
-                        modifier = Modifier.align(Alignment.TopEnd).size(if (isTablet) 24.dp else 18.dp).accentGlyph(active = checkColor == tokens.accent),
+                        modifier = Modifier.align(Alignment.TopEnd).size(if (isTablet) 24.dp else 18.dp).choiceAccentGlyph(fill, true),
                     )
                 }
             }
             Text(
                 text = stringResource(style.labelRes),
                 style = MaterialTheme.typography.bodyMedium,
-                color = tonalChoiceForeground(fill, if (selected) tokens.textPrimary else tokens.textMuted),
+                color = tonalChoiceLabel(fill, tokens.accent, tokens.textMuted, selected),
+                modifier = Modifier.choiceAccentGlyph(fill, selected),
                 fontWeight = FontWeight.SemiBold,
             )
             Text(

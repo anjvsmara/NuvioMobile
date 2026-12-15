@@ -29,7 +29,7 @@ internal fun tonalChoiceFill(parent: Color, accent: Color, selected: Boolean): C
     } else {
         Color.Black
     }
-    val seed = if (selected) lerp(base, accent.compositeOver(base), 0.24f) else base
+    val seed = if (selected) lerp(base, accent.compositeOver(base), 0.14f) else base
     val target = if (selected) ActiveChoiceContrast else InactiveChoiceContrast
     if (choiceContrast(seed, base) >= target) return seed
     var low = 0f
@@ -49,3 +49,20 @@ internal fun tonalChoiceForeground(fill: Color, preferred: Color): Color {
         Color.Black
     }
 }
+
+// Shared selected foreground: retain hue where possible, without sacrificing contrast.
+internal fun tonalChoiceAccent(fill: Color, accent: Color): Color {
+    val seed = accent.compositeOver(fill)
+    if (choiceContrast(seed, fill) >= 4.5f) return seed
+    val endpoint = tonalChoiceForeground(fill, seed)
+    var low = 0f
+    var high = 1f
+    repeat(12) {
+        val mid = (low + high) / 2f
+        if (choiceContrast(lerp(seed, endpoint, mid), fill) >= 4.5f) high = mid else low = mid
+    }
+    return lerp(seed, endpoint, high)
+}
+
+internal fun tonalChoiceLabel(fill: Color, accent: Color, muted: Color, selected: Boolean): Color =
+    if (selected) tonalChoiceAccent(fill, accent) else tonalChoiceForeground(fill, muted)

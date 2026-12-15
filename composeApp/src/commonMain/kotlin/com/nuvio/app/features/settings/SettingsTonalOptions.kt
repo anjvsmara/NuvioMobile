@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.tonalChoiceLabel
+
 import com.nuvio.app.core.ui.withTonalInputSurface
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
@@ -13,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.nuvio.app.core.ui.tonalChoiceFill
-import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.ui.text.style.TextOverflow
 import com.nuvio.app.core.ui.NuvioTokens
 import com.nuvio.app.core.ui.nuvio
@@ -40,7 +41,7 @@ internal fun TonalDetailOption(label: String, selected: Boolean, onClick: () -> 
         onClick = onClick,
         shape = RoundedCornerShape(NuvioTokens.Radius.md),
         color = fill,
-        contentColor = tonalChoiceForeground(fill, if (selected) tokens.colors.textPrimary else tokens.colors.textMuted),
+        contentColor = tonalChoiceLabel(fill, tokens.colors.accent, tokens.colors.textMuted, selected),
     ) {
         Text(
             text = label,
