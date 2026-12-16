@@ -14,6 +14,7 @@ import com.nuvio.app.features.player.PlayerLaunch
 import com.nuvio.app.features.player.PlayerLaunchStore
 import com.nuvio.app.features.player.PlayerScreen
 import com.nuvio.app.features.watchprogress.ResumePromptRepository
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.navigation.NuvioNavigator
 import com.nuvio.app.navigation.PlayerRoute
 
@@ -24,7 +25,8 @@ internal fun PlayerDestination(
     externalPlayerId: String?,
     externalPlayerNotConfiguredText: String,
     externalPlayerFailedText: String,
-    launchExternalPlayer: (PlayerLaunch, Double?, ExternalPlayerIntentResult.Success) -> Boolean,
+    requiresAndroidOrigin: Boolean,
+    launchExternalPlayer: (PlayerLaunch, Double?, ExternalPlayerIntentResult.Success, (() -> Boolean)?) -> Boolean,
     openExternalStreamUrl: (String) -> Boolean,
     onOpenPartyMedia: (PartyMedia) -> Unit,
 ) {
@@ -80,7 +82,16 @@ internal fun PlayerDestination(
         sourceFromLinkCache = launch.sourceFromLinkCache,
         sourceAutoSelected = launch.sourceAutoSelected,
         onBack = onBack,
-        onOpenInExternalPlayer = { request ->
+        onOpenInExternalPlayer = external@{ request ->
+            val androidOrigin = if (requiresAndroidOrigin) {
+                WatchProgressRepository.captureExternalPlaybackOrigin(launch.profileId)
+            } else {
+                null
+            }
+            if (requiresAndroidOrigin && androidOrigin?.invoke() != true) {
+                NuvioToastController.show(externalPlayerFailedText)
+                return@external
+            }
             val playerLaunch = PlayerLaunch(
                 profileId = launch.profileId,
                 title = launch.title,
@@ -112,7 +123,7 @@ internal fun PlayerDestination(
             )
             when (intentResult) {
                 is ExternalPlayerIntentResult.Success -> {
-                    val launched = launchExternalPlayer(playerLaunch, request.contentEndSeconds, intentResult)
+                    val launched = launchExternalPlayer(playerLaunch, request.contentEndSeconds, intentResult, androidOrigin)
                     if (!launched) {
                         NuvioToastController.show(externalPlayerFailedText)
                     } else if (externalPlayerId == "infuse") {

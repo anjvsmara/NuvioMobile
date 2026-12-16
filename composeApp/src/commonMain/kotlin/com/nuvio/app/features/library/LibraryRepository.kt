@@ -355,6 +355,13 @@ object LibraryRepository {
         return toggleLocalSavedInternal(item)
     }
 
+    fun toggleLocalSaved(item: LibraryItem) {
+        ensureLoaded()
+        withAddonLibraryEvent(item.id, item.type) {
+            toggleLocalSavedInternal(item)
+        }
+    }
+
     private fun toggleLocalSavedInternal(item: LibraryItem): TrackingMembershipApplyResult {
         val savedItem = item.copy(savedAtEpochMs = LibraryClock.nowEpochMs(), statusUpdatedAt = 0L)
         val initialStatus = initialStatus(savedItem)

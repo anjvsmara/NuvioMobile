@@ -592,9 +592,6 @@ object WatchProgressRepository {
         return localCompletionThresholdFor(sourcePercent)
     }
 
-    private fun activeProgressProvider(): TrackingProgressProvider? =
-        activeSource.providerId?.let(TrackingProviderRegistry::progressProvider)
-
     private fun isProgressProviderAvailable(providerId: TrackingProviderId): Boolean =
         TrackingProviderRegistry.progressProvider(providerId) != null &&
             TrackingProviderRegistry.isAuthenticated(providerId)

@@ -141,6 +141,16 @@ class ExternalPlaybackProgressTest {
     }
 
     @Test
+    fun invalidatedAndroidOriginDoesNotMarkPositionlessCompletion() = runBlocking {
+        recordExternalPlaybackProgress(
+            ExternalPlaybackResult(0L, null, false),
+            fallbackSession = session(),
+            isCurrent = { false },
+        )
+        assertNull(WatchProgressRepository.progressForVideo("tt123"))
+    }
+
+    @Test
     fun mxPlayerCompletionWithoutPositionIsDroppedOnErrorResult() {
         val returned = Intent().apply { putExtra("end_by", "playback_completion") }
         assertNull(ExternalPlayerActivityContract().parseResult(Activity.RESULT_FIRST_USER, returned))

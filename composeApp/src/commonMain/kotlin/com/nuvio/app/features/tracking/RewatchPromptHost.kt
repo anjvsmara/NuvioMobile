@@ -22,22 +22,22 @@ fun RewatchPromptHost() {
     val active = question ?: return
 
     LaunchedEffect(active) {
-        SimklRewatchConsentRepository.markQuestionShown()
+        SimklRewatchConsentRepository.markQuestionShown(active)
     }
 
     DialogSurface(
-        onDismissRequest = SimklRewatchConsentRepository::dismiss,
+        onDismissRequest = { SimklRewatchConsentRepository.dismiss(active) },
         title = stringResource(Res.string.rewatch_prompt_title),
         message = stringResource(Res.string.rewatch_prompt_subtitle),
     ) {
         DialogButtons {
             DialogButton(
                 text = stringResource(Res.string.rewatch_prompt_dismiss),
-                onClick = SimklRewatchConsentRepository::decline,
+                onClick = { SimklRewatchConsentRepository.decline(active) },
             )
             DialogButton(
                 text = stringResource(Res.string.rewatch_prompt_confirm),
-                onClick = SimklRewatchConsentRepository::grant,
+                onClick = { SimklRewatchConsentRepository.grant(active) },
                 style = DialogButtonStyle.Primary,
             )
         }
