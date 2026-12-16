@@ -1,5 +1,7 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.graphics.Color
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -184,12 +186,16 @@ fun DialogOption(
         modifier = modifier
             .fillMaxWidth()
             .clip(tokens.shapes.compactCard)
-            .background(
-                if (selected) {
+            .accentBackground(
+                fallback = if (role == Role.RadioButton) {
+                    if (selected) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent
+                } else if (selected) {
                     tokens.colors.accent.copy(alpha = tokens.opacity.selected)
                 } else {
                     tokens.colors.textPrimary.copy(alpha = tokens.opacity.subtle)
                 },
+                active = selected && role == Role.RadioButton,
+                role = AccentRole.Wash,
             )
             .selectable(selected = selected, enabled = enabled, role = role, onClick = onClick)
             .padding(horizontal = NuvioTokens.Space.s14, vertical = NuvioTokens.Space.s12),

@@ -413,8 +413,7 @@ private fun VerticalSeparator() {
         modifier = Modifier
             .padding(horizontal = 10.dp)
             .width(1.dp)
-            .height(64.dp)
-            .background(MaterialTheme.colorScheme.outline),
+            .height(64.dp),
     )
 }
 
@@ -606,8 +605,8 @@ private fun InstalledAddonCard(
 
         if (!compact) {
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(color = androidx.compose.ui.graphics.Color.Transparent)
+            Spacer(modifier = Modifier.height(8.dp))
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -735,8 +734,8 @@ private fun BuiltInUsenetAddonCard(
         }
         if (!compact) {
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(modifier = Modifier.height(18.dp))
+            HorizontalDivider(color = androidx.compose.ui.graphics.Color.Transparent)
+            Spacer(modifier = Modifier.height(8.dp))
             NuvioInfoBadge(
                 text = stringResource(if (enabled) Res.string.addons_badge_active else Res.string.addons_badge_disabled),
             )

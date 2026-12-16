@@ -522,29 +522,31 @@ internal fun EpisodeNavigationJumpSheet(
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    EpisodePageButton(
-                        label = stringResource(Res.string.extra_episode_prev),
-                        enabled = page > 0 && !selecting,
-                        onClick = { pageDirection = -1; page-- },
+            if (pageCount > 1) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        EpisodePageButton(
+                            label = stringResource(Res.string.extra_episode_prev),
+                            enabled = page > 0 && !selecting,
+                            onClick = { pageDirection = -1; page-- },
+                        )
+                    }
+                    Text(
+                        stringResource(Res.string.extra_episode_page, page + 1, pageCount),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = tokens.colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(2.6f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
-                }
-                Text(
-                    stringResource(Res.string.extra_episode_page, page + 1, pageCount),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = tokens.colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(2.6f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    EpisodePageButton(
-                        label = stringResource(Res.string.extra_episode_next),
-                        enabled = page + 1 < pageCount && !selecting,
-                        onClick = { pageDirection = 1; page++ },
-                    )
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        EpisodePageButton(
+                            label = stringResource(Res.string.extra_episode_next),
+                            enabled = page + 1 < pageCount && !selecting,
+                            onClick = { pageDirection = 1; page++ },
+                        )
+                    }
                 }
             }
         }

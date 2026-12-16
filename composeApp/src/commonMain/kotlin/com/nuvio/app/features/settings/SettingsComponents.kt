@@ -168,7 +168,7 @@ internal fun SettingsGroupDivider(isTablet: Boolean) {
     HorizontalDivider(
         modifier = Modifier.padding(start = if (isTablet) NuvioTokens.Space.s80 - NuvioTokens.Space.s2 else NuvioTokens.Space.s64 + NuvioTokens.Space.s2),
         thickness = tokens.borders.hairline,
-        color = tokens.colors.borderSubtle,
+        color = Color.Transparent,
     )
 }
 

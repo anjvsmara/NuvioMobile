@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.ui.nuvio
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -295,7 +297,7 @@ private fun ContinueWatchingStyleSelector(
 }
 
 @Composable
-private fun ContinueWatchingStyleOption(
+internal fun ContinueWatchingStyleOption(
     style: ContinueWatchingSectionStyle,
     selected: Boolean,
     isTablet: Boolean,
@@ -306,7 +308,8 @@ private fun ContinueWatchingStyleOption(
             .fillMaxWidth()
             .clickable(onClick = onClick),
         color = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+            val colors = MaterialTheme.nuvio.colors
+            episodeCardStyleFill(colors.surface, colors.accent, selected = true)
         } else {
             MaterialTheme.colorScheme.surface
         },

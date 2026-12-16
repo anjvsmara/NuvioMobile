@@ -953,8 +953,7 @@ private fun PosterCardLivePreview(
         Spacer(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                .height(1.dp),
         )
     }
 }

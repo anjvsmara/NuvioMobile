@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.accentBackground
+
 import com.nuvio.app.core.ui.tonalChoiceFill
 import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.foundation.background
@@ -289,7 +291,7 @@ private fun EpisodesListPanelContent(
 }
 
 @Composable
-private fun EpisodeSeasonChip(
+internal fun EpisodeSeasonChip(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -301,13 +303,16 @@ private fun EpisodeSeasonChip(
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(fill)
+            .accentBackground(
+                fallback = if (isSelected) MaterialTheme.colorScheme.primary else fill,
+                active = isSelected,
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
         Text(
             text = label,
-            color = tonalChoiceForeground(fill, if (isSelected) tokens.colors.textPrimary else tokens.colors.textSecondary),
+            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else tonalChoiceForeground(fill, tokens.colors.textSecondary),
             style = MaterialTheme.typography.labelLarge,
         )
     }

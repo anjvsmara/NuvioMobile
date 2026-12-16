@@ -167,7 +167,7 @@ fun PluginsSettingsPageContent(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = androidx.compose.ui.graphics.Color.Transparent)
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(
