@@ -1,5 +1,17 @@
 package com.nuvio.app.core.ui
 
+import androidx.compose.ui.semantics.Role
+
+import com.nuvio.app.features.player.EpisodeSeasonChip
+
+import com.nuvio.app.features.player.AddonFilterChip
+
+import com.nuvio.app.features.watchprogress.ContinueWatchingSectionStyle
+
+import com.nuvio.app.features.settings.ContinueWatchingStyleOption
+
+import com.nuvio.app.features.settings.SettingsGroupDivider
+
 import com.nuvio.app.features.settings.UsenetChip
 import com.nuvio.app.features.settings.DebugLogFilterChip
 import com.nuvio.app.features.details.components.DetailArtworkMetaBadge
@@ -188,14 +200,17 @@ class SelectivePolishTest {
         val servers = mutableStateOf(true)
         var parent = Color.Unspecified
         var accent = Color.Unspecified
+        var surface = Color.Unspecified
         val calls = mutableListOf<LibraryViewMode>()
         compose.setContent {
             NuvioTheme(appTheme = theme.value, amoled = amoled.value) {
                 val background = MaterialTheme.colorScheme.background
                 val primary = MaterialTheme.colorScheme.primary
+                val card = MaterialTheme.nuvio.colors.surface
                 SideEffect {
                     parent = background
                     accent = primary
+                    surface = card
                 }
                 Box(Modifier.background(background)) {
                     LibrarySourceSwitch(mode.value, showServers = servers.value, onModeSelected = {
@@ -207,7 +222,7 @@ class SelectivePolishTest {
         }
         fun assertFill(label: String, selected: Boolean) {
             val pixels = compose.onNodeWithText(label).captureToImage().toPixelMap()
-            val expected = tonalChoiceFill(parent, accent, selected)
+            val expected = if (!selected && label != "Servers") surface else tonalChoiceFill(parent, accent, selected)
             val x = pixels.width / 2
             // Sample the flat top edge and the padded interior, away from the glyphs.
             // An accent outline would differ from the expected uniform fill.
@@ -555,7 +570,7 @@ class SelectivePolishTest {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio Extra 1.25").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio UI Lab 04").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 
@@ -591,4 +606,144 @@ class SelectivePolishTest {
         assertTrue(choiceContrast(cardFill, parent) >= InputFillContrast - 0.03f)
         assertTrue(choiceContrast(center("pageInput"), page) >= InputFillContrast - 0.03f)
     }
+
+    @Test
+    fun singleEpisodePageOmitsEntireFooterAndKeepsSelection() {
+        val episodes = (1..10).map { number ->
+            MetaVideo("single-$number", "Episode $number", season = 1, episode = number)
+        }
+        val calls = mutableListOf<Pair<Int, String>>()
+        compose.setContent {
+            NuvioTheme {
+                EpisodeNavigationJumpSheet(
+                    episodesBySeason = mapOf(1 to episodes),
+                    seasonPosters = emptyMap(),
+                    seriesPoster = null,
+                    seasons = listOf(1),
+                    initialSeason = 1,
+                    lastJumpBySeason = emptyMap(),
+                    upNextSeason = 1,
+                    upNextEpisode = 3,
+                    watched = { false },
+                    onSelect = { season, episode -> calls += season to episode.id },
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Page 1 of 1").assertDoesNotExist()
+        compose.onNodeWithText("Prev").assertDoesNotExist()
+        compose.onNodeWithText("Next").assertDoesNotExist()
+        compose.onNodeWithText("3").assertIsSelected().assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(listOf(1 to "single-3"), calls) }
+    }
+
+    @Test
+    fun settingsDividerDoesNotPaintAcrossItsGroup() {
+        compose.setContent {
+            NuvioTheme {
+                Column(Modifier.width(200.dp).background(Color.Black).testTag("divider-fixture")) {
+                    Box(Modifier.size(20.dp))
+                    SettingsGroupDivider(isTablet = false)
+                    Box(Modifier.size(20.dp))
+                }
+            }
+        }
+        val pixels = compose.onNodeWithTag("divider-fixture").captureToImage().toPixelMap()
+        for (y in 0 until pixels.height) {
+            assertEquals(Color.Black, pixels[pixels.width * 3 / 4, y])
+        }
+    }
+
+    @Test
+    fun radioDialogChoicesOnlyHighlightSelectedAndPreserveCheckboxStyle() {
+        val selected = mutableStateOf(false)
+        val clicks = mutableListOf<String>()
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                Column(Modifier.width(250.dp).background(Color.Black)) {
+                    DialogOption("Radio fixture A", !selected.value, { selected.value = false }, Modifier.testTag("radio-a"))
+                    DialogOption("Radio fixture B", selected.value, { selected.value = true; clicks += "B" }, Modifier.testTag("radio-b"))
+                    DialogOption("Checkbox fixture", false, {}, Modifier.testTag("checkbox"), role = Role.Checkbox)
+                }
+            }
+        }
+        fun fill(tag: String): Color {
+            val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, 2]
+        }
+        assertEquals(Color.Black, fill("radio-b"))
+        assertNotEquals(Color.Black, fill("radio-a"))
+        assertNotEquals(Color.Black, fill("checkbox"))
+        compose.onNodeWithText("Radio fixture B").performClick().assertIsSelected()
+        assertEquals(Color.Black, fill("radio-a"))
+        assertNotEquals(Color.Black, fill("radio-b"))
+        compose.runOnIdle { assertEquals(listOf("B"), clicks) }
+    }
+
+    @Test
+    fun continueWatchingSelectedCardUsesEpisodeCardFill() {
+        val selected = mutableStateOf(true)
+        var expected = Color.Unspecified
+        var inactive = Color.Unspecified
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                val colors = MaterialTheme.nuvio.colors
+                val unselected = MaterialTheme.colorScheme.surface
+                SideEffect {
+                    expected = com.nuvio.app.features.settings.episodeCardStyleFill(colors.surface, colors.accent, true)
+                    inactive = unselected
+                }
+                Box(Modifier.width(180.dp).testTag("cw-style-fixture")) {
+                    ContinueWatchingStyleOption(ContinueWatchingSectionStyle.Poster, selected.value, false) {
+                        selected.value = !selected.value
+                    }
+                }
+            }
+        }
+        fun assertFill(color: Color) {
+            val pixels = compose.onNodeWithTag("cw-style-fixture").captureToImage().toPixelMap()
+            val actual = pixels[pixels.width / 2, 3]
+            assertTrue(kotlin.math.abs(actual.red - color.red) < 0.05f)
+            assertTrue(kotlin.math.abs(actual.green - color.green) < 0.05f)
+            assertTrue(kotlin.math.abs(actual.blue - color.blue) < 0.05f)
+        }
+        compose.waitForIdle()
+        assertFill(expected)
+        compose.onNodeWithText("Poster").performClick()
+        assertFill(inactive)
+    }
+
+    @Test
+    fun playerFilterAndSeasonChipsUseAccentGradientWhenSelected() {
+        val selected = mutableStateOf(false)
+        val clicks = mutableListOf<String>()
+        compose.setContent {
+            NuvioTheme(appTheme = AppTheme.MESSENGER) {
+                Column(Modifier.background(Color.Black)) {
+                    Box(Modifier.testTag("source-choice-fixture")) {
+                        AddonFilterChip("Source fixture", selected.value, { selected.value = !selected.value; clicks += "source" })
+                    }
+                    Box(Modifier.testTag("season-choice-fixture")) {
+                        EpisodeSeasonChip("Season fixture", selected.value) { selected.value = !selected.value; clicks += "season" }
+                    }
+                }
+            }
+        }
+        fun difference(tag: String): Float {
+            val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            val a = pixels[pixels.width / 3, pixels.height / 6]
+            val b = pixels[pixels.width * 2 / 3, pixels.height / 6]
+            return kotlin.math.abs(a.red - b.red) + kotlin.math.abs(a.green - b.green) + kotlin.math.abs(a.blue - b.blue)
+        }
+        for (tag in listOf("source-choice-fixture", "season-choice-fixture")) {
+            assertTrue(difference(tag) < 0.03f, "$tag inactive")
+        }
+        compose.onNodeWithText("Source fixture").performClick()
+        for (tag in listOf("source-choice-fixture", "season-choice-fixture")) {
+            assertTrue(difference(tag) > 0.03f, "$tag selected")
+        }
+        compose.onNodeWithText("Season fixture").performClick()
+        compose.runOnIdle { assertEquals(listOf("source", "season"), clicks) }
+    }
+
 }

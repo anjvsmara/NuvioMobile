@@ -42,6 +42,8 @@ object AndroidAppUpdaterPlatform {
         appContext = context.applicationContext
     }
 
+    fun isLabPackage(): Boolean = appContext?.packageName == "com.nuvio.anilist.uilab"
+
     fun getSupportedAbis(): List<String> = Build.SUPPORTED_ABIS?.toList().orEmpty()
 
     fun isDebugBuild(): Boolean {
@@ -75,6 +77,7 @@ object AndroidAppUpdaterPlatform {
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val context = requireContext()
+            check(context.packageName != "com.nuvio.anilist.uilab") { "Updates are disabled in UI Lab." }
             val safeName = assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val destination = File(File(context.cacheDir, "updates"), safeName)
             destination.parentFile?.mkdirs()
@@ -141,6 +144,7 @@ object AndroidAppUpdaterPlatform {
 
     fun installDownloadedApk(path: String): Result<Unit> = runCatching {
         val context = requireContext()
+        check(context.packageName != "com.nuvio.anilist.uilab") { "Updates are disabled in UI Lab." }
         val apkFile = File(path)
         check(apkFile.exists()) { runBlocking { getString(Res.string.updates_downloaded_file_missing) } }
 

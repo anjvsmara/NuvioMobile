@@ -1,0 +1,122 @@
+name: UI Lab 04 r1 (isolated APK)
+on:
+  push:
+    branches: ['checkpoint/ui-lab-04']
+permissions:
+  contents: read
+jobs:
+  lab:
+    if: github.repository == 'anjvsmara/NuvioMobile' && github.ref == 'refs/heads/checkpoint/ui-lab-04' && contains(github.event.head_commit.message, '[extra-ui-lab-04-r1]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact revision and verify isolated scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          git -c submodule.recurse=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '62a86f9aa4a28e9ef5220cb437e752a2a80b38fa'
+          test "$(git diff --name-only HEAD^ HEAD | LC_ALL=C sort)" = "$(printf '%s\n' '.github/workflows/extra-ui-lab.yml' 'androidApp/build.gradle.kts' 'androidApp/src/debug/res/values/strings.xml' 'androidApp/src/full/AndroidManifest.xml' 'androidApp/src/main/AndroidManifest.xml' 'composeApp/src/androidFull/AndroidManifest.xml' 'composeApp/src/androidFull/kotlin/com/nuvio/app/core/build/AppFeaturePolicy.android.kt' 'composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AndroidAppUpdaterPlatform.kt' 'composeApp/src/androidFull/kotlin/com/nuvio/app/features/updater/AppUpdaterPlatform.android.kt' 'composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/SelectivePolishTest.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/core/ui/Dialog.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/components/EpisodeNavigation.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/library/LibraryScreen.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerEpisodesPanel.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/player/PlayerSidePanel.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/AboutSettingsPage.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/ContinueWatchingSettingsPage.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/LicensesAttributionsPage.kt' 'composeApp/src/commonMain/kotlin/com/nuvio/app/features/settings/SettingsComponents.kt')"
+          git diff --check HEAD^ HEAD
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - name: Prepare public client settings and runner resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          touch local.properties
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          # Reuse only the existing public client configuration, not signing/OAuth secrets.
+          source = Path(".github/workflows/extra26-signed-candidate.yml").read_text()
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              for key in ("NUVIO_SUPABASE_URL", "NUVIO_SUPABASE_ANON_KEY"):
+                  values = re.findall(r'^\s*' + key + r': "([^"\r\n]+)"\s*$', source, re.M)
+                  if len(values) != 1 or not re.fullmatch(r'[A-Za-z0-9:/._-]+', values[0]):
+                      raise SystemExit("Public client configuration unavailable")
+                  out.write(key + "=" + values[0] + "\n")
+          PY
+          cpus="$(nproc)"
+          ram_mib="$(awk '/^MemTotal/ { print int($2/1024) }' /proc/meminfo)"
+          if (( ram_mib < 14000 )); then
+            echo "::error::Insufficient runner memory for verified Lab build"
+            exit 1
+          fi
+          gradle_heap=5120; kotlin_heap=6144; workers=$(( cpus < 2 ? cpus : 2 ))
+          sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
+          printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
+      - name: Run full Android host regression
+        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.app.versionName=1.1.0-beta.9 -Pnuvio.extra.versionCode=7 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Build optimized ARM64 Lab
+        run: ./gradlew :androidApp:assembleFullDebug -Pnuvio.app.versionName=1.1.0-beta.9 -Pnuvio.extra.versionCode=7 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+      - name: Verify isolated package, manifest, signature and ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=androidApp/build/outputs/apk/full/debug/androidApp-full-debug.apk
+          test -s "$src"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          analyzer="$(find "$ANDROID_HOME/cmdline-tools" -name apkanalyzer -type f | sort -V | tail -n 1)"
+          test -x "$aapt"; test -x "$apksigner"; test -x "$analyzer"
+          "$apksigner" verify --print-certs "$src"
+          "$aapt" dump badging "$src" > "$RUNNER_TEMP/lab-badging.txt"
+          grep -F "package: name='com.nuvio.anilist.uilab' versionCode='7' versionName='1.1.0-beta.9'" "$RUNNER_TEMP/lab-badging.txt"
+          grep -F "application-label:'Nuvio UI Lab'" "$RUNNER_TEMP/lab-badging.txt"
+          ! grep -q '^application-debuggable' "$RUNNER_TEMP/lab-badging.txt"
+          "$analyzer" manifest print "$src" > "$RUNNER_TEMP/lab-manifest.xml"
+          python3 - "$RUNNER_TEMP/lab-manifest.xml" "$src" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          import zipfile
+          root = ET.parse(sys.argv[1]).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          pkg = "com.nuvio.anilist.uilab"
+          assert root.get("package") == pkg
+          assert root.get(ns + "sharedUserId") is None
+          assert not any(x.get(ns + "name") == "android.permission.REQUEST_INSTALL_PACKAGES" for x in root if x.tag.startswith("uses-permission"))
+          app = root.find("application")
+          assert app is not None
+          assert app.get(ns + "allowBackup") == "false"
+          assert app.get(ns + "debuggable") != "true"
+          links = [x for x in app.findall("activity") if x.get(ns + "name") == "com.nuvio.app.LinkActivity"]
+          assert len(links) == 1 and links[0].get(ns + "exported") == "false" and not links[0].findall("intent-filter")
+          authorities = [x.get(ns + "authorities", "") for x in app.findall("provider")]
+          assert pkg + ".fileprovider" in authorities
+          assert not any("com.nuvio.anilist.testing" in x for x in authorities)
+          with zipfile.ZipFile(sys.argv[2]) as z:
+              abis = {x.split("/")[1] for x in z.namelist() if x.startswith("lib/") and x.endswith(".so")}
+          assert abis == {"arm64-v8a"}, abis
+          print("Lab manifest/package/ABI isolation checks PASS")
+          PY
+          mkdir -p "$RUNNER_TEMP/ui-lab"
+          cp "$src" "$RUNNER_TEMP/ui-lab/Nuvio-UI-Lab-04-r1-arm64.apk"
+          cd "$RUNNER_TEMP/ui-lab"
+          sha256sum Nuvio-UI-Lab-04-r1-arm64.apk | tee Nuvio-UI-Lab-04-r1-SHA256SUMS.txt
+      - name: Upload verified APK directly
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/ui-lab/Nuvio-UI-Lab-04-r1-arm64.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload APK checksum separately
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ runner.temp }}/ui-lab/Nuvio-UI-Lab-04-r1-SHA256SUMS.txt
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

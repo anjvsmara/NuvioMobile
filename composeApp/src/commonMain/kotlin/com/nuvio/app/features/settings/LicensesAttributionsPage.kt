@@ -1,5 +1,7 @@
 package com.nuvio.app.features.settings
 
+import androidx.compose.ui.graphics.Color
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -353,7 +355,7 @@ private fun ProviderLogoImage(
 private fun PlainStackDivider() {
     HorizontalDivider(
         thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.18f),
+        color = Color.Transparent,
     )
 }
 

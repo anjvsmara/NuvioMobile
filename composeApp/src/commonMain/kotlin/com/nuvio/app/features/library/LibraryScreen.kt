@@ -1,5 +1,7 @@
 package com.nuvio.app.features.library
 
+import com.nuvio.app.core.ui.nuvio
+
 import com.nuvio.app.core.ui.tonalChoiceFill
 import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.ui.semantics.Role
@@ -905,7 +907,8 @@ private fun LibraryChip(
     onClick: () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val fill = tonalChoiceFill(colorScheme.background, colorScheme.primary, selected)
+    val originalFill = tonalChoiceFill(colorScheme.background, colorScheme.primary, selected)
+    val fill = if (tabSemantics && !selected) MaterialTheme.nuvio.colors.surface else originalFill
     val shape = RoundedCornerShape(18.dp)
     val input = if (tabSemantics) Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick)
     else Modifier.clickable(onClick = onClick)
@@ -924,7 +927,7 @@ private fun LibraryChip(
             color = when {
                 error -> colorScheme.error
                 else -> tonalChoiceForeground(
-                    fill,
+                    originalFill,
                     if (selected) colorScheme.onSurface else colorScheme.onSurfaceVariant,
                 )
             },

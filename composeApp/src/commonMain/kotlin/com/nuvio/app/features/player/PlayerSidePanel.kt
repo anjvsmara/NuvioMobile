@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.core.ui.accentBackground
+
 import com.nuvio.app.core.ui.tonalChoiceFill
 import com.nuvio.app.core.ui.tonalChoiceForeground
 import androidx.compose.animation.AnimatedVisibility
@@ -239,7 +241,7 @@ internal fun PlayerProviderFilterRow(
 }
 
 @Composable
-private fun AddonFilterChip(
+internal fun AddonFilterChip(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -253,12 +255,16 @@ private fun AddonFilterChip(
     val containerColor = if (hasError) tokens.colors.danger.copy(alpha = 0.06f)
         else tonalChoiceFill(tokens.colors.surfaceElevated, tokens.colors.accent, isSelected)
     val contentColor = if (hasError) tokens.colors.danger
-        else tonalChoiceForeground(containerColor, if (isSelected) tokens.colors.textPrimary else tokens.colors.textSecondary)
+        else if (isSelected) MaterialTheme.colorScheme.onPrimary
+        else tonalChoiceForeground(containerColor, tokens.colors.textSecondary)
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(containerColor)
+            .accentBackground(
+                fallback = if (isSelected && !hasError) MaterialTheme.colorScheme.primary else containerColor,
+                active = isSelected && !hasError,
+            )
             .then(
                 if (hasError) Modifier.border(1.dp, tokens.colors.danger.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
                 else Modifier,
