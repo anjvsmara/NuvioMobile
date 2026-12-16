@@ -11,6 +11,8 @@ import com.nuvio.app.features.addons.enabledAddons
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaDetailsRepository
 import com.nuvio.app.features.details.MetadataCaller
+import com.nuvio.app.features.tracking.localCompletionThresholdFor
+import com.nuvio.app.features.watching.domain.completionFractionFor
 import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import com.nuvio.app.features.profiles.ProfilePreload
 import com.nuvio.app.features.profiles.ProfileRepository
@@ -262,6 +264,7 @@ object WatchProgressRepository {
     private var hasLoadedNuvioRemoteProgress = false
     private var currentProfileId: Int = 1
     private var profileGeneration: Long = 0L
+    private var externalPlaybackSourceGeneration: Long = 0L
     private var activeSource: WatchProgressSource = WatchProgressSource.NUVIO_SYNC
     private val _activeSourceState = MutableStateFlow(activeSource)
     internal val activeSourceState: StateFlow<WatchProgressSource> = _activeSourceState.asStateFlow()
@@ -424,6 +427,28 @@ object WatchProgressRepository {
             profileGeneration == generation &&
             ProfileRepository.activeProfileId == profileId
 
+    // Android activity results do not carry a playback session. Reuse the repository's
+    // profile generation and invalidate a captured result on a source round trip too.
+    internal fun captureExternalPlaybackOrigin(profileId: Int): (() -> Boolean)? {
+        val generation = activeOperationGeneration(profileId) ?: return null
+        val sourceGeneration = externalPlaybackSourceGeneration
+        val source = activeSource
+        val profileInstance = ProfileRepository.state.value.activeProfile?.id
+        val simklIdentity = com.nuvio.app.features.simkl.SimklAuthRepository.quotaRequestIdentity()
+        val accounts = TrackingProviderRegistry.connectedScrobblers().associate { scrobbler ->
+            scrobbler.providerId to TrackingProviderRegistry.authProvider(scrobbler.providerId)?.accountGeneration
+        }
+        return {
+            isActiveMetadataTarget(profileId, generation, source) &&
+                externalPlaybackSourceGeneration == sourceGeneration &&
+                ProfileRepository.state.value.activeProfile?.id == profileInstance &&
+                com.nuvio.app.features.simkl.SimklAuthRepository.quotaRequestIdentity() == simklIdentity &&
+                TrackingProviderRegistry.connectedScrobblers().associate { scrobbler ->
+                    scrobbler.providerId to TrackingProviderRegistry.authProvider(scrobbler.providerId)?.accountGeneration
+                } == accounts
+        }
+    }
+
     private fun isActiveMetadataTarget(
         profileId: Int,
         generation: Long,
@@ -543,6 +568,28 @@ object WatchProgressRepository {
             log.e(error) { "Failed to refresh ${provider.providerId.storageId} watch progress" }
             false
         }
+    }
+
+    private fun activeProgressProvider(): TrackingProgressProvider? =
+        activeSource.providerId?.let(TrackingProviderRegistry::progressProvider)
+
+    /*
+     * Only the active source has a say: with the app's own progress as the source the local bar stays
+     * the one this device decides by, whatever the connected trackers count. A source that cannot
+     * name its bar leaves the local one in place rather than failing the progress save.
+     */
+    private fun sourceCompletionThreshold(contentEndPercent: Double?, targetProfileId: Int): Double? {
+        if (targetProfileId != currentProfileId || ProfileRepository.activeProfileId != targetProfileId) return null
+        val provider = activeProgressProvider() ?: return null
+        val sourcePercent = try {
+            provider.completionThresholdPercent(contentEndPercent)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            log.w(error) { "${provider.providerId.storageId} completion threshold unavailable" }
+            null
+        }
+        return localCompletionThresholdFor(sourcePercent)
     }
 
     private fun activeProgressProvider(): TrackingProgressProvider? =
@@ -1174,18 +1221,20 @@ object WatchProgressRepository {
         session: WatchProgressPlaybackSession,
         snapshot: PlayerPlaybackSnapshot,
         syncRemote: Boolean = true,
+        contentEndPercent: Double? = null,
     ) {
         ensureLoaded()
-        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote)
+        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote, contentEndPercent = contentEndPercent)
     }
 
     fun flushPlaybackProgress(
         session: WatchProgressPlaybackSession,
         snapshot: PlayerPlaybackSnapshot,
         syncRemote: Boolean = true,
+        contentEndPercent: Double? = null,
     ) {
         ensureLoaded()
-        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote)
+        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote, contentEndPercent = contentEndPercent)
     }
 
     fun applyExternalProgress(entries: List<WatchProgressEntry>) {
@@ -1401,14 +1450,20 @@ object WatchProgressRepository {
         snapshot: PlayerPlaybackSnapshot,
         persist: Boolean,
         syncRemote: Boolean,
+        contentEndPercent: Double? = null,
     ) {
         val targetProfileId = session.profileId
         val positionMs = snapshot.positionMs.coerceAtLeast(0L)
         val durationMs = snapshot.durationMs.coerceAtLeast(0L)
+        val completionFraction = listOfNotNull(
+            completionFractionFor(contentEndPercent),
+            if (snapshot.isEnded) null else sourceCompletionThreshold(contentEndPercent, targetProfileId),
+        ).maxOrNull()
         val isCompleted = isWatchProgressComplete(
             positionMs = positionMs,
             durationMs = durationMs,
             isEnded = snapshot.isEnded,
+            completionFraction = completionFraction,
         )
         if (!isCompleted && !shouldStoreWatchProgress(positionMs = positionMs, durationMs = durationMs)) {
             return
@@ -1443,6 +1498,7 @@ object WatchProgressRepository {
             pauseDescription = session.pauseDescription,
             lastSourceUrl = session.lastSourceUrl,
             isCompleted = isCompleted,
+            completionFraction = completionFraction?.toFloat(),
         ).normalizedCompletion()
 
         if (targetProfileId != currentProfileId || ProfileRepository.activeProfileId != targetProfileId) {
@@ -1480,6 +1536,13 @@ object WatchProgressRepository {
                 nowEpochMs = candidateEntry.lastUpdatedEpochMs,
             )
         ) {
+            return
+        }
+
+        if (syncRemote && progressProvider == null && entry.isCompleted && entry.durationMs <= 0L) {
+            // A completed external playback without duration is a watched mark, not a resume row.
+            clearProgress(videoId = entry.videoId, parentMetaId = entry.parentMetaId)
+            WatchingActions.onProgressEntryUpdated(entry)
             return
         }
 
@@ -1702,6 +1765,7 @@ object WatchProgressRepository {
     }
 
     private fun updateActiveSource(source: WatchProgressSource) {
+        if (activeSource != source) externalPlaybackSourceGeneration += 1L
         activeSource = source
         _activeSourceState.value = source
     }
@@ -1870,6 +1934,8 @@ object WatchProgressRepository {
     fun isDroppedShow(contentId: String): Boolean {
         return activeProgressProvider()?.isHiddenFromProgress(contentId) == true
     }
+
+    fun showIdSiblings(): Map<String, Set<String>> = activeProgressProvider()?.showIdSiblings().orEmpty()
 
     fun activeProviderOwnsCompletedHistoryProjection(): Boolean =
         activeProgressProvider()?.ownsCompletedHistoryProjection == true

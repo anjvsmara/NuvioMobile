@@ -11,7 +11,6 @@ import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.anilist.rememberAniListAiringDisplay
-import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.library.LibraryRepository
 import com.nuvio.app.features.simkl.SimklAuthRepository
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
@@ -54,10 +53,6 @@ internal fun CalendarRuntimeScreen(
     val artwork by remember {
         ContinueWatchingPreferencesRepository.ensureLoaded()
         ContinueWatchingPreferencesRepository.uiState
-    }.collectAsState()
-    val details by remember {
-        MetaScreenSettingsRepository.ensureLoaded()
-        MetaScreenSettingsRepository.uiState
     }.collectAsState()
 
     val enabledUrls = addons.addons.filter { it.enabled }.map { it.manifestUrl }
@@ -170,11 +165,11 @@ internal fun CalendarRuntimeScreen(
     val watched = remember(watchedState.watchedKeys, progress.entries, allowSimklFallback) {
         CalendarWatched(watchedState.watchedKeys, completedCalendarEpisodes(progress.entries), allowSimklFallback)
     }
-    val ui = remember(presentedDisplay, today, completed, ready, artwork.useEpisodeThumbnails, details.blurUnwatchedEpisodes, watched) {
+    val ui = remember(presentedDisplay, today, completed, ready, artwork.useEpisodeThumbnails, artwork.blurNextUp, watched) {
         buildCalendarUiState(
             series = presentedDisplay, today = today, isRefreshing = !completed || !ready,
             hasRefreshed = completed && ready,
-            artwork = CalendarArtwork(details.blurUnwatchedEpisodes, artwork.useEpisodeThumbnails),
+            artwork = CalendarArtwork(artwork.blurNextUp, artwork.useEpisodeThumbnails),
             isWatched = watched::contains,
         )
     }

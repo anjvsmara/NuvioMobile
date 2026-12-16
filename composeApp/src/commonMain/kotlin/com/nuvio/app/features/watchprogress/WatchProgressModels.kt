@@ -70,6 +70,8 @@ data class WatchProgressEntry(
     /** Stable server/storage identity. [videoId] remains the playback identity. */
     val progressKey: String? = null,
     val excludedNextUpSeasons: Set<Int> = emptySet(),
+    /** Known completion fraction for this playback; null preserves the default. */
+    val completionFraction: Float? = null,
 ) : TrackingAttributedItem {
     override val trackingContentId: String
         get() = parentMetaId
@@ -78,9 +80,34 @@ data class WatchProgressEntry(
         get() = progressPercent?.coerceIn(0f, 100f)
 
     val isEffectivelyCompleted: Boolean
-        get() = isCompleted ||
-            (normalizedProgressPercent?.let { it >= WatchProgressCompletionPercentThreshold } == true) ||
-            (durationMs > 0L && isWatchProgressComplete(lastPositionMs, durationMs, false))
+        get() = isCompleted || (!isProviderPlaybackPosition && isCompletedByPosition)
+
+    /**
+     * Whether the position itself says the playback is over: the credits marker when the app knew one,
+     * and the percentage it has always read as a finished watch otherwise.
+     */
+    private val isCompletedByPosition: Boolean
+        get() {
+            if (normalizedProgressPercent?.let { it >= WatchProgressCompletionPercentThreshold } == true) {
+                return true
+            }
+            if (durationMs <= 0L) return false
+            return isWatchProgressComplete(
+                positionMs = lastPositionMs,
+                durationMs = durationMs,
+                isEnded = false,
+                completionFraction = completionFraction?.toDouble(),
+            )
+        }
+
+    /**
+     * A playback row a provider keeps is a position it can resume, and where such a playback ends is the
+     * credits marker, which a row the provider publishes does not carry. Reading its percentage as a
+     * finished watch would drop the position out of Continue Watching, so the row never completes on a
+     * percentage alone. A watch the provider really recorded arrives as history, and that supersedes it.
+     */
+    private val isProviderPlaybackPosition: Boolean
+        get() = source == WatchProgressSourceSimklPlayback
 
     val progressFraction: Float
         get() {
@@ -236,11 +263,8 @@ data class ContinueWatchingItem(
     val isWatched: Boolean = false,
 )
 
-internal fun continueWatchingItemKey(item: ContinueWatchingItem): String {
-    val season = item.seasonNumber ?: -1
-    val episode = item.episodeNumber ?: -1
-    return "${item.parentMetaId}:$season:$episode"
-}
+internal fun continueWatchingItemKey(item: ContinueWatchingItem): String =
+    item.parentMetaId.ifBlank { item.videoId }
 
 data class ContinueWatchingPreferencesUiState(
     val isVisible: Boolean = true,
@@ -248,6 +272,7 @@ data class ContinueWatchingPreferencesUiState(
     val upNextFromFurthestEpisode: Boolean = true,
     val useEpisodeThumbnails: Boolean = true,
     val showUnairedNextUp: Boolean = true,
+    val showPremieresInCw: Boolean = true,
     val blurNextUp: Boolean = false,
     val dismissedNextUpKeys: Set<String> = emptySet(),
     val showResumePromptOnLaunch: Boolean = true,

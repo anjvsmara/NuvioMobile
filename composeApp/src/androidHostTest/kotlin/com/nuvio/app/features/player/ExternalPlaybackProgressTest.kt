@@ -119,6 +119,28 @@ class ExternalPlaybackProgressTest {
     }
 
     @Test
+    fun invalidatedAndroidOriginDoesNotWriteProgress() = runBlocking {
+        recordExternalPlaybackProgress(
+            ExternalPlaybackResult(1_800_000L, 3_600_000L, true),
+            fallbackSession = session(),
+            isCurrent = { false },
+        )
+        assertNull(WatchProgressRepository.progressForVideo("tt123"))
+    }
+
+    @Test
+    fun invalidationBeforePersistenceRejectsExternalResult() = runBlocking {
+        var checks = 0
+        recordExternalPlaybackProgress(
+            ExternalPlaybackResult(1_800_000L, 3_600_000L, true),
+            fallbackSession = session(),
+            isCurrent = { ++checks == 1 },
+        )
+        assertEquals(2, checks)
+        assertNull(WatchProgressRepository.progressForVideo("tt123"))
+    }
+
+    @Test
     fun mxPlayerCompletionWithoutPositionIsDroppedOnErrorResult() {
         val returned = Intent().apply { putExtra("end_by", "playback_completion") }
         assertNull(ExternalPlayerActivityContract().parseResult(Activity.RESULT_FIRST_USER, returned))

@@ -2662,4 +2662,11 @@
     <string name="calendar_tomorrow">Amanhã</string>
     <string name="calendar_today">Hoje</string>
     <string name="calendar_title">Calendário</string>
+    <string name="downloads_torrent_waiting">Aguardando outro download deste torrent</string>
+    <string name="settings_playback_remember_brightness">Lembrar brilho</string>
+    <string name="settings_playback_remember_brightness_description">Quando desativado, a reprodução começa com o brilho atual do dispositivo.</string>
+    <string name="profile_create_failed">Não foi possível criar o perfil. Tente novamente.</string>
+    <string name="profile_create_limit_reached">Todos os espaços de perfil estão em uso. Remova um perfil antes de criar outro.</string>
+    <string name="profile_create_sign_in_required">Entre para criar um perfil.</string>
+    <string name="downloads_enqueue_p2p_disabled">Ative o streaming P2P nas configurações para baixar torrents</string>
 </resources>

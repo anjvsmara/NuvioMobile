@@ -1,5 +1,7 @@
 package com.nuvio.app.features.player
 
+import com.nuvio.app.features.player.skip.creditsStartSeconds
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,6 +56,10 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
     dockPartyPanel: Boolean,
 ) {
     val runtime = this
+    val preparationProfileId = remember(runtime) { profileId }
+    val preparationOrigin = remember(runtime) {
+        com.nuvio.app.features.simkl.SimklSyncRepository.captureMutationOrigin(preparationProfileId)
+    }
     val isInPip = rememberIsInPictureInPicture()
     val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
     val isEpisode = activeSeasonNumber != null && activeEpisodeNumber != null
@@ -230,7 +236,25 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
         val resolvedAutoEngine = resolvedAutoEngineState.value
 
-        if (playerSurfaceSourceUrl != null) {
+        val trackersPrepared = remember(runtime) { mutableStateOf(false) }
+        LaunchedEffect(runtime) {
+            val origin = preparationOrigin
+            val media = currentTrackingMedia()
+            if (origin != null && media.hasResolvableIdentity) {
+                com.nuvio.app.features.tracking.TrackingScrobbleCoordinator.preparePlayback(
+                    profileId = preparationProfileId,
+                    media = media,
+                    progressPercent = ((initialProgressFraction ?: 0f) * 100f).toDouble(),
+                    isCurrent = {
+                        profileId == preparationProfileId &&
+                            com.nuvio.app.features.simkl.SimklSyncRepository.isMutationOriginCurrent(origin)
+                    },
+                )
+            }
+            trackersPrepared.value = true
+        }
+
+        if (playerSurfaceSourceUrl != null && trackersPrepared.value) {
             key(playbackKey) {
                 val active = remember { mutableStateOf(true) }
                 DisposableEffect(Unit) {
@@ -502,6 +526,7 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                             season = activeSeasonNumber,
                             episode = activeEpisodeNumber,
                             episodeTitle = activeEpisodeTitle,
+                            contentEndSeconds = contentEndIntervals.creditsStartSeconds(),
                         ),
                     )
                 }

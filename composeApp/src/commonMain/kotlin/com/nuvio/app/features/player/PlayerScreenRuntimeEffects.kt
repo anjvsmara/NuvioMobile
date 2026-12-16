@@ -569,7 +569,7 @@ private fun PlayerScreenRuntime.BindPlayerUiVisibilityEffects() {
             isEnded = playbackSnapshot.isEnded,
         )
         if (playbackSnapshot.isEnded) {
-            flushWatchProgress(TrackingScrobbleAction.STOP)
+            flushWatchProgress(TrackingScrobbleAction.STOP, completionPercent = 100f)
             previousIsPlaying = false
             pendingSeekScrobbleRestart = false
             return@LaunchedEffect
@@ -655,6 +655,7 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         playerSettingsUiState.skipIntroEnabled, networkCondition,
     ) {
         skipIntervals = emptyList()
+        contentEndIntervals = emptyList()
         apiSkipIntervals = emptyList()
         clearChapterSkipState()
         autoSkippedIntervals.clear()
@@ -668,11 +669,16 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
         val season = activeSeasonNumber
         val episode = activeEpisodeNumber
         val vid = activeVideoId
-        if (!playerSettingsUiState.skipIntroEnabled) return@LaunchedEffect
+        val skipEnabled = playerSettingsUiState.skipIntroEnabled
+        // Beta9 uses credits for tracking even with skip buttons off. Resolve once and reuse the response.
+        if (!skipEnabled && isNetworkOffline()) return@LaunchedEffect
         if ((contentType ?: parentMetaType).equals("movie", ignoreCase = true)) {
-            val api = SkipIntroRepository.getMovieSkipIntervals(parentMetaId, vid)
-            apiSkipIntervals = api
-            recomputeMergedSkipIntervals()
+            val api = SkipIntroRepository.getMovieSkipIntervals(parentMetaId, vid, requireSkipIntroEnabled = skipEnabled)
+            contentEndIntervals = api
+            if (skipEnabled) {
+                apiSkipIntervals = api
+                recomputeMergedSkipIntervals()
+            }
             return@LaunchedEffect
         }
         if (season == null || episode == null || vid == null) return@LaunchedEffect
@@ -690,21 +696,25 @@ private fun PlayerScreenRuntime.BindPlayerMetadataAndSkipEffects() {
                 when {
                     vid.startsWith("mal:") -> {
                         val malId = vid.removePrefix("mal:").substringBefore(':')
-                        SkipIntroRepository.getSkipIntervalsForMal(malId = malId, episode = episode, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
+                        SkipIntroRepository.getSkipIntervalsForMal(malId = malId, episode = episode, requireSkipIntroEnabled = skipEnabled, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
                     }
                     vid.startsWith("kitsu:") -> {
                         val kitsuId = vid.removePrefix("kitsu:").substringBefore(':')
-                        SkipIntroRepository.getSkipIntervalsForKitsu(kitsuId = kitsuId, episode = episode, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
+                        SkipIntroRepository.getSkipIntervalsForKitsu(kitsuId = kitsuId, episode = episode, requireSkipIntroEnabled = skipEnabled, imdbId = imdbFromContent, imdbSeason = season, imdbEpisode = episode)
                     }
                     else -> SkipIntroRepository.getSkipIntervals(
                         imdbId = vid.substringBefore(':').takeIf { it.startsWith("tt") },
                         season = season,
                         episode = episode,
+                        requireSkipIntroEnabled = skipEnabled,
                     )
                 }
             }
-            apiSkipIntervals = intervals ?: return@launch
-            recomputeMergedSkipIntervals()
+            contentEndIntervals = intervals ?: return@launch
+            if (skipEnabled) {
+                apiSkipIntervals = intervals
+                recomputeMergedSkipIntervals()
+            }
         }
     }
 

@@ -447,6 +447,34 @@ class SimklApiClientTest {
     }
 
     @Test
+    fun originatingSessionMismatchRejectsBeforeTokenOrNetwork() = runBlocking {
+        var tokenReads = 0
+        val engine = RecordingEngine(response(200))
+        val client = SimklApiClient(engine, { tokenReads++; "token" }, {},
+            requestIdentity = { 2 to 2L })
+        val request = SimklApiRequest(SimklHttpMethod.POST, "/scrobble/stop",
+            retryPolicy = SimklRetryPolicy.NEVER, expectedIdentity = 1 to 1L)
+        assertEquals("session_changed",
+            assertFailsWith<SimklApiException> { client.execute(request) }.errorCode)
+        assertEquals(0, tokenReads)
+        assertTrue(engine.requests.isEmpty())
+    }
+
+    @Test
+    fun originatingGenerationRejectsABAAndAllowsCurrentSession() = runBlocking {
+        val engine = RecordingEngine(response(200))
+        val client = SimklApiClient(engine, { "token" }, {},
+            requestIdentity = { 1 to 3L })
+        val request = SimklApiRequest(SimklHttpMethod.GET, "/sync/activities",
+            expectedIdentity = 1 to 1L)
+        assertEquals("session_changed",
+            assertFailsWith<SimklApiException> { client.execute(request) }.errorCode)
+        assertTrue(engine.requests.isEmpty())
+        assertEquals(200, client.execute(request.copy(expectedIdentity = 1 to 3L)).status)
+        assertEquals(1, engine.requests.size)
+    }
+
+    @Test
     fun burst429RetriesAtMostOneReadAndNeverReplaysScrobble() = runBlocking {
         val burst = response(429, """{"error":"rate_limit"}""", mapOf("Retry-After" to "40000"))
         val readEngine = RecordingEngine(burst, burst, response(200))

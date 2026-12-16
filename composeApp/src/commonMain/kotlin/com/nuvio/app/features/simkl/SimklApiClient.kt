@@ -41,6 +41,7 @@ internal data class SimklApiRequest(
     val requiresAuthentication: Boolean = true,
     val retryPolicy: SimklRetryPolicy = SimklRetryPolicy.TRANSIENT_FAILURES,
     val scrobbleStopConflictIsSuccess: Boolean = false,
+    val expectedIdentity: Pair<Int, Long>? = null,
 )
 
 internal data class SimklApiResponse(
@@ -109,7 +110,11 @@ internal class SimklApiClient(
     private val accountHolds = mutableMapOf<Long, Long>()
 
     suspend fun execute(request: SimklApiRequest): SimklApiResponse {
-        val identity = if (request.requiresAuthentication) requestIdentity() else null
+        val identity = if (request.requiresAuthentication) {
+            request.expectedIdentity ?: requestIdentity()
+        } else {
+            null
+        }
         val account = if (request.requiresAuthentication) quotaAccount()?.takeIf { it > 0L } else null
         return requestMutex.withLock {
         fun requireCurrent() {

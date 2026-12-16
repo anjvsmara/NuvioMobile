@@ -425,6 +425,41 @@ class SimklSyncEngineTest {
         }
     }
 
+    @Test
+    fun `rewatch reads only shows and anime and uses the delta watermark`() = runBlocking {
+        var now = 0L
+        val urls = mutableListOf<String>()
+        val times = mutableListOf<Long>()
+        val engine = SimklHttpEngine { _, url, _, _ ->
+            urls += url
+            times += now
+            RawHttpResponse(200, "", url, "{}", emptyMap())
+        }
+        val client = SimklApiClient(
+            engine = engine,
+            accessToken = { "fixture" },
+            onUnauthorized = {},
+            nowEpochMs = { now },
+            pacingNowMs = { now },
+            sleep = { duration -> now += duration },
+            retryJitterMs = { 0L },
+        )
+        val remote = SimklApiSyncRemote(client)
+        remote.fetchRewatchSessions("2026-05-08T14:23:11Z")
+        remote.fetchRewatchSessions(null)
+
+        assertEquals(4, urls.size)
+        assertTrue(urls[0].contains("/sync/all-items/shows"))
+        assertTrue(urls[1].contains("/sync/all-items/anime"))
+        assertTrue(urls[2].contains("/sync/all-items/shows"))
+        assertTrue(urls[3].contains("/sync/all-items/anime"))
+        assertTrue(urls.all { "allow_rewatch=yes" in it })
+        assertTrue(urls.take(2).all { "date_from=2026-05-08T14%3A23%3A11Z" in it })
+        assertTrue(urls.drop(2).none { "date_from=" in it })
+        assertTrue(urls.none { "/movies" in it })
+        assertTrue(times.zipWithNext().all { (a, b) -> b - a >= 550L })
+    }
+
     private sealed interface Step {
         data class Activities(val value: SimklActivities) : Step
         data class AllItems(val type: SimklMediaType?, val value: SimklAllItemsResponse) : Step
@@ -460,6 +495,9 @@ class SimklSyncEngineTest {
             is Step.Failure -> throw step.error
             else -> error("Expected playback, got $step")
         }
+
+        override suspend fun fetchRewatchSessions(dateFrom: String?): List<SimklLibraryEntry> =
+            error("Unexpected rewatch read in existing sync fixture")
 
         private fun next(): Step = remaining.removeAt(0)
     }

@@ -137,6 +137,11 @@ import com.nuvio.app.features.anilist.LocalAniListAiringDisplay
 import com.nuvio.app.features.anilist.rememberAniListAiringDisplay
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.simkl.SimklAuthRepository
+import com.nuvio.app.features.simkl.SimklSyncRepository
+import com.nuvio.app.features.home.ContinueWatchingRewatchMarks
+import com.nuvio.app.features.simkl.SimklRewatchMode
+import com.nuvio.app.features.simkl.isSimklRewatchPlanEligible
+import androidx.compose.material.icons.filled.Refresh
 import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.details.components.EPISODE_NAV_TOOLBAR_KEY
 import com.nuvio.app.features.details.components.EPISODE_NAV_ROW_PREFIX
@@ -705,6 +710,8 @@ fun MetaDetailsScreen(
                 val movieProgress = progressByVideoId[meta.id]
                     ?.takeUnless { it.isCompleted }
                 val cwPrefs by ContinueWatchingPreferencesRepository.uiState.collectAsStateWithLifecycle()
+                val rewatchRun = rememberScopedRewatchRun(meta.id)
+                val rewatchedEpisodes = rememberRewatchedEpisodes(meta.id)
                 val shuffleSettings = shuffleProfile.settings(meta.id, meta.type)
                 val hasShuffleEpisodes = remember(meta.videos) {
                     meta.videos.any { (it.season ?: 0) > 0 && (it.episode ?: 0) > 0 }
@@ -720,7 +727,7 @@ fun MetaDetailsScreen(
                 } else {
                     null
                 }
-                val seriesAction = remember(watchProgressUiState.entries, watchedUiState.items, meta, todayIsoDate, cwPrefs.upNextFromFurthestEpisode, watchedUiState.watchedKeys, shuffleSettings, shuffleVisit, shuffleProfileId) {
+                val seriesAction = remember(watchProgressUiState.entries, watchedUiState.items, meta, todayIsoDate, cwPrefs.upNextFromFurthestEpisode, cwPrefs.showUnairedNextUp, watchedUiState.watchedKeys, shuffleSettings, shuffleVisit, shuffleProfileId, rewatchRun) {
                     if (shuffleSettings.enabled) meta.shufflePrimaryAction(
                         profileId = shuffleProfileId,
                         settings = shuffleSettings,
@@ -734,8 +741,12 @@ fun MetaDetailsScreen(
                             watchedItems = watchedUiState.items,
                             todayIsoDate = todayIsoDate,
                             preferFurthestEpisode = cwPrefs.upNextFromFurthestEpisode,
+                            showUnairedNextUp = cwPrefs.showUnairedNextUp,
                             watchedKeys = watchedUiState.watchedKeys,
                             allowRewatch = true,
+                            rewatchSeasonNumber = rewatchRun?.seasonNumber,
+                            rewatchEpisodeNumber = rewatchRun?.episodeNumber,
+                            rewatchMarkedAtEpochMs = rewatchRun?.markedAtEpochMs ?: 0L,
                         )
                     }
                 }
@@ -1527,6 +1538,7 @@ fun MetaDetailsScreen(
                                                 showOverview = isSectionEnabled(MetaScreenSectionKey.OVERVIEW),
                                                 showOverallRatings = metaScreenSettingsUiState.showOverallRatings,
                                                 isMdbListActive = mdbListSettings.isActive,
+                                                ratingOrder = mdbListSettings.ratingOrder,
                                                 horizontalPadding = contentHorizontalPadding,
                                                 heroTrailerSourceUrl = heroTrailerSourceUrl,
                                                 heroTrailerReady = heroTrailerReady,
@@ -1584,6 +1596,7 @@ fun MetaDetailsScreen(
                                         preferEpisodesTab = focusedEpisode != null,
                                         onSectionTabSelect = cancelInitialEpisodeFocus,
                                         isMdbListActive = mdbListSettings.isActive,
+                                        ratingOrder = mdbListSettings.ratingOrder,
                                         meta = meta,
                                         isTablet = isTablet,
                                         contentHorizontalPadding = contentHorizontalPadding,
@@ -1616,6 +1629,7 @@ fun MetaDetailsScreen(
                                         commentsPageCount = commentsPageCount,
                                         commentsError = commentsError,
                                         episodeImdbRatings = episodeImdbRatings,
+                                        rewatchedEpisodes = rewatchedEpisodes,
                                         episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                                         recoveredEpisodeText = recoveredEpisodeText,
                                         episodeListGroupedEpisodes = episodeListGroupedEpisodes,
@@ -1848,6 +1862,8 @@ fun MetaDetailsScreen(
                                     allowSimklFallback = allowSimklWatchedFallback,
                                 )
                             }
+                            val selectedEpisodeRewatches = rememberRewatchedEpisodes(meta.id)
+                            val rewatchOwner = rememberRewatchActionOwner(meta.id)
                             EpisodeWatchedActionSheet(
                                 episode = selectedEpisode,
                                 seasonLabel = selectedEpisode.season?.let {
@@ -1884,6 +1900,10 @@ fun MetaDetailsScreen(
                                     onEpisodeManualPlayClick(selectedEpisode)
                                 },
                                 ratingMedia = remember(meta, selectedEpisode) { meta.ratingReference(selectedEpisode) },
+                                isEpisodeRewatched = selectedEpisodeRewatches.isRewatched(selectedEpisode),
+                                hasActiveRewatch = rewatchOwner != null,
+                                onMarkRewatched = { rewatchOwner?.let { EpisodeRewatchActions.markRewatched(meta, selectedEpisode, it) } },
+                                onUnmarkRewatched = { rewatchOwner?.let { EpisodeRewatchActions.unmarkRewatched(meta, selectedEpisode, it) } },
                             )
                         }
 
@@ -2141,6 +2161,9 @@ fun MetaDetailsScreen(
             val episodeRating = remember(meta, selectedEpisode) {
                 TrackingRatings.current(meta.ratingReference(selectedEpisode))
             }
+            val zoomEpisodeRewatches = rememberRewatchedEpisodes(meta.id)
+            val zoomRewatchOwner = rememberRewatchActionOwner(meta.id)
+            val isSelectedEpisodeRewatched = zoomEpisodeRewatches.isRewatched(selectedEpisode)
             NuvioPosterZoomActionOverlay(
                 imageUrl = zoomAnchor.imageUrl ?: selectedEpisode.thumbnail ?: meta.background ?: meta.poster,
                 title = selectedEpisode.title,
@@ -2150,23 +2173,36 @@ fun MetaDetailsScreen(
                 depthSurface = NuvioCardDepthSurface.EpisodeCards,
                 anchor = zoomAnchor,
                 actions = buildList {
-                    add(
-                        PosterZoomOverlayAction(
-                            icon = Icons.Default.CheckCircle,
-                            label = if (isSelectedEpisodeWatched) {
-                                stringResource(Res.string.episode_mark_unwatched)
-                            } else {
-                                stringResource(Res.string.episode_mark_watched)
-                            },
+                    if (isSelectedEpisodeWatched && zoomRewatchOwner != null) {
+                        add(PosterZoomOverlayAction(
+                            icon = Icons.Default.Refresh,
+                            label = if (isSelectedEpisodeRewatched) stringResource(Res.string.episode_mark_not_rewatched)
+                                else stringResource(Res.string.episode_mark_rewatched),
                             onSelected = {
-                                WatchingActions.toggleEpisodeWatched(
-                                    meta = meta,
-                                    episode = selectedEpisode,
-                                    isCurrentlyWatched = isSelectedEpisodeWatched,
-                                )
+                                if (isSelectedEpisodeRewatched) EpisodeRewatchActions.unmarkRewatched(meta, selectedEpisode, zoomRewatchOwner)
+                                else EpisodeRewatchActions.markRewatched(meta, selectedEpisode, zoomRewatchOwner)
                             },
-                        ),
-                    )
+                        ))
+                    }
+                    if (!isSelectedEpisodeRewatched) {
+                        add(
+                            PosterZoomOverlayAction(
+                                icon = Icons.Default.CheckCircle,
+                                label = if (isSelectedEpisodeWatched) {
+                                    stringResource(Res.string.episode_mark_unwatched)
+                                } else {
+                                    stringResource(Res.string.episode_mark_watched)
+                                },
+                                onSelected = {
+                                    WatchingActions.toggleEpisodeWatched(
+                                        meta = meta,
+                                        episode = selectedEpisode,
+                                        isCurrentlyWatched = isSelectedEpisodeWatched,
+                                    )
+                                },
+                            ),
+                        )
+                    }
                     if (previousEpisodes.isNotEmpty()) {
                         add(
                             PosterZoomOverlayAction(
@@ -2431,6 +2467,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     preferEpisodesTab: Boolean,
     onSectionTabSelect: () -> Unit,
     isMdbListActive: Boolean,
+    ratingOrder: List<String>,
     meta: MetaDetails,
     isTablet: Boolean,
     contentHorizontalPadding: Dp,
@@ -2463,6 +2500,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     commentsPageCount: Int,
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
+    rewatchedEpisodes: Set<Pair<Int, Int>>,
     episodeRatingsAreTmdb: Boolean,
     recoveredEpisodeText: Map<Pair<Int, Int>, EpisodeText>,
     episodeListGroupedEpisodes: Map<Int, List<MetaVideo>>,
@@ -2509,6 +2547,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     preferEpisodesTab = preferEpisodesTab,
                     onSectionTabSelect = onSectionTabSelect,
                     isMdbListActive = isMdbListActive,
+                    ratingOrder = ratingOrder,
                     meta = meta,
                     isTablet = isTablet,
                     horizontalScrollPadding = contentHorizontalPadding,
@@ -2542,6 +2581,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     commentsPageCount = commentsPageCount,
                     commentsError = commentsError,
                     episodeImdbRatings = episodeImdbRatings,
+                    rewatchedEpisodes = rewatchedEpisodes,
                     episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                     recoveredEpisodeText = recoveredEpisodeText,
                     onRetryComments = onRetryComments,
@@ -2618,6 +2658,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     aniListBarFallbacks = aniListBarFallbacks,
                     watchedKeys = watchedKeys,
                     episodeRatings = episodeImdbRatings,
+                    rewatchedEpisodes = rewatchedEpisodes,
                     episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                     recoveredEpisodeText = recoveredEpisodeText,
                     episodeRatingsVisibility = settings.episodeRatingsVisibility,
@@ -2742,6 +2783,7 @@ private fun ConfiguredMetaSections(
     preferEpisodesTab: Boolean,
     onSectionTabSelect: () -> Unit,
     isMdbListActive: Boolean,
+    ratingOrder: List<String>,
     meta: MetaDetails,
     isTablet: Boolean,
     horizontalScrollPadding: Dp,
@@ -2775,6 +2817,7 @@ private fun ConfiguredMetaSections(
     commentsPageCount: Int,
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
+    rewatchedEpisodes: Set<Pair<Int, Int>>,
     episodeRatingsAreTmdb: Boolean,
     recoveredEpisodeText: Map<Pair<Int, Int>, EpisodeText>,
     onRetryComments: () -> Unit,
@@ -2837,6 +2880,7 @@ private fun ConfiguredMetaSections(
                     meta = meta,
                     showOverallRatings = settings.showOverallRatings,
                     isMdbListActive = isMdbListActive,
+                    ratingOrder = ratingOrder,
                     horizontalScrollPadding = horizontalScrollPadding,
                 )
             }
@@ -2895,6 +2939,7 @@ private fun ConfiguredMetaSections(
                         aniListBarFallbacks = aniListBarFallbacks,
                         watchedKeys = watchedKeys,
                         episodeRatings = episodeImdbRatings,
+                        rewatchedEpisodes = rewatchedEpisodes,
                         episodeRatingsAreTmdb = episodeRatingsAreTmdb,
                         recoveredEpisodeText = recoveredEpisodeText,
                         episodeRatingsVisibility = settings.episodeRatingsVisibility,

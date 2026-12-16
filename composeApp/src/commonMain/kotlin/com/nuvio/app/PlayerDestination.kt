@@ -24,8 +24,7 @@ internal fun PlayerDestination(
     externalPlayerId: String?,
     externalPlayerNotConfiguredText: String,
     externalPlayerFailedText: String,
-    onExternalPlayerLaunch: (PlayerLaunch) -> Unit,
-    launchExternalPlayer: (ExternalPlayerIntentResult.Success) -> Boolean,
+    launchExternalPlayer: (PlayerLaunch, Double?, ExternalPlayerIntentResult.Success) -> Boolean,
     openExternalStreamUrl: (String) -> Boolean,
     onOpenPartyMedia: (PartyMedia) -> Unit,
 ) {
@@ -107,14 +106,13 @@ internal fun PlayerDestination(
                 initialPositionMs = request.resumePositionMs,
                 subtitleExtras = launch.subtitleExtras,
             )
-            onExternalPlayerLaunch(playerLaunch)
             val intentResult = ExternalPlayerPlatform.buildIntent(
                 request = request,
                 playerId = externalPlayerId,
             )
             when (intentResult) {
                 is ExternalPlayerIntentResult.Success -> {
-                    val launched = launchExternalPlayer(intentResult)
+                    val launched = launchExternalPlayer(playerLaunch, request.contentEndSeconds, intentResult)
                     if (!launched) {
                         NuvioToastController.show(externalPlayerFailedText)
                     } else if (externalPlayerId == "infuse") {

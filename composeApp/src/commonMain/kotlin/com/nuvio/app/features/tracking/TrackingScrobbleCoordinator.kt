@@ -20,7 +20,7 @@ object TrackingScrobbleCoordinator {
         action: TrackingScrobbleAction,
         event: TrackingScrobbleEvent,
     ): List<TrackingScrobbleFailure> {
-        if (profileId != ProfileRepository.activeProfileId) return emptyList()
+        if (profileId != ProfileRepository.activeProfileId || event.admission?.invoke() == false) return emptyList()
         TrackingProviderRegistry.ensureLoaded()
         val failures = dispatchTrackingScrobble(
             scrobblers = TrackingProviderRegistry.connectedScrobblers(),
@@ -56,6 +56,33 @@ object TrackingScrobbleCoordinator {
         }
         return failures
     }
+
+    suspend fun preparePlayback(
+        profileId: Int,
+        media: TrackingMediaReference,
+        progressPercent: Double,
+        isCurrent: () -> Boolean,
+    ) {
+        if (profileId != ProfileRepository.activeProfileId || !isCurrent()) return
+        TrackingProviderRegistry.ensureLoaded()
+        TrackingSettingsRepository.ensureLoaded()
+        val source = effectiveWatchProgressSource(
+            TrackingSettingsRepository.uiState.value.watchProgressSource,
+            TrackingProviderRegistry::isAuthenticated,
+        )
+        if (source != WatchProgressSource.SIMKL) return
+        for (scrobbler in TrackingProviderRegistry.connectedScrobblers()) {
+            if (scrobbler.providerId != TrackingProviderId.SIMKL) continue
+            if (profileId != ProfileRepository.activeProfileId || !isCurrent()) return
+            try {
+                scrobbler.preparePlayback(profileId, media, progressPercent, isCurrent)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                log.w(error) { "${scrobbler.providerId.storageId} preparePlayback failed" }
+            }
+        }
+    }
 }
 
 internal suspend fun dispatchTrackingSeekScrobble(
@@ -78,9 +105,15 @@ internal suspend fun dispatchTrackingScrobble(
     action: TrackingScrobbleAction,
     event: TrackingScrobbleEvent,
 ): List<TrackingScrobbleFailure> = supervisorScope {
-    scrobblers.map { scrobbler ->
+    scrobblers
+        // A playback no session owns goes only to the trackers that keep a watching state of their
+        // own: for Trakt a pause is a stop and a stop above the bar records a watch, so such an event
+        // would write a viewing that never happened.
+        .filter { scrobbler -> !event.sessionless || scrobbler.acceptsSessionlessScrobbles }
+        .map { scrobbler ->
         async {
             try {
+                if (event.admission?.invoke() == false) return@async null
                 scrobbler.scrobble(profileId = profileId, action = action, event = event)
                 null
             } catch (error: CancellationException) {

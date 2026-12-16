@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAddCheckCircle
@@ -68,6 +69,10 @@ fun EpisodeWatchedActionSheet(
     showPlayManually: Boolean = false,
     onPlayManually: (() -> Unit)? = null,
     ratingMedia: TrackingMediaReference? = null,
+    isEpisodeRewatched: Boolean = false,
+    hasActiveRewatch: Boolean = false,
+    onMarkRewatched: () -> Unit = {},
+    onUnmarkRewatched: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val coroutineScope = rememberCoroutineScope()
@@ -113,18 +118,36 @@ fun EpisodeWatchedActionSheet(
                     )
                 } else {
                     Column {
-                        NuvioBottomSheetActionRow(
-                            icon = Icons.Default.CheckCircle,
-                            title = if (isEpisodeWatched) {
-                                stringResource(Res.string.episode_mark_unwatched)
-                            } else {
-                                stringResource(Res.string.episode_mark_watched)
-                            },
-                            onClick = {
-                                onToggleWatched()
-                                dismiss()
-                            },
-                        )
+                        if (isEpisodeWatched && hasActiveRewatch) {
+                            NuvioBottomSheetActionRow(
+                                icon = Icons.Default.Refresh,
+                                title = if (isEpisodeRewatched) {
+                                    stringResource(Res.string.episode_mark_not_rewatched)
+                                } else {
+                                    stringResource(Res.string.episode_mark_rewatched)
+                                },
+                                onClick = {
+                                    if (isEpisodeRewatched) onUnmarkRewatched() else onMarkRewatched()
+                                    dismiss()
+                                },
+                            )
+                        }
+                        // A recorded rewatch owns the episode until it is removed: only the rewatch
+                        // action shows, and the original watch can be cleared after the rewatch is gone.
+                        if (!isEpisodeRewatched) {
+                            NuvioBottomSheetActionRow(
+                                icon = Icons.Default.CheckCircle,
+                                title = if (isEpisodeWatched) {
+                                    stringResource(Res.string.episode_mark_unwatched)
+                                } else {
+                                    stringResource(Res.string.episode_mark_watched)
+                                },
+                                onClick = {
+                                    onToggleWatched()
+                                    dismiss()
+                                },
+                            )
+                        }
                         if (canMarkPreviousEpisodes) {
                             NuvioBottomSheetActionRow(
                                 icon = Icons.Default.DoneAll,

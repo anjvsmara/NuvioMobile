@@ -21,6 +21,10 @@ internal actual object SimklSyncStorage {
         preferences?.edit()?.putString(ProfileScopedKey.of(PAYLOAD_KEY), payload)?.apply()
     }
 
+    actual fun savePayloadForProfile(profileId: Int, payload: String) {
+        preferences?.edit()?.putString(ProfileScopedKey.of(PAYLOAD_KEY, profileId), payload)?.apply()
+    }
+
     actual fun removeProfile(profileId: Int) {
         preferences?.edit()
             ?.remove(ProfileScopedKey.of(PAYLOAD_KEY, profileId))

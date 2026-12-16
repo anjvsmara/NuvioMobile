@@ -47,11 +47,14 @@ import nuvio.composeapp.generated.resources.settings_continue_watching_click_act
 import nuvio.composeapp.generated.resources.settings_continue_watching_click_action_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_resume_prompt_description
 import nuvio.composeapp.generated.resources.settings_continue_watching_resume_prompt_title
+import nuvio.composeapp.generated.resources.settings_continue_watching_blur_calendar_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_blur_next_up_description
 import nuvio.composeapp.generated.resources.settings_continue_watching_calendar_only_description
 import nuvio.composeapp.generated.resources.settings_continue_watching_blur_next_up_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_show_unaired_next_up_description
 import nuvio.composeapp.generated.resources.settings_continue_watching_show_unaired_next_up_title
+import nuvio.composeapp.generated.resources.settings_continue_watching_show_premieres_description
+import nuvio.composeapp.generated.resources.settings_continue_watching_show_premieres_title
 import nuvio.composeapp.generated.resources.settings_continue_watching_section_card_style
 import nuvio.composeapp.generated.resources.settings_continue_watching_section_on_launch
 import nuvio.composeapp.generated.resources.settings_continue_watching_section_sort_order
@@ -88,6 +91,7 @@ internal fun LazyListScope.continueWatchingSettingsContent(
     upNextFromFurthestEpisode: Boolean,
     useEpisodeThumbnails: Boolean,
     showUnairedNextUp: Boolean,
+    showPremieresInCw: Boolean,
     blurNextUp: Boolean,
     showResumePromptOnLaunch: Boolean,
     sortMode: ContinueWatchingSortMode,
@@ -164,11 +168,31 @@ internal fun LazyListScope.continueWatchingSettingsContent(
                     isTablet = isTablet,
                     onCheckedChange = ContinueWatchingPreferencesRepository::setShowUnairedNextUp,
                 )
-                if (episodeThumbnailsApply && useEpisodeThumbnails) {
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_continue_watching_show_premieres_title),
+                    description = stringResource(Res.string.settings_continue_watching_show_premieres_description),
+                    checked = showPremieresInCw,
+                    isTablet = isTablet,
+                    onCheckedChange = ContinueWatchingPreferencesRepository::setShowPremieresInCw,
+                )
+                if (useEpisodeThumbnails) {
                     SettingsGroupDivider(isTablet = isTablet)
                     SettingsSwitchRow(
-                        title = stringResource(Res.string.settings_continue_watching_blur_next_up_title),
-                        description = stringResource(Res.string.settings_continue_watching_blur_next_up_description),
+                        title = stringResource(
+                            if (episodeThumbnailsApply) {
+                                Res.string.settings_continue_watching_blur_next_up_title
+                            } else {
+                                Res.string.settings_continue_watching_blur_calendar_title
+                            },
+                        ),
+                        description = stringResource(
+                            if (episodeThumbnailsApply) {
+                                Res.string.settings_continue_watching_blur_next_up_description
+                            } else {
+                                Res.string.settings_continue_watching_calendar_only_description
+                            },
+                        ),
                         checked = blurNextUp,
                         isTablet = isTablet,
                         onCheckedChange = ContinueWatchingPreferencesRepository::setBlurNextUp,

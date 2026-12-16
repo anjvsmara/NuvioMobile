@@ -2661,4 +2661,11 @@
     </plurals>
     <string name="cd_in_library">Dans la bibliothèque</string>
     <string name="settings_poster_show_library_badge">Afficher le badge «&#160;Dans la bibliothèque&#160;»</string>
+    <string name="downloads_torrent_waiting">En attente d’un autre téléchargement de ce torrent</string>
+    <string name="settings_playback_remember_brightness">Mémoriser la luminosité</string>
+    <string name="settings_playback_remember_brightness_description">Lorsque cette option est désactivée, la lecture démarre à la luminosité actuelle de votre appareil.</string>
+    <string name="profile_create_failed">Impossible de créer le profil. Veuillez réessayer.</string>
+    <string name="profile_create_limit_reached">Tous les emplacements de profil sont utilisés. Supprimez un profil avant d’en créer un autre.</string>
+    <string name="profile_create_sign_in_required">Connectez-vous pour créer un profil.</string>
+    <string name="downloads_enqueue_p2p_disabled">Activez le streaming P2P dans les paramètres pour télécharger des torrents.</string>
 </resources>

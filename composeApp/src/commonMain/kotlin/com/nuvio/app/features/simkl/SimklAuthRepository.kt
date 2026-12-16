@@ -99,6 +99,7 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     override fun clearLocalState() {
+        SimklRewatchConsentRepository.clear()
         _bookmarkSession.value = null
         sessionGeneration++
         hasLoaded = false
@@ -282,8 +283,36 @@ object SimklAuthRepository : TrackingAuthProvider {
         return if (fetchAndStoreUserSettings()) storedState.username else null
     }
 
-    internal suspend fun synchronizeUserSettings(activityWatermark: String?) {
+    suspend fun ensurePlanLoaded(expectedIdentity: Pair<Int, Long> = quotaRequestIdentity()): String? {
+        val (profile, generation) = expectedIdentity
+        if (quotaRequestIdentity() != expectedIdentity) return null
+        authorizedAccessToken() ?: return null
+        if (!sameSession(generation, profile)) return null
+        if (!isSimklRewatchPlanEligible(storedState.accountType)) {
+            fetchAndStoreUserSettings(expectedIdentity = expectedIdentity)
+        }
+        return storedState.accountType.takeIf { sameSession(generation, profile) }
+    }
+
+    internal fun markPlanAsFree(expectedIdentity: Pair<Int, Long>): Boolean {
+        val (profile, generation) = expectedIdentity
+        if (quotaRequestIdentity() != expectedIdentity || accessToken.isNullOrBlank()) return false
+        if (!sameSession(generation, profile)) return false
+        val current = storedState
+        if (!isSimklRewatchPlanEligible(current.accountType)) return false
+        storedState = current.copy(accountType = SIMKL_FREE_PLAN)
+        persistMetadata()
+        publish(error = null)
+        return true
+    }
+
+    internal suspend fun synchronizeUserSettings(
+        activityWatermark: String?,
+        expectedIdentity: Pair<Int, Long> = quotaRequestIdentity(),
+    ) {
+        if (quotaRequestIdentity() != expectedIdentity) return
         authorizedAccessToken() ?: return
+        if (quotaRequestIdentity() != expectedIdentity) return
         when (simklSettingsRefreshAction(storedState, activityWatermark)) {
             SimklSettingsRefreshAction.NONE -> Unit
             SimklSettingsRefreshAction.RECORD_WATERMARK -> {
@@ -291,7 +320,7 @@ object SimklAuthRepository : TrackingAuthProvider {
                 persistMetadata()
             }
             SimklSettingsRefreshAction.FETCH -> {
-                fetchAndStoreUserSettings(activityWatermark)
+                fetchAndStoreUserSettings(activityWatermark, expectedIdentity)
             }
         }
     }
@@ -356,14 +385,18 @@ object SimklAuthRepository : TrackingAuthProvider {
         }
     }
 
-    private suspend fun fetchAndStoreUserSettings(activityWatermark: String? = null): Boolean {
-        val generation = sessionGeneration
-        val profile = ProfileRepository.activeProfileId
+    private suspend fun fetchAndStoreUserSettings(
+        activityWatermark: String? = null,
+        expectedIdentity: Pair<Int, Long> = quotaRequestIdentity(),
+    ): Boolean {
+        val (profile, generation) = expectedIdentity
+        if (quotaRequestIdentity() != expectedIdentity) return false
         val response = try {
             SimklApi.client.execute(
                 SimklApiRequest(
                     method = SimklHttpMethod.POST,
                     path = "/users/settings",
+                    expectedIdentity = expectedIdentity,
                 ),
             )
         } catch (error: CancellationException) {
@@ -378,6 +411,8 @@ object SimklAuthRepository : TrackingAuthProvider {
         storedState = storedState.copy(
             username = settings.user?.name,
             accountId = settings.account?.id,
+            accountType = settings.account?.type?.takeIf(String::isNotBlank)
+                ?: storedState.accountType.takeIf { settings.account?.id == storedState.accountId },
             hasFetchedUserSettings = true,
             settingsActivityWatermark = activityWatermark ?: storedState.settingsActivityWatermark,
         )
@@ -387,6 +422,7 @@ object SimklAuthRepository : TrackingAuthProvider {
     }
 
     private fun loadFromDisk() {
+        SimklRewatchConsentRepository.clear()
         _bookmarkSession.value = null
         sessionGeneration++
         refreshRetryAt = 0L
@@ -430,6 +466,7 @@ object SimklAuthRepository : TrackingAuthProvider {
         storedState = SimklStoredAuthState()
         persistMetadata()
         SimklSyncRepository.clearLocalState()
+        SimklRewatchConsentRepository.clear()
         publish(isLoading = false, error = error)
     }
 
@@ -461,6 +498,7 @@ object SimklAuthRepository : TrackingAuthProvider {
             isLoading = isLoading,
             username = storedState.username,
             accountId = storedState.accountId,
+            accountType = storedState.accountType,
             tokenExpiresAtEpochMs = storedState.tokenExpiresAtEpochMs,
             pendingAuthorizationStartedAtEpochMs = storedState.pendingAuthorizationStartedAtEpochMs,
             error = error,
@@ -500,4 +538,5 @@ private data class SimklUser(
 @Serializable
 private data class SimklAccount(
     val id: Long? = null,
+    val type: String? = null,
 )

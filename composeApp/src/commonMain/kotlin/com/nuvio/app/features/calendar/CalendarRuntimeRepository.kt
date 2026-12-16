@@ -117,4 +117,30 @@ internal object CalendarRuntimeRepository {
         if (!isCurrent(selected, lease)) throw CancellationException("Calendar selection changed")
         engine.refresh(lease, targets) { isReady(selected) && sourcesCurrent() }
     }
+
+    /** Home discovers only due premieres, while the engine retains the full
+     * current local Calendar target universe for its final prune. */
+    suspend fun refreshPremieres(
+        selected: CalendarSelection,
+        lease: CalendarRefreshLease,
+        localTargets: List<CalendarTarget>,
+        premiereTargets: List<CalendarTarget>,
+        sourcesCurrent: () -> Boolean,
+    ) {
+        if (!isCurrent(selected, lease) || !sourcesCurrent()) {
+            throw CancellationException("Calendar selection changed")
+        }
+        val snapshot = cache.snapshot(lease) ?: return
+        val byId = snapshot.series.associateBy { it.contentId }
+        val now = com.nuvio.app.core.time.EpisodeReleaseDatePlatform.nowEpochMs()
+        val dueIds = premiereTargets.filter {
+            needsPremiereCheck(byId[it.contentId], now) &&
+                isCalendarDue(byId[it.contentId], snapshot.retries[it.contentId]?.retryAt, now)
+        }.mapTo(HashSet()) { it.contentId }
+        if (dueIds.isEmpty()) return
+        val allTargets = (localTargets + premiereTargets).distinctBy { it.contentId }
+        engine.refresh(lease, allTargets, only = dueIds) {
+            isReady(selected) && sourcesCurrent()
+        }
+    }
 }

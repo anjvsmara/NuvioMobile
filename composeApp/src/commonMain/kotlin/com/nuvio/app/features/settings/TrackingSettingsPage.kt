@@ -2,6 +2,28 @@ package com.nuvio.app.features.settings
 
 import com.nuvio.app.core.ui.NuvioAccentText
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.mutableFloatStateOf
+import com.nuvio.app.features.simkl.SimklAuthRepository
+import com.nuvio.app.features.simkl.SimklRewatchMode
+import com.nuvio.app.features.simkl.SimklWatchedThresholdRange
+import com.nuvio.app.features.simkl.isSimklRewatchModeSelectable
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_automatic
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_automatic_description
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_dialog_subtitle
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_dialog_title
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_semi_automatic
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_semi_automatic_description
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_off
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_off_description
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_subtitle
+import nuvio.composeapp.generated.resources.settings_tracking_rewatch_title
+import nuvio.composeapp.generated.resources.settings_tracking_completion_subtitle
+import nuvio.composeapp.generated.resources.settings_tracking_completion_title
+import nuvio.composeapp.generated.resources.settings_tracking_completion_value
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -174,10 +196,11 @@ internal fun LazyListScope.trackingSettingsContent(
                 ),
                 isTablet = isTablet,
             ) {
-                AnimeIdPreferenceSection(
-                    isTablet = isTablet,
-                    settingsUiState = settingsUiState,
-                )
+                if (simklConnected) {
+                    SimklFeaturesSection(isTablet = isTablet, settingsUiState = settingsUiState)
+                } else {
+                    AnimeIdPreferenceSection(isTablet = isTablet, settingsUiState = settingsUiState)
+                }
             }
         }
     }
@@ -717,6 +740,175 @@ private fun MdbListLibraryListsSection(isTablet: Boolean) {
             onDismiss = { showPicker = false },
         )
     }
+}
+
+@Composable
+private fun SimklFeaturesSection(
+    isTablet: Boolean,
+    settingsUiState: TrackingSettingsUiState,
+) {
+    var showAnimeIdPicker by rememberSaveable { mutableStateOf(false) }
+    var showRewatchPicker by rememberSaveable { mutableStateOf(false) }
+    var showRewatchUpgradeDialog by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    SettingsGroup(isTablet = isTablet) {
+        TrackingPreferenceActionRow(
+            title = stringResource(Res.string.settings_tracking_anime_id_title),
+            description = stringResource(Res.string.settings_tracking_anime_id_subtitle),
+            value = animeIdPreferenceLabel(settingsUiState.simklAnimeIdPreference),
+            isTablet = isTablet,
+            onClick = { showAnimeIdPicker = true },
+        )
+        SettingsGroupDivider(isTablet = isTablet)
+        SimklCompletionThresholdRow(
+            percent = settingsUiState.simklWatchedThresholdPercent,
+            isTablet = isTablet,
+        )
+        SettingsGroupDivider(isTablet = isTablet)
+        TrackingPreferenceActionRow(
+            title = stringResource(Res.string.settings_tracking_rewatch_title),
+            description = stringResource(Res.string.settings_tracking_rewatch_subtitle),
+            value = simklRewatchModeLabel(settingsUiState.simklRewatchMode),
+            isTablet = isTablet,
+            onClick = { showRewatchPicker = true },
+        )
+    }
+
+    if (showAnimeIdPicker) {
+        TrackingAdaptivePicker(
+            isTablet = isTablet,
+            title = stringResource(Res.string.settings_tracking_anime_id_dialog_title),
+            subtitle = stringResource(Res.string.settings_tracking_anime_id_dialog_subtitle),
+            selectedValue = settingsUiState.simklAnimeIdPreference,
+            options = animeIdPreferenceOptions(),
+            onSelected = TrackingSettingsRepository::setSimklAnimeIdPreference,
+            onDismiss = { showAnimeIdPicker = false },
+        )
+    }
+
+    if (showRewatchPicker) {
+        TrackingAdaptivePicker(
+            isTablet = isTablet,
+            title = stringResource(Res.string.settings_tracking_rewatch_dialog_title),
+            subtitle = stringResource(Res.string.settings_tracking_rewatch_dialog_subtitle),
+            selectedValue = settingsUiState.simklRewatchMode,
+            options = simklRewatchModeOptions(),
+            onSelected = { mode ->
+                if (mode == SimklRewatchMode.OFF) {
+                    scope.launch { TrackingSettingsRepository.setSimklRewatchMode(mode) }
+                } else {
+                    // Simkl only stores rewatch sessions for Pro and VIP, so the plan is validated
+                    // at the moment the user enables the feature instead of on the first write.
+                    scope.launch {
+                        val origin = SimklAuthRepository.quotaRequestIdentity()
+                        val plan = SimklAuthRepository.ensurePlanLoaded()
+                        if (origin != SimklAuthRepository.quotaRequestIdentity()) return@launch
+                        if (isSimklRewatchModeSelectable(mode, plan)) {
+                            TrackingSettingsRepository.setSimklRewatchMode(mode)
+                        } else {
+                            showRewatchUpgradeDialog = true
+                        }
+                    }
+                }
+            },
+            onDismiss = { showRewatchPicker = false },
+        )
+    }
+
+    if (showRewatchUpgradeDialog) {
+        SimklRewatchUpgradeDialog(onDismiss = { showRewatchUpgradeDialog = false })
+    }
+}
+
+/**
+ * Where a Simkl playback counts as finished.
+ *
+ * The slider cannot start below 80%: Simkl marks a playback watched at that point itself. Everything
+ * above is the user's call, and a playback stopped below the chosen value is reported to Simkl as a
+ * pause, so stopping early cannot mark a title watched behind the user's back.
+ */
+@Composable
+private fun SimklCompletionThresholdRow(
+    percent: Int,
+    isTablet: Boolean,
+) {
+    val horizontalPadding = if (isTablet) 20.dp else 16.dp
+    var sliderValue by remember(percent) { mutableFloatStateOf(percent.toFloat()) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalPadding, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(Res.string.settings_tracking_completion_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = stringResource(
+                    Res.string.settings_tracking_completion_value,
+                    sliderValue.roundToInt().toString(),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = stringResource(Res.string.settings_tracking_completion_subtitle),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = sliderValue,
+            onValueChange = { candidate -> sliderValue = candidate },
+            onValueChangeFinished = {
+                TrackingSettingsRepository.setSimklWatchedThresholdPercent(sliderValue.roundToInt())
+            },
+            valueRange = SimklWatchedThresholdRange.first.toFloat()..
+                SimklWatchedThresholdRange.last.toFloat(),
+            steps = SimklWatchedThresholdRange.last - SimklWatchedThresholdRange.first - 1,
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun simklRewatchModeOptions(): List<TrackingPickerOption<SimklRewatchMode>> = listOf(
+    TrackingPickerOption(
+        value = SimklRewatchMode.OFF,
+        title = stringResource(Res.string.settings_tracking_rewatch_off),
+        description = stringResource(Res.string.settings_tracking_rewatch_off_description),
+    ),
+    TrackingPickerOption(
+        value = SimklRewatchMode.SEMI_AUTOMATIC,
+        title = stringResource(Res.string.settings_tracking_rewatch_semi_automatic),
+        description = stringResource(Res.string.settings_tracking_rewatch_semi_automatic_description),
+    ),
+    TrackingPickerOption(
+        value = SimklRewatchMode.AUTOMATIC,
+        title = stringResource(Res.string.settings_tracking_rewatch_automatic),
+        description = stringResource(Res.string.settings_tracking_rewatch_automatic_description),
+    ),
+)
+
+@Composable
+private fun simklRewatchModeLabel(mode: SimklRewatchMode): String = when (mode) {
+    SimklRewatchMode.OFF -> stringResource(Res.string.settings_tracking_rewatch_off)
+    SimklRewatchMode.SEMI_AUTOMATIC -> stringResource(Res.string.settings_tracking_rewatch_semi_automatic)
+    SimklRewatchMode.AUTOMATIC -> stringResource(Res.string.settings_tracking_rewatch_automatic)
 }
 
 @Composable

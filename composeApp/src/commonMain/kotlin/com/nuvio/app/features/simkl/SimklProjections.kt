@@ -165,7 +165,9 @@ internal fun SimklSyncSnapshot.movieAlternateWatchedKeys(): Set<String> {
 
 internal fun SimklSyncSnapshot.toSimklProgressEntries(): List<WatchProgressEntry> =
     playback
-        .mapNotNull { session -> session.toWatchProgressEntry(entries) }
+        .mapNotNull { session ->
+            session.toWatchProgressEntry(libraryEntries = entries)
+        }
         .groupBy(WatchProgressEntry::progressKey)
         .mapNotNull { (_, candidates) -> candidates.maxByOrNull(WatchProgressEntry::lastUpdatedEpochMs) }
         .sortedByDescending(WatchProgressEntry::lastUpdatedEpochMs)
@@ -399,7 +401,7 @@ internal fun parseSimklUtcEpochMs(value: String?): Long? {
 }
 
 internal fun SimklPlaybackSession.toWatchProgressEntry(
-    libraryEntries: List<SimklLibraryEntry> = emptyList()
+    libraryEntries: List<SimklLibraryEntry> = emptyList(),
 ): WatchProgressEntry? {
     val media = media ?: return null
     val parentId = media.canonicalContentId() ?: return null
@@ -453,7 +455,8 @@ internal fun SimklPlaybackSession.toWatchProgressEntry(
         lastPositionMs = positionMs,
         durationMs = durationMs,
         lastUpdatedEpochMs = updatedAt,
-        isCompleted = normalizedProgress >= SIMKL_WATCHED_THRESHOLD_PERCENT,
+        // Provider playback is a resume position; actual watched history supersedes it.
+        isCompleted = false,
         progressPercent = normalizedProgress.toFloat(),
         source = WatchProgressSourceSimklPlayback,
         trackingProviderId = TrackingProviderId.SIMKL.storageId,
@@ -631,4 +634,3 @@ private val SIMKL_UTC_PATTERN = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-private const val SIMKL_WATCHED_THRESHOLD_PERCENT = 80.0

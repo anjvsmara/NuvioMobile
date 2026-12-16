@@ -6,6 +6,7 @@ import com.nuvio.app.features.tracking.TrackingMediaReference
 import com.nuvio.app.features.tracking.TrackingProfileStore
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProviderRegistry
+import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,8 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+internal data class SimklMutationOrigin(val authIdentity: Pair<Int, Long>, val syncGeneration: Long)
+
 object SimklSyncRepository : TrackingProfileStore {
     override val providerId: TrackingProviderId = TrackingProviderId.SIMKL
 
@@ -35,10 +38,6 @@ object SimklSyncRepository : TrackingProfileStore {
     private val refreshGate = SimklRefreshGate()
     private val snapshotMutex = Mutex()
     private val refreshRequestSequence = atomic(0L)
-    private val engine = SimklSyncEngine(
-        remote = SimklApiSyncRemote(),
-        nowEpochMs = SimklPlatformClock::nowEpochMs,
-    )
 
     private val _state = MutableStateFlow(SimklSyncUiState())
     val state: StateFlow<SimklSyncUiState> = _state.asStateFlow()
@@ -67,6 +66,19 @@ object SimklSyncRepository : TrackingProfileStore {
         SimklWatchDiagnostics.logSnapshot(stage = "cache-load", snapshot = snapshot)
     }
 
+    internal fun captureMutationOrigin(profileId: Int): SimklMutationOrigin? {
+        if (profileId != ProfileRepository.activeProfileId) return null
+        ensureLoaded()
+        val origin = SimklMutationOrigin(SimklAuthRepository.quotaRequestIdentity(), profileGeneration)
+        return origin.takeIf { it.authIdentity.first == profileId && isMutationOriginCurrent(it) }
+    }
+
+    internal fun isMutationOriginCurrent(origin: SimklMutationOrigin): Boolean =
+        origin.syncGeneration == profileGeneration &&
+            origin.authIdentity.first == ProfileRepository.activeProfileId &&
+            origin.authIdentity == SimklAuthRepository.quotaRequestIdentity() &&
+            SimklAuthRepository.isAuthenticated.value
+
     fun refreshAsync(intent: TrackingRefreshIntent) {
         refreshAsync(intent, SimklRefreshOrigin.UNKNOWN)
     }
@@ -74,8 +86,11 @@ object SimklSyncRepository : TrackingProfileStore {
     internal fun refreshAsync(
         intent: TrackingRefreshIntent,
         origin: SimklRefreshOrigin,
+        expectedOrigin: SimklMutationOrigin? = null,
     ) {
-        scope.launch { refresh(intent, origin) }
+        scope.launch {
+            refresh(intent, origin, expectedOrigin)
+        }
     }
 
     suspend fun refresh(intent: TrackingRefreshIntent): Boolean =
@@ -84,11 +99,14 @@ object SimklSyncRepository : TrackingProfileStore {
     internal suspend fun refresh(
         intent: TrackingRefreshIntent,
         origin: SimklRefreshOrigin,
+        expectedOrigin: SimklMutationOrigin? = null,
     ): Boolean {
-        ensureLoaded()
+        if (expectedOrigin != null && !isMutationOriginCurrent(expectedOrigin)) return false
+        val requestOrigin = expectedOrigin ?: captureMutationOrigin(ProfileRepository.activeProfileId) ?: return false
+        if (!isMutationOriginCurrent(requestOrigin)) return false
         val requestId = refreshRequestSequence.incrementAndGet()
-        val requestedGeneration = profileGeneration
-        val requestedProfileId = ProfileRepository.activeProfileId
+        val requestedGeneration = requestOrigin.syncGeneration
+        val requestedProfileId = requestOrigin.authIdentity.first
         val before = _state.value
         SimklWatchDiagnostics.logRefreshRequest(
             requestId = requestId,
@@ -106,7 +124,7 @@ object SimklSyncRepository : TrackingProfileStore {
                 val current = _state.value
                 val authenticated = SimklAuthRepository.isAuthenticated.value
                 val nowEpochMs = SimklPlatformClock.nowEpochMs()
-                val eligible = requestedGeneration == profileGeneration &&
+                val eligible = isMutationOriginCurrent(requestOrigin) &&
                     authenticated &&
                     (intent != TrackingRefreshIntent.AUTOMATIC ||
                         lastFailedRefreshAtEpochMs?.let { nowEpochMs - it !in 0L until 60_000L } != false) &&
@@ -129,7 +147,7 @@ object SimklSyncRepository : TrackingProfileStore {
                 eligible
             },
         ) {
-            refreshSnapshot(requestedGeneration)
+            refreshSnapshot(requestOrigin, forceRewatchRead = intent == TrackingRefreshIntent.USER_INITIATED)
         }
         SimklWatchDiagnostics.logRefreshCompletion(
             requestId = requestId,
@@ -140,25 +158,50 @@ object SimklSyncRepository : TrackingProfileStore {
             after = _state.value,
         )
         val completed = _state.value
-        return requestedGeneration == profileGeneration &&
-            requestedProfileId == ProfileRepository.activeProfileId &&
+        return isMutationOriginCurrent(requestOrigin) &&
             SimklAuthRepository.isAuthenticated.value &&
             completed.hasLoaded &&
             completed.errorMessage == null
     }
 
-    private suspend fun refreshSnapshot(generation: Long) = snapshotMutex.withLock {
-        val profileId = ProfileRepository.activeProfileId
+    private suspend fun refreshSnapshot(
+        requestOrigin: SimklMutationOrigin,
+        forceRewatchRead: Boolean = false,
+    ) = snapshotMutex.withLock {
+        if (!isMutationOriginCurrent(requestOrigin)) return@withLock
+        val profileId = requestOrigin.authIdentity.first
         val previous = _state.value
         _state.value = previous.copy(isLoading = true, errorMessage = null)
 
         val result = try {
-            engine.synchronize(previous.snapshot)
+            TrackingSettingsRepository.ensureLoaded()
+            if (shouldLoadSimklPlanForRewatches(
+                    TrackingSettingsRepository.uiState.value.simklRewatchMode,
+                    SimklAuthRepository.uiState.value,
+                )
+            ) {
+                SimklAuthRepository.ensurePlanLoaded(requestOrigin.authIdentity)
+            }
+            if (!isMutationOriginCurrent(requestOrigin)) throw CancellationException("SIMKL sync scope changed")
+            val engine = SimklSyncEngine(
+                remote = SimklApiSyncRemote(
+                    expectedSyncIdentity = requestOrigin.authIdentity,
+                    expectedRewatchIdentity = requestOrigin.authIdentity,
+                    rewatchAllowed = {
+                        isMutationOriginCurrent(requestOrigin) &&
+                            TrackingSettingsRepository.uiState.value.simklRewatchMode != SimklRewatchMode.OFF &&
+                            isSimklRewatchPlanEligible(SimklAuthRepository.uiState.value.accountType)
+                    },
+                ),
+                nowEpochMs = SimklPlatformClock::nowEpochMs,
+            )
+            engine.synchronize(previous.snapshot, forceRewatchRead = forceRewatchRead)
         } catch (error: CancellationException) {
+            if (isMutationOriginCurrent(requestOrigin)) _state.value = previous.copy(isLoading = false)
             throw error
         } catch (error: Throwable) {
             log.w { "Simkl sync failed: ${error.message}" }
-            if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId) {
+            if (isMutationOriginCurrent(requestOrigin)) {
                 lastFailedRefreshAtEpochMs = SimklPlatformClock.nowEpochMs()
                 _state.value = previous.copy(
                     isLoading = false,
@@ -169,14 +212,20 @@ object SimklSyncRepository : TrackingProfileStore {
             return@withLock
         }
 
-        if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId) {
+        if (!isMutationOriginCurrent(requestOrigin)) {
             return@withLock
         }
-        SimklAuthRepository.synchronizeUserSettings(result.activities?.settings?.all)
-        if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId) {
+        try {
+            SimklAuthRepository.synchronizeUserSettings(result.activities?.settings?.all, requestOrigin.authIdentity)
+        } catch (error: CancellationException) {
+            if (isMutationOriginCurrent(requestOrigin)) _state.value = previous.copy(isLoading = false)
+            throw error
+        }
+        if (!isMutationOriginCurrent(requestOrigin)) {
             return@withLock
         }
-        SimklSyncStorage.savePayload(json.encodeToString(result))
+        SimklSyncStorage.savePayloadForProfile(profileId, json.encodeToString(result))
+        if (!isMutationOriginCurrent(requestOrigin)) return@withLock
         lastFailedRefreshAtEpochMs = null
         _state.value = SimklSyncUiState(
             snapshot = result,
@@ -199,12 +248,14 @@ object SimklSyncRepository : TrackingProfileStore {
         }
     }
 
-    internal suspend fun commitScrobble(result: SimklScrobbleResult) {
+    internal suspend fun commitScrobble(result: SimklScrobbleResult, origin: SimklMutationOrigin? = null) {
+        if (origin != null && !isMutationOriginCurrent(origin)) return
         ensureLoaded()
         val generation = profileGeneration
         val profileId = ProfileRepository.activeProfileId
         snapshotMutex.withLock {
-            if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId) {
+            if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId ||
+                (origin != null && !isMutationOriginCurrent(origin))) {
                 return@withLock
             }
             val current = _state.value
@@ -213,20 +264,24 @@ object SimklSyncRepository : TrackingProfileStore {
                 committedAtEpochMs = SimklPlatformClock.nowEpochMs(),
             )
             if (snapshot == current.snapshot) return@withLock
-            SimklSyncStorage.savePayload(json.encodeToString(snapshot))
-            if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId) {
+            if (origin != null && !isMutationOriginCurrent(origin)) return@withLock
+            SimklSyncStorage.savePayloadForProfile(profileId, json.encodeToString(snapshot))
+            if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId &&
+                (origin == null || isMutationOriginCurrent(origin))) {
                 _state.value = current.copy(snapshot = snapshot)
                 SimklWatchDiagnostics.logSnapshot(stage = "scrobble-commit", snapshot = snapshot)
             }
         }
     }
 
-    internal suspend fun commitMutation(receipt: SimklMutationReceipt) {
+    internal suspend fun commitMutation(receipt: SimklMutationReceipt, origin: SimklMutationOrigin? = null) {
+        if (origin != null && !isMutationOriginCurrent(origin)) return
         ensureLoaded()
         val generation = profileGeneration
         val profileId = ProfileRepository.activeProfileId
         snapshotMutex.withLock {
-            if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId) {
+            if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId ||
+                (origin != null && !isMutationOriginCurrent(origin))) {
                 return@withLock
             }
             val current = _state.value
@@ -235,10 +290,118 @@ object SimklSyncRepository : TrackingProfileStore {
                 committedAtEpochMs = SimklPlatformClock.nowEpochMs(),
             )
             if (snapshot == current.snapshot) return@withLock
-            SimklSyncStorage.savePayload(json.encodeToString(snapshot))
-            if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId) {
+            if (origin != null && !isMutationOriginCurrent(origin)) return@withLock
+            SimklSyncStorage.savePayloadForProfile(profileId, json.encodeToString(snapshot))
+            if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId &&
+                (origin == null || isMutationOriginCurrent(origin))) {
                 _state.value = current.copy(snapshot = snapshot)
                 SimklWatchDiagnostics.logSnapshot(stage = "mutation-commit", snapshot = snapshot)
+            }
+        }
+    }
+
+    /**
+     * Stores the runs the account's rewatch sessions make, so a rewatch the user just confirmed shows
+     * up in Continue Watching at once instead of after the next sync. The sessions come from the
+     * caller, which read them to answer whether the write landed; only the running rewatch sessions
+     * are kept, never the canonical rows read beside them.
+     */
+    internal suspend fun adoptRewatchSessions(sessions: List<SimklLibraryEntry>, origin: SimklMutationOrigin) {
+        // The preferences are read through the load, never through their defaults: the flow starts
+        // at Off, and a derivation taken before the load would drop the runs it is handed.
+        ensureLoaded()
+        // What the caller read is a delta outside the initial sync (it was paired with the sync
+        // watermark): it carries the changed items only, so merging it keeps the sessions of the
+        // items it did not mention. A full read merges the same way: it mentions every item, which
+        // makes the read the whole set again. The merge runs under the snapshot lock, against the
+        // sessions it is actually replacing, so a sync that lands in between is not overwritten.
+        persistRewatchSessions(origin) { stored -> mergeRewatchSessions(sessions, stored) }
+    }
+
+    /**
+     * Drops a session the app itself closed, so the row follows at once instead of at the settle
+     * read. The read-back still replaces this with whatever the account reports.
+     */
+    internal suspend fun dropRewatchSession(sessionId: Long, origin: SimklMutationOrigin) {
+        ensureLoaded()
+        persistRewatchSessions(origin) { stored ->
+            stored.filterNot { session -> session.rewatchId == sessionId }
+        }
+    }
+
+    private suspend fun persistRewatchSessions(
+        origin: SimklMutationOrigin,
+        transform: (List<SimklLibraryEntry>) -> List<SimklLibraryEntry>,
+    ) {
+        val generation = profileGeneration
+        val profileId = ProfileRepository.activeProfileId
+        snapshotMutex.withLock {
+            if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId || !isMutationOriginCurrent(origin)) {
+                return@withLock
+            }
+            val current = _state.value
+            val runningSessions = transform(current.snapshot.rewatchSessions)
+            val runs = runCatching {
+                deriveSimklRewatchRuns(
+                    entries = runningSessions,
+                    offerRuns = TrackingSettingsRepository.uiState.value.simklRewatchMode != SimklRewatchMode.OFF &&
+                        isSimklRewatchPlanEligible(SimklAuthRepository.uiState.value.accountType),
+                )
+            }.getOrElse { error ->
+                log.w { "Could not read the runs out of the rewatch sessions: ${error.message}" }
+                return@withLock
+            }
+            if (
+                current.snapshot.rewatchRuns == runs &&
+                current.snapshot.rewatchSessions == runningSessions
+            ) {
+                return@withLock
+            }
+            val snapshot = current.snapshot.copy(rewatchRuns = runs, rewatchSessions = runningSessions)
+            if (!isMutationOriginCurrent(origin)) return@withLock
+            SimklSyncStorage.savePayloadForProfile(profileId, json.encodeToString(snapshot))
+            if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId && isMutationOriginCurrent(origin)) {
+                _state.value = current.copy(snapshot = snapshot)
+                SimklWatchDiagnostics.logSnapshot(stage = "rewatch-sessions", snapshot = snapshot)
+            }
+        }
+    }
+
+    /**
+     * Re-derives the runs after the user changed how much of a rewatch should be offered.
+     *
+     * The sessions of the last read are kept on the snapshot, so the row follows the setting at once
+     * instead of at the next sync, and it works offline. With nothing read yet there is nothing to
+     * re-derive, and the next sync picks the setting up on its own.
+     */
+    internal suspend fun refreshRewatchRuns() {
+        ensureLoaded()
+        val generation = profileGeneration
+        val profileId = ProfileRepository.activeProfileId
+        snapshotMutex.withLock {
+            if (generation != profileGeneration || profileId != ProfileRepository.activeProfileId) {
+                return@withLock
+            }
+            val current = _state.value
+            val sessions = current.snapshot.rewatchSessions
+            if (sessions.isEmpty()) return@withLock
+            val settings = TrackingSettingsRepository.uiState.value
+            val runs = runCatching {
+                deriveSimklRewatchRuns(
+                    entries = sessions,
+                    offerRuns = settings.simklRewatchMode != SimklRewatchMode.OFF &&
+                        isSimklRewatchPlanEligible(SimklAuthRepository.uiState.value.accountType),
+                )
+            }.getOrElse { error ->
+                log.w { "Could not re-derive the runs after a setting change: ${error.message}" }
+                return@withLock
+            }
+            if (current.snapshot.rewatchRuns == runs) return@withLock
+            val snapshot = current.snapshot.copy(rewatchRuns = runs)
+            SimklSyncStorage.savePayloadForProfile(profileId, json.encodeToString(snapshot))
+            if (generation == profileGeneration && profileId == ProfileRepository.activeProfileId) {
+                _state.value = current.copy(snapshot = snapshot)
+                SimklWatchDiagnostics.logSnapshot(stage = "rewatch-next-up-mode", snapshot = snapshot)
             }
         }
     }
@@ -262,6 +425,7 @@ object SimklSyncRepository : TrackingProfileStore {
     }
 
     override fun onProfileChanged() {
+        SimklRewatchConsentRepository.clear()
         profileGeneration += 1L
         lastFailedRefreshAtEpochMs = null
         hasLoaded = false
@@ -270,6 +434,7 @@ object SimklSyncRepository : TrackingProfileStore {
     }
 
     override fun clearLocalState() {
+        SimklRewatchConsentRepository.clear()
         profileGeneration += 1L
         lastFailedRefreshAtEpochMs = null
         hasLoaded = false

@@ -6,6 +6,7 @@ import com.nuvio.app.features.tracking.TrackingHistoryItem
 import com.nuvio.app.features.tracking.TrackingProviderId
 import com.nuvio.app.features.tracking.TrackingProgressProvider
 import com.nuvio.app.features.tracking.TrackingProgressSnapshot
+import com.nuvio.app.features.tracking.TrackingSettingsRepository
 import com.nuvio.app.features.tracking.TrackingRefreshIntent
 import com.nuvio.app.features.tracking.TrackingWatchedProvider
 import com.nuvio.app.features.watched.WatchedItem
@@ -262,6 +263,12 @@ object SimklTrackingProgressProvider : TrackingProgressProvider {
     override fun ensureLoaded() = SimklProgressRepository.ensureLoaded()
 
     override fun onProfileChanged() = SimklProgressRepository.ensureLoaded()
+
+    override fun completionThresholdPercent(contentEndPercent: Double?): Double =
+        simklCompletionThresholdPercent(
+            userThresholdPercent = TrackingSettingsRepository.uiState.value.simklWatchedThresholdPercent,
+            contentEndPercent = contentEndPercent,
+        )
 
     override suspend fun refresh(force: Boolean, sourceChanged: Boolean) =
         SimklProgressRepository.refresh(simklProgressRefreshIntent)

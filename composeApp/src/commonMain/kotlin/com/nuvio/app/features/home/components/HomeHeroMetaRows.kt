@@ -45,6 +45,7 @@ internal fun HomeHeroMetaRows(
     isTablet: Boolean,
     showImdbRating: Boolean,
     showMdbListRatings: Boolean,
+    ratingOrder: List<String> = emptyList(),
     hazeState: HazeState? = null,
 ) {
     val type = item.type.trim().lowercase()
@@ -130,6 +131,7 @@ internal fun HomeHeroMetaRows(
             RatingsRow(
                 ratings = ratings,
                 maxItems = HERO_RATINGS_LIMIT,
+                order = ratingOrder,
             )
         }
     }

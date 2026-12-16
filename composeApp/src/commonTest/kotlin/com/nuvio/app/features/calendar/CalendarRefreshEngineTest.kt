@@ -149,6 +149,33 @@ class CalendarRefreshEngineTest {
     }
 
     @Test
+    fun premiereSubsetRefreshKeepsOtherCalendarRowsAndDoesNotCallRemote() = runTest {
+        val f = Fixture(account)
+        val lease = assertNotNull(f.cache.bind(account))
+        val other = target.copy(contentId = "tt2")
+        var pullCalls = 0
+        var pushCalls = 0
+        val calls = mutableListOf<String>()
+        val engine = CalendarRefreshEngine(
+            f.cache, { timestamp },
+            fetch = { item -> calls += item.contentId; schedule() },
+            pull = { _, _, _ -> pullCalls++; emptyList() },
+            push = { _, _, _ -> pushCalls++ },
+            allowRemote = false,
+        )
+        engine.refresh(lease, listOf(other)) { true }
+        calls.clear()
+        engine.refresh(lease, listOf(other, target), only = setOf(target.contentId)) { true }
+        assertEquals(listOf(target.contentId), calls)
+        assertEquals(setOf(target.contentId, other.contentId), f.disk[account]?.series?.map { it.contentId }?.toSet())
+        assertEquals(0, pullCalls)
+        assertEquals(0, pushCalls)
+        calls.clear()
+        engine.refresh(lease, listOf(other, target), only = setOf(target.contentId)) { true }
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test
     fun pendingRawRowsSurviveRemoteFailure() = runTest {
         val f = Fixture(account)
         val lease = assertNotNull(f.cache.bind(account))

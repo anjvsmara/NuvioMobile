@@ -22,6 +22,8 @@ class AniListTrackingWrites internal constructor(
     private val resolver: AniListIdResolver,
 ) : TrackingScrobbler, TrackingHistoryWriter, TrackingListWriter {
     override val providerId = TrackingProviderId.ANILIST
+    // Preserve completion delivery when playback resumed above the tracking bar.
+    override val acceptsSessionlessScrobbles: Boolean = true
     private val writeLock = Mutex()
     private var retryScope: AniListAuthScope? = null
     private var retryAfterEpochMs = 0L
@@ -29,9 +31,10 @@ class AniListTrackingWrites internal constructor(
     private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     override suspend fun scrobble(profileId: Int, action: TrackingScrobbleAction, event: TrackingScrobbleEvent) {
-        if (action != TrackingScrobbleAction.STOP) return
+        if (action != TrackingScrobbleAction.STOP || event.admission?.invoke() == false) return
         if (!event.progressPercent.isFinite() || event.progressPercent < COMPLETION_THRESHOLD_PERCENT) return
         val scope = scope(profileId)
+        if (event.admission?.invoke() == false) return
         val reference = event.media
         // Non-anime items may be mirrored to all trackers. Do not queue unrelated
         // movies/shows unless the resolver actually identifies an AniList entry.
@@ -39,20 +42,24 @@ class AniListTrackingWrites internal constructor(
             parseAniListAnimeVideoId(reference.catalog?.videoId)?.episode == null) return
         val queuedAt = nowMs()
         writeLock.withLock {
+            if (event.admission?.invoke() == false) return@withLock
             val knownTarget = if (reference.kind == TrackingMediaKind.ANIME) null else resolve(reference) ?: return@withLock
+            if (event.admission?.invoke() == false) return@withLock
             val viewerId = sync.pendingOwner(scope)
+            if (event.admission?.invoke() == false) return@withLock
             val projection = sync.currentProjection()
             val candidates = reference.catalog?.contentId?.let(projection::franchiseMediaIds).orEmpty()
             val knownId = knownTarget?.mediaId ?: reference.ids.anilist ?: candidates.singleOrNull()
             val known = knownId?.let(projection.entryByMediaId::get)
             val pending = AniListPendingCompletion(reference.copy(posterUrl = null), queuedAt, knownId, known?.id, known?.effectiveProgress(), known?.updatedAt, known?.status)
             sync.mutate(scope) { snapshot ->
+                if (event.admission?.invoke() == false) return@mutate snapshot to Unit
                 check(snapshot.viewerId == 0L || snapshot.viewerId == viewerId) { "AniList viewer changed" }
                 val existing = snapshot.pendingCompletions
                 val next = if (existing.any { it.key == pending.key }) existing else existing + pending
                 snapshot.copy(viewerId = viewerId, pendingCompletions = next) to Unit
             }
-            drainPendingLocked(scope, immediate = true)
+            if (event.admission?.invoke() != false) drainPendingLocked(scope, immediate = true)
         }
     }
 

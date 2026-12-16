@@ -6,7 +6,7 @@ import com.nuvio.app.features.notifications.isSeriesLibraryType
 import com.nuvio.app.features.servers.ServerItemRef
 
 internal const val PREMIERE_LEAD_MS = 7 * CALENDAR_DAY_MS
-internal const val PREMIERE_WINDOW_MS = 60 * CALENDAR_DAY_MS
+internal const val PREMIERE_WINDOW_MS = 7 * CALENDAR_DAY_MS
 internal const val CALENDAR_MAX_PREMIERE_CANDIDATES = 50
 
 private val YEAR_PATTERN = Regex("\\d{4}")
@@ -19,6 +19,7 @@ internal fun calendarPremiereCandidates(
     isDropped: (String) -> Boolean,
     currentYear: Int,
     limit: Int = CALENDAR_MAX_PREMIERE_CANDIDATES,
+    progressSeriesIds: Set<String> = emptySet(),
 ): List<CalendarTarget> = library.asSequence()
     .filter { item ->
         isSeriesLibraryType(item.type) &&
@@ -28,8 +29,9 @@ internal fun calendarPremiereCandidates(
     }
     .filter { item -> releaseStartYear(item.releaseInfo)?.let { it >= currentYear - 1 } ?: true }
     .filterNot { item ->
-        val ids = siblings[item.id].orEmpty() + item.id
-        ids.any { id -> id in progressContentIds || id in watchedContentIds }
+        item.id in progressSeriesIds || siblings.validSiblingIds(item.id).any { id ->
+            id in progressContentIds || id in watchedContentIds
+        }
     }
     .filterNot { item -> isDropped(item.id) || item.isPausedOrDropped() }
     .distinctBy { it.id }

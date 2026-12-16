@@ -96,6 +96,12 @@ import com.nuvio.app.features.anilist.AniListTracker
 import com.nuvio.app.features.catalog.CatalogTarget
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
 import com.nuvio.app.features.simkl.rememberSimklBookmarkLookup
+import com.nuvio.app.features.simkl.SimklMutationRepository
+import com.nuvio.app.features.simkl.SimklSyncRepository
+import com.nuvio.app.features.simkl.mediaReference
+import com.nuvio.app.features.home.ContinueWatchingRewatchMarks
+import com.nuvio.app.features.home.isRewatchRunCard
+import com.nuvio.app.features.tracking.RewatchPromptHost
 import com.nuvio.app.features.cloud.CloudLibraryContentType
 import com.nuvio.app.features.cloud.CloudLibraryFile
 import com.nuvio.app.features.cloud.CloudLibraryItem
@@ -261,6 +267,7 @@ internal fun MainAppContent(
         }
         val appUpdaterController = rememberAppUpdaterController()
         if (ownsAppRuntime) {
+            RewatchPromptHost()
             remember {
                 EpisodeReleaseNotificationsRepository.ensureLoaded()
             }
@@ -765,17 +772,53 @@ internal fun MainAppContent(
     }
     var resumePromptItem by remember { mutableStateOf<ContinueWatchingItem?>(null) }
     var lastExternalPlayerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
+    var lastExternalContentEndSeconds by remember { mutableStateOf<Double?>(null) }
+    var lastAndroidPlaybackOrigin by remember { mutableStateOf<(() -> Boolean)?>(null) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
     val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
-        // Back from the external player: nothing plays its Usenet session any more.
-        UsenetPlayback.release(lastExternalPlayerLaunch?.sourceUrl)
-        if (result != null) {
-            val fallbackSession = lastExternalPlayerLaunch?.externalPlaybackSession()
+        val callbackLaunch = lastExternalPlayerLaunch
+        val fallbackSession = callbackLaunch?.externalPlaybackSession()
+        val fallbackMatches = result?.playbackSession == null || result.playbackSession == fallbackSession
+        val fallbackMarker = lastExternalContentEndSeconds
+        val callbackOrigin = lastAndroidPlaybackOrigin
+        if (fallbackMatches && callbackLaunch != null) {
+            lastExternalPlayerLaunch = null
+            lastExternalContentEndSeconds = null
+            lastAndroidPlaybackOrigin = null
+            UsenetPlayback.release(callbackLaunch.sourceUrl)
+        }
+        if (!isIos && (callbackOrigin?.invoke() != true || !fallbackMatches)) return@rememberExternalPlayerLauncher
+        if (result != null && (result.playbackSession != null || (fallbackMatches && fallbackSession != null))) {
+            val startPositionMs = result.startPositionMs.takeIf { it > 0L }
+                ?: callbackLaunch?.initialPositionMs?.takeIf { fallbackMatches }
+                ?: 0L
+            val contentEndSeconds = result.contentEndSeconds ?: fallbackMarker.takeIf { fallbackMatches }
             coroutineScope.launch {
-                recordExternalPlaybackProgress(result, fallbackSession)
+                recordExternalPlaybackProgress(result, fallbackSession.takeIf { fallbackMatches }, startPositionMs, contentEndSeconds,
+                    isCurrent = if (isIos) ({ true }) else callbackOrigin ?: ({ false }))
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }
         }
+    }
+    fun launchExternalPlaybackIntent(
+        launch: PlayerLaunch,
+        contentEndSeconds: Double?,
+        intent: ExternalPlayerIntentResult.Success,
+        androidOrigin: (() -> Boolean)?,
+    ): Boolean {
+        if (launch.profileId != ProfileRepository.activeProfileId) return false
+        // Android activity results have no explicit session. Keep the existing pending launch until its result arrives.
+        if (!isIos && (lastExternalPlayerLaunch != null || androidOrigin?.invoke() != true)) return false
+        lastAndroidPlaybackOrigin = androidOrigin
+        lastExternalPlayerLaunch = launch
+        lastExternalContentEndSeconds = contentEndSeconds
+        val launched = launchExternalPlayer(intent)
+        if (!launched && lastExternalPlayerLaunch === launch) {
+            lastExternalPlayerLaunch = null
+            lastExternalContentEndSeconds = null
+            lastAndroidPlaybackOrigin = null
+        }
+        return launched
     }
     val continueWatchingPreferencesUiState by remember {
         ContinueWatchingPreferencesRepository.ensureLoaded()
@@ -875,8 +918,16 @@ internal fun MainAppContent(
         }
 
         suspend fun openExternalPlayback(launch: PlayerLaunch): Boolean {
-            lastExternalPlayerLaunch = launch
+            if (!isIos && lastExternalPlayerLaunch != null) {
+                if (lastExternalPlayerLaunch?.sourceUrl != launch.sourceUrl) UsenetPlayback.release(launch.sourceUrl)
+                return false
+            }
 
+            val androidOrigin = if (isIos) null else WatchProgressRepository.captureExternalPlaybackOrigin(launch.profileId)
+            if (!isIos && androidOrigin?.invoke() != true) {
+                UsenetPlayback.release(launch.sourceUrl)
+                return false
+            }
             val bingeGroup = launch.bingeGroup
             if (bingeGroup != null && launch.parentMetaId.isNotBlank()) {
                 BingeGroupCacheRepository.save(launch.parentMetaId, bingeGroup)
@@ -911,7 +962,7 @@ internal fun MainAppContent(
                 )
             ) {
                 is ExternalPlayerIntentResult.Success -> {
-                    val launched = launchExternalPlayer(intentResult)
+                    val launched = launchExternalPlaybackIntent(launch, enrichedRequest.contentEndSeconds, intentResult, androidOrigin)
                     if (!launched) {
                         NuvioToastController.show(externalPlayerFailedText)
                     }
@@ -927,7 +978,7 @@ internal fun MainAppContent(
                 }
             }.also { launched ->
                 // A Usenet session opened for a player that never started has no owner.
-                if (!launched) UsenetPlayback.release(launch.sourceUrl)
+                if (!launched && lastExternalPlayerLaunch?.sourceUrl != launch.sourceUrl) UsenetPlayback.release(launch.sourceUrl)
             }
         }
 
@@ -1388,9 +1439,37 @@ internal fun MainAppContent(
             openContinueWatching(item, true, false)
         }
 
-        val onContinueWatchingRemove: (ContinueWatchingItem) -> Unit = { item ->
+        val onContinueWatchingRemove: (ContinueWatchingItem) -> Unit = remove@{ item ->
+            if (activePlaybackProfileId != ProfileRepository.activeProfileId) return@remove
             continueWatchingDisintegrationRequests.arm(continueWatchingItemKey(item))
-            if (item.isNextUp) {
+            val owner = ContinueWatchingRewatchMarks.captureScope(activePlaybackProfileId)
+            val accountRuns = if (owner != null) SimklSyncRepository.state.value.snapshot.rewatchRuns else emptyList()
+            val run = accountRuns.firstOrNull { candidate -> candidate.matches(item.parentMetaId) }
+                ?.takeIf {
+                    item.isNextUp && isRewatchRunCard(
+                        ContinueWatchingRewatchMarks.rowRuns(accountRuns),
+                        item.parentMetaId, item.nextUpSeedSeasonNumber, item.nextUpSeedEpisodeNumber,
+                    )
+                }
+            if (run != null && owner != null) {
+                coroutineScope.launch {
+                    if (!ContinueWatchingRewatchMarks.isCurrent(owner)) return@launch
+                    val media = SimklSyncRepository.state.value.snapshot.mediaReference(
+                        contentId = run.contentId,
+                        contentType = "series",
+                    )
+                    if (!SimklMutationRepository.closeRunningRewatchSession(media, owner.origin)) return@launch
+                    if (!ContinueWatchingRewatchMarks.isCurrent(owner)) return@launch
+                    ContinueWatchingRewatchMarks.forgetRun(owner, run.contentId)
+                    (run.matchKeys + run.contentId + item.parentMetaId)
+                        .map(String::trim).filter(String::isNotEmpty).distinct()
+                        .forEach { contentId ->
+                            if (ContinueWatchingRewatchMarks.isCurrent(owner)) {
+                                ContinueWatchingPreferencesRepository.removeDismissedNextUpKeysForContent(contentId)
+                            }
+                        }
+                }
+            } else if (item.isNextUp) {
                 ContinueWatchingPreferencesRepository.addDismissedNextUpKey(
                     nextUpDismissKey(
                         item.parentMetaId,
@@ -1403,8 +1482,12 @@ internal fun MainAppContent(
             }
         }
 
-        val onContinueWatchingMarkWatched: (ContinueWatchingItem) -> Unit = { item ->
+        val onContinueWatchingMarkWatched: (ContinueWatchingItem) -> Unit = mark@{ item ->
+            if (activePlaybackProfileId != ProfileRepository.activeProfileId || !item.canMarkWatched()) return@mark
             continueWatchingDisintegrationRequests.arm(continueWatchingItemKey(item))
+            ContinueWatchingRewatchMarks.captureScope(activePlaybackProfileId)?.let { owner ->
+                ContinueWatchingRewatchMarks.recordMark(item, owner)
+            }
             WatchingActions.markContinueWatchingWatched(item)
         }
 
@@ -1713,8 +1796,7 @@ internal fun MainAppContent(
                         externalPlayerId = playerSettingsUiState.externalPlayerId,
                         externalPlayerNotConfiguredText = externalPlayerNotConfiguredText,
                         externalPlayerFailedText = externalPlayerFailedText,
-                        onExternalPlayerLaunch = { launch -> lastExternalPlayerLaunch = launch },
-                        launchExternalPlayer = launchExternalPlayer,
+                        launchExternalPlayer = ::launchExternalPlaybackIntent,
                         openExternalStreamUrl = ::openExternalStreamUrl,
                         onOpenPartyMedia = ::openPartyMedia,
                     )

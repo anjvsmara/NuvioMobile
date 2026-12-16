@@ -2661,4 +2661,11 @@
     </plurals>
     <string name="cd_in_library">A könyvtárban</string>
     <string name="settings_poster_show_library_badge">„A könyvtárban” jelvény megjelenítése</string>
+    <string name="downloads_torrent_waiting">Várakozás egy másik letöltésre ugyanebből a torrentből</string>
+    <string name="settings_playback_remember_brightness">Fényerő megjegyzése</string>
+    <string name="settings_playback_remember_brightness_description">Kikapcsolva a lejátszás az eszköz aktuális fényerejével indul.</string>
+    <string name="profile_create_failed">Nem sikerült létrehozni a profilt. Próbáld újra.</string>
+    <string name="profile_create_limit_reached">Minden profilhely foglalt. Új profil létrehozása előtt távolíts el egyet.</string>
+    <string name="profile_create_sign_in_required">Profil létrehozásához jelentkezz be.</string>
+    <string name="downloads_enqueue_p2p_disabled">Torrentek letöltéséhez kapcsold be a P2P-streamelést a Beállításokban</string>
 </resources>
