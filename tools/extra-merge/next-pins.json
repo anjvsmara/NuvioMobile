@@ -1,7 +1,7 @@
 {
   "base_tag": "1.1.0-beta.7",
-  "upstream_tag": "1.1.0-beta.8",
+  "upstream_tag": "1.1.0-beta.9",
   "base": "f4ac9664dbcd9402ef36f10030d2d74e0831918e",
-  "upstream": "244f4fa6c285d124347b018f8283f151edd06030",
-  "extra": "f50c2ab49d7d810115dc1757238e5c4185e39fb4"
+  "upstream": "8f68717f403473ad4fd776fcf713b491f4370df8",
+  "extra": "462e83bcab75f43b2aeb70739faa6e8c0ee342cb"
 }
