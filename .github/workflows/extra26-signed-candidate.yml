@@ -1,4 +1,4 @@
-name: Nuvio Extra 1.25 Candidate (draft only)
+name: Nuvio Extra 1.26 Candidate (draft only)
 
 on:
   push:
@@ -46,20 +46,33 @@ jobs:
         run: |
           set -euo pipefail
           base=462e83bcab75f43b2aeb70739faa6e8c0ee342cb
-          test "$PUSH_BEFORE" = "$base"
-          test "$(git cat-file -p HEAD | sed -n '/^$/q;s/^parent //p')" = "$base"
-          git merge-base --is-ancestor "$base" HEAD
-          test "$(git rev-list --count "$base..HEAD")" = '1'
-          test "$(git diff --name-only "$base" HEAD | wc -l | tr -d ' ')" = '309'
-          # Compare the reviewed source tree with only this workflow restored to its parent version.
+          parent=88ee727229bab408a48b19f13194b3aeb38e7c55
+          assert_equal() {
+            if [[ "$2" != "$3" ]]; then
+              echo "::error::$1: expected $3, got $2"
+              exit 1
+            fi
+            echo "$1: OK ($2)"
+          }
+          assert_equal push-before "$PUSH_BEFORE" "$parent"
+          assert_equal direct-parent "$(git cat-file -p HEAD | sed -n '/^$/q;s/^parent //p')" "$parent"
+          git merge-base --is-ancestor "$base" "$parent" || { echo "::error::Baseline ancestry failed"; exit 1; }
+          git merge-base --is-ancestor "$parent" HEAD || { echo "::error::Parent ancestry failed"; exit 1; }
+          assert_equal immediate-commit-count "$(git rev-list --count "$parent..HEAD")" 1
+          assert_equal cumulative-commit-count "$(git rev-list --count "$base..HEAD")" 2
+          assert_equal immediate-path-count "$(git diff --no-renames --name-only "$parent" HEAD | wc -l | tr -d ' ')" 3
+          assert_equal cumulative-path-count "$(git diff --no-renames --name-only "$base" HEAD | wc -l | tr -d ' ')" 309
+          # Compare reviewed tree with only this workflow restored to its immediate parent.
           export GIT_INDEX_FILE="$RUNNER_TEMP/extra43-reviewed.index"
           rm -f "$GIT_INDEX_FILE"
           git read-tree HEAD
-          git update-index --cacheinfo 100644,aec442063694d140e970fe778b43ea575ba9b4e7,.github/workflows/extra26-signed-candidate.yml
-          test "$(git write-tree)" = '8534bd0290ef569cd07efe64be52935323ad417d'
+          git update-index --cacheinfo 100644,88abf13768d2b6d3f8d5005f5027346650ad880b,.github/workflows/extra26-signed-candidate.yml
+          assert_equal reviewed-tree "$(git write-tree)" '6d46c199d526ddfb4954748ba0d27e0170660a1c'
           rm -f "$GIT_INDEX_FILE"
           unset GIT_INDEX_FILE
+          echo "Checking whitespace against the pre-Beta9 baseline"
           git diff --check "$base" HEAD
+          echo "Candidate tree and diff verified."
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
@@ -77,8 +90,8 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e '.tag_name == "extra-100080"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/extra-100080" | jq -e '.tag_name == "extra-100080" and .name == "Nuvio Extra 1.23" and .target_commitish == "fb2ca00509c14cb4a27609bdb3796fe435a0230b" and (.draft | not) and (.prerelease | not) and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .digest == "sha256:af7ff17e1eb0fe56c311fff4adf53bcc57deb6cba1c69db07da8b7969ff8d6f8")' >/dev/null
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e 'add | all(.[]; .tag_name != "extra-100082" and (if ((.tag_name // "") | test("^extra-[0-9]+$")) then ((.tag_name | sub("^extra-"; "") | tonumber) < 100082) else true end))' >/dev/null
-          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extra-" | jq -s -e 'add | all(.[]; if (.ref | test("^refs/tags/extra-[0-9]+$")) then ((.ref | sub("^refs/tags/extra-"; "") | tonumber) < 100082) else true end)' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e 'add | all(.[]; .tag_name != "extra-100083" and (if ((.tag_name // "") | test("^extra-[0-9]+$")) then ((.tag_name | sub("^extra-"; "") | tonumber) < 100083) else true end))' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extra-" | jq -s -e 'add | all(.[]; if (.ref | test("^refs/tags/extra-[0-9]+$")) then ((.ref | sub("^refs/tags/extra-"; "") | tonumber) < 100083) else true end)' >/dev/null
           mkdir -p "$RUNNER_TEMP/baseline"
           gh release download extra-100080 --repo "$GITHUB_REPOSITORY" --pattern Nuvio-Extra-arm64.apk --dir "$RUNNER_TEMP/baseline"
           echo "af7ff17e1eb0fe56c311fff4adf53bcc57deb6cba1c69db07da8b7969ff8d6f8  $RUNNER_TEMP/baseline/Nuvio-Extra-arm64.apk" | sha256sum -c -
@@ -124,7 +137,7 @@ jobs:
           sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
           printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
       - name: Run all Android host tests
-        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.app.versionName=1.1.0-beta.9 -Pnuvio.extra.versionCode=100082 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.app.versionName=1.1.0-beta.9 -Pnuvio.extra.versionCode=100083 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Build optimized non-debuggable ARM64 APK
         shell: bash
         run: |
@@ -141,7 +154,7 @@ jobs:
           ) &
           monitor_pid=$!
           trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
-          ./gradlew :androidApp:assembleFullDebug -Pnuvio.app.versionName=1.1.0-beta.9 -Pnuvio.extra.versionCode="100082" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+          ./gradlew :androidApp:assembleFullDebug -Pnuvio.app.versionName=1.1.0-beta.9 -Pnuvio.extra.versionCode="100083" -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Require permanent signing configuration
         shell: bash
         env:
@@ -244,7 +257,7 @@ jobs:
           "$aapt" dump badging "$RUNNER_TEMP/baseline/Nuvio-Extra-arm64.apk" > "$RUNNER_TEMP/baseline-badging.txt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/candidate-badging.txt"
           grep -F "package: name='com.nuvio.anilist.testing' versionCode='100080'" "$RUNNER_TEMP/baseline-badging.txt"
-          grep -F "package: name='com.nuvio.anilist.testing' versionCode='100082' versionName='1.1.0-beta.9'" "$RUNNER_TEMP/candidate-badging.txt"
+          grep -F "package: name='com.nuvio.anilist.testing' versionCode='100083' versionName='1.1.0-beta.9'" "$RUNNER_TEMP/candidate-badging.txt"
           if grep -q '^application-debuggable' "$RUNNER_TEMP/candidate-badging.txt"; then
             echo "::error::Candidate APK is debuggable"
             exit 1
@@ -261,11 +274,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e 'add | all(.[]; .tag_name != "extra-100082" and (if ((.tag_name // "") | test("^extra-[0-9]+$")) then ((.tag_name | sub("^extra-"; "") | tonumber) < 100082) else true end))' >/dev/null
-          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extra-" | jq -s -e 'add | all(.[]; if (.ref | test("^refs/tags/extra-[0-9]+$")) then ((.ref | sub("^refs/tags/extra-"; "") | tonumber) < 100082) else true end)' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e 'add | all(.[]; .tag_name != "extra-100083" and (if ((.tag_name // "") | test("^extra-[0-9]+$")) then ((.tag_name | sub("^extra-"; "") | tonumber) < 100083) else true end))' >/dev/null
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extra-" | jq -s -e 'add | all(.[]; if (.ref | test("^refs/tags/extra-[0-9]+$")) then ((.ref | sub("^refs/tags/extra-"; "") | tonumber) < 100083) else true end)' >/dev/null
           apk=androidApp/build/outputs/apk/full/debug/Nuvio-Extra-arm64.apk
           digest="$(sha256sum "$apk" | awk '{print $1}')"
-          printf '%s\n' '## What’s New (since Extra 1.24)' '- Updated to Nuvio 1.1.0 Beta 9 and playback engine 0.1.9.' '- Added library premiere cards and updated Continue Watching and rewatch controls.' '- Added stream display templates and improved media server details.' '- Updated rating icon assets and rating order controls.' '' 'Build: 100082 | Android ARM64. Automated build checks passed; device testing pending. Draft candidate, not a public release.' "APK SHA-256: $digest" > "$RUNNER_TEMP/extra43-notes.md"
-          gh release create extra-100082 "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Nuvio Extra 1.25 Candidate" --notes-file "$RUNNER_TEMP/extra43-notes.md"
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" 'add | any(.[]; .tag_name == "extra-100082" and .draft and (.prerelease | not) and .target_commitish == $sha and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .digest == $digest))' >/dev/null
+          printf '%s\n' '## What’s New (since Extra 1.24)' '- Updated to Nuvio 1.1.0 Beta 9 and playback engine 0.1.9.' '- Added library premiere cards and updated Continue Watching and rewatch controls.' '- Added stream display templates and improved media server details.' '- Updated rating icon assets and rating order controls.' '' 'Build: 100083 | Android ARM64. Automated build checks passed; device testing pending. Draft candidate, not a public release.' "APK SHA-256: $digest" > "$RUNNER_TEMP/extra43-notes.md"
+          gh release create extra-100083 "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Nuvio Extra 1.26 Candidate" --notes-file "$RUNNER_TEMP/extra43-notes.md"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" 'add | any(.[]; .tag_name == "extra-100083" and .draft and (.prerelease | not) and .target_commitish == $sha and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .digest == $digest))' >/dev/null
           echo "Draft verified. Do not publish until device regression and explicit approval."
