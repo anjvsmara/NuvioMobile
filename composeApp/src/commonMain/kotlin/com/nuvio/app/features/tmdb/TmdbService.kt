@@ -49,6 +49,18 @@ object TmdbService {
         return null
     }
 
+    /** Recovery must reuse a known mapping; do not initiate additional ID resolution. */
+    internal suspend fun cachedEpisodeRecoveryId(id: String, fallbackImdbId: String?): Int? {
+        val explicit = Regex("^tmdb:([0-9]+)$").matchEntire(id.trim())
+        if (explicit != null) return explicit.groupValues[1].toIntOrNull()?.takeIf { it > 0 }
+        val imdbPattern = Regex("^tt[0-9]+$", RegexOption.IGNORE_CASE)
+        val direct = id.trim().takeIf { imdbPattern.matches(it) }?.lowercase()
+        val fallback = fallbackImdbId?.trim()?.takeIf { imdbPattern.matches(it) }?.lowercase()
+        if (direct != null && fallback != null && direct != fallback) return null
+        val imdbId = direct ?: fallback ?: return null
+        return cacheMutex.withLock { imdbToTmdbCache["$imdbId:tv"]?.toIntOrNull()?.takeIf { it > 0 } }
+    }
+
     suspend fun tmdbToImdb(tmdbId: Int, mediaType: String): String? {
         val apiKey = TmdbSettingsRepository.effectiveApiKey()
 

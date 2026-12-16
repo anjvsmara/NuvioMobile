@@ -11,6 +11,43 @@ import kotlin.test.assertTrue
 class AddonHttpTextLimitTest {
 
     @Test
+    fun raw_deadline_is_io_failure_not_coroutine_cancellation() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("{}").setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS))
+            kotlin.test.assertFailsWith<java.io.IOException> {
+                runBlocking {
+                    httpRequestRaw("GET", server.url("/slow").toString(), emptyMap(), "", callTimeoutMs = 250L)
+                }
+            }
+            server.enqueue(MockResponse().setBody("{}").setBodyDelay(2, java.util.concurrent.TimeUnit.SECONDS))
+            kotlin.test.assertFailsWith<java.io.IOException> {
+                runBlocking {
+                    httpRequestRaw("GET", server.url("/slow-body").toString(), emptyMap(), "", callTimeoutMs = 250L)
+                }
+            }
+            server.enqueue(MockResponse().setBody("{}").setHeadersDelay(600, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val response = runBlocking {
+                httpRequestRaw("GET", server.url("/normal").toString(), emptyMap(), "")
+            }
+            assertEquals(200, response.status)
+            assertEquals("{}", response.body)
+        }
+    }
+
+    @Test
+    fun raw_deadline_preserves_rate_limit_status_and_header() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "120").setBody("{}"))
+            val response = runBlocking {
+                httpRequestRaw("GET", server.url("/rate").toString(), emptyMap(), "", callTimeoutMs = 5_000L)
+            }
+            assertEquals(429, response.status)
+            assertEquals("120", response.headers["retry-after"])
+            assertEquals(1, server.requestCount)
+        }
+    }
+
+    @Test
     fun text_responses_above_the_limit_are_truncated_instead_of_buffered_whole() {
         val oversizedBody = "a".repeat(API_RESPONSE_MAX_BYTES + 4_096)
 

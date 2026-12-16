@@ -78,6 +78,8 @@ import com.nuvio.app.core.ui.nuvioCardDepth
 import com.nuvio.app.core.ui.nuvioHorizontalScrollBleed
 import com.nuvio.app.core.ui.posterCardClickable
 import com.nuvio.app.features.details.MetaDetails
+import com.nuvio.app.features.details.EpisodeText
+import com.nuvio.app.features.details.mergeEpisodeText
 import com.nuvio.app.features.details.EpisodeRatingsVisibility
 import com.nuvio.app.features.details.MetaEpisodeCardStyle
 import com.nuvio.app.features.details.MetaVideo
@@ -128,6 +130,7 @@ internal fun DetailSeriesContent(
     onSeasonLongPress: ((Int) -> Unit)? = null,
     horizontalNavigation: HorizontalEpisodeNavigation? = null,
     allowSimklWatchedFallback: Boolean = false,
+    recoveredEpisodeText: Map<Pair<Int, Int>, EpisodeText> = emptyMap(),
 ) {
     val hasVideos = meta.videos.isNotEmpty()
     if (meta.type != "series" && !hasVideos) return
@@ -246,6 +249,7 @@ internal fun DetailSeriesContent(
                             aniListBarFallbacks = aniListBarFallbacks,
                             episodeRatings = episodeRatings,
                             episodeRatingsAreTmdb = episodeRatingsAreTmdb,
+                            recoveredEpisodeText = recoveredEpisodeText,
                             episodeRatingsVisibility = episodeRatingsVisibility,
                             blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                             preferredEpisodeNumber = preferredEpisodeNumberForSeason(
@@ -273,6 +277,7 @@ internal fun DetailSeriesContent(
                                 EpisodeListCard(
                                     parentMetaId = meta.id,
                                     video = episode,
+                                    recoveredText = episode.seasonEpisodeKey()?.let(recoveredEpisodeText::get),
                                     fallbackImage = meta.background ?: meta.poster,
                                     progressEntry = progressByVideoId[episodeVideoId] ?: aniListBarFallbacks[episode.id],
                                     imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
@@ -353,6 +358,7 @@ internal fun DetailSeriesListEpisode(
     onEpisodeLongPress: ((MetaVideo) -> Unit)?,
     modifier: Modifier = Modifier,
     allowSimklWatchedFallback: Boolean = false,
+    recoveredEpisodeText: Map<Pair<Int, Int>, EpisodeText> = emptyMap(),
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val sizing = seriesContentSizing(maxWidth.value)
@@ -365,6 +371,7 @@ internal fun DetailSeriesListEpisode(
         EpisodeListCard(
             parentMetaId = meta.id,
             video = episode,
+            recoveredText = episode.seasonEpisodeKey()?.let(recoveredEpisodeText::get),
             fallbackImage = meta.background ?: meta.poster,
             progressEntry = progressByVideoId[episodeVideoId] ?: aniListBarFallbacks[episode.id],
             imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
@@ -741,6 +748,7 @@ private fun EpisodeHorizontalRow(
     jump: HorizontalEpisodeJump?,
     onJumpHandled: ((HorizontalEpisodeJump) -> Unit)?,
     allowSimklWatchedFallback: Boolean,
+    recoveredEpisodeText: Map<Pair<Int, Int>, EpisodeText> = emptyMap(),
 ) {
     val rowMetrics = rememberEpisodeHorizontalCardMetrics(maxWidthDp)
     val listState = rememberLazyListState()
@@ -797,6 +805,7 @@ private fun EpisodeHorizontalRow(
             EpisodeHorizontalCard(
                 parentMetaId = parentMetaId,
                 video = episode,
+                recoveredText = episode.seasonEpisodeKey()?.let(recoveredEpisodeText::get),
                 fallbackImage = fallbackImage,
                 progressEntry = progressByVideoId[episodeVideoId] ?: aniListBarFallbacks[episode.id],
                 imdbRating = episode.seasonEpisodeKey()?.let { episodeRatings[it] } ?: episode.rating,
@@ -825,6 +834,7 @@ private fun EpisodeHorizontalRow(
 private fun EpisodeHorizontalCard(
     parentMetaId: String,
     video: MetaVideo,
+    recoveredText: EpisodeText? = null,
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
@@ -842,6 +852,7 @@ private fun EpisodeHorizontalCard(
         imdbRating?.takeIf { it > 0.0 && episodeRatingsVisibility.showRating(isWatched) }
             ?.let(::formatEpisodeRating)
     }
+    val displayText = mergeEpisodeText(video.title, video.overview, video.episode ?: 0, recoveredText)
     val displayRelease = episodeReleaseForDisplay(parentMetaId, video)
     val formattedDate = displayRelease?.let { formatCompactReleaseDate(it) }
     val runtimeLabel = remember(video.runtime) { video.runtime?.takeIf { it > 0 }?.let(::formatEpisodeRuntime) }
@@ -938,7 +949,7 @@ private fun EpisodeHorizontalCard(
             }
 
             Text(
-                text = localizedEpisodeTitle(video.title, video.episode) ?: video.title,
+                text = localizedEpisodeTitle(displayText.title ?: video.title, video.episode) ?: displayText.title ?: video.title,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = metrics.titleTextSize,
                     fontWeight = FontWeight.ExtraBold,
@@ -949,9 +960,9 @@ private fun EpisodeHorizontalCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
-            if (!video.overview.isNullOrBlank()) {
+            if (!displayText.overview.isNullOrBlank()) {
                 Text(
-                    text = video.overview,
+                    text = displayText.overview,
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = metrics.bodyTextSize,
                         lineHeight = metrics.bodyLineHeight,
@@ -1233,6 +1244,7 @@ private fun ImdbEpisodeRatingBadge(
 private fun EpisodeListCard(
     parentMetaId: String,
     video: MetaVideo,
+    recoveredText: EpisodeText? = null,
     fallbackImage: String?,
     progressEntry: WatchProgressEntry?,
     imdbRating: Double?,
@@ -1252,6 +1264,7 @@ private fun EpisodeListCard(
         imdbRating?.takeIf { it > 0.0 && episodeRatingsVisibility.showRating(isWatched) }
             ?.let(::formatEpisodeRating)
     }
+    val displayText = mergeEpisodeText(video.title, video.overview, video.episode ?: 0, recoveredText)
     val displayRelease = episodeReleaseForDisplay(parentMetaId, video)
     val formattedDate = displayRelease?.let { formatReleaseDateForDisplay(it) }
     Box(
@@ -1345,7 +1358,7 @@ private fun EpisodeListCard(
                 verticalArrangement = Arrangement.spacedBy(sizing.contentSpacing),
             ) {
                 Text(
-                    text = localizedEpisodeTitle(video.title, video.episode) ?: video.title,
+                    text = localizedEpisodeTitle(displayText.title ?: video.title, video.episode) ?: displayText.title ?: video.title,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = sizing.titleTextSize,
                         fontWeight = FontWeight.Bold,
@@ -1386,9 +1399,9 @@ private fun EpisodeListCard(
                     }
                 }
 
-                if (!video.overview.isNullOrBlank()) {
+                if (!displayText.overview.isNullOrBlank()) {
                     Text(
-                        text = video.overview,
+                        text = displayText.overview,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = sizing.bodyTextSize,
                             lineHeight = sizing.bodyLineHeight,

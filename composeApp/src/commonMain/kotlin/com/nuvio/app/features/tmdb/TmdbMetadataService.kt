@@ -2,6 +2,17 @@ package com.nuvio.app.features.tmdb
 
 import co.touchlab.kermit.Logger
 import com.nuvio.app.features.addons.httpGetText
+import com.nuvio.app.features.addons.httpRequestRaw
+import com.nuvio.app.core.time.EpisodeReleaseDatePlatform
+import com.nuvio.app.core.time.isEpisodeReleaseAired
+import com.nuvio.app.core.time.parseIsoCalendarDate
+import com.nuvio.app.features.details.matchingEpisodeText
+import com.nuvio.app.features.details.episodeTextResolved
+import com.nuvio.app.features.details.preferEpisodeText
+import com.nuvio.app.features.calendar.CalendarSelection
+import com.nuvio.app.features.details.EpisodeText
+import com.nuvio.app.features.details.EpisodeTextRecoveryCache
+import com.nuvio.app.features.details.needsEpisodeTextRecovery
 import com.nuvio.app.features.details.MetaCompany
 import com.nuvio.app.features.details.MetaDetails
 import com.nuvio.app.features.details.MetaPerson
@@ -14,6 +25,9 @@ import com.nuvio.app.features.home.PosterShape
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.TimeSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -44,6 +58,137 @@ object TmdbMetadataService {
     private val enrichmentCache = mutableMapOf<String, TmdbEnrichment>()
     private val enrichmentCacheLock = SynchronizedObject()
     private val episodeCache = mutableMapOf<String, Map<Pair<Int, Int>, TmdbEpisodeEnrichment>>()
+    private val episodeCacheLock = SynchronizedObject()
+    private data class EpisodeRecoveryKey(
+        val selection: CalendarSelection,
+        val settings: TmdbSettings,
+        val generation: Long,
+        val tmdbId: Int,
+        val season: Int,
+    )
+    private val episodeRecoveryMutex = Mutex()
+    private val episodeRecoveryCache = EpisodeTextRecoveryCache<EpisodeRecoveryKey>()
+    private val episodeRecoveryClock = TimeSource.Monotonic.markNow()
+    private var episodeRecoveryProviderHoldUntil = 0L
+
+    /** Detail text only. Do not call full enrichment or recommendations here. */
+    internal suspend fun recoverEpisodeText(
+        meta: MetaDetails,
+        season: Int,
+        settings: TmdbSettings,
+        selection: CalendarSelection,
+        generation: Long,
+        isCurrent: () -> Boolean,
+    ): Map<Pair<Int, Int>, EpisodeText> {
+        if (meta.type != "series" || !settings.enabled || !settings.useEpisodes || season < 0 || !isCurrent()) return emptyMap()
+        val releaseNow = EpisodeReleaseDatePlatform.nowEpochMs()
+        val eligible = meta.videos.filter { it.season == season && it.episode != null }
+            .groupBy { it.episode }
+            .values.mapNotNull { group ->
+                val video = group.singleOrNull() ?: return@mapNotNull null
+                val episode = video.episode ?: return@mapNotNull null
+                if ((video.imdbSeason != null && video.imdbSeason != season) ||
+                    (video.imdbEpisode != null && video.imdbEpisode != episode)) return@mapNotNull null
+                video.takeIf { episode > 0 && video.available && isEpisodeReleaseAired(video.released, releaseNow) == true }
+            }
+        val eligibleDates = eligible.mapNotNull { video ->
+            val number = video.episode ?: return@mapNotNull null
+            val date = parseIsoCalendarDate(video.released?.trim()?.take(10)) ?: return@mapNotNull null
+            number to date
+        }.toMap()
+        val covered = eligibleDates.keys
+        val candidates = eligible.mapNotNull { video ->
+            val episode = video.episode ?: return@mapNotNull null
+            episode.takeIf { it in covered && needsEpisodeTextRecovery(video.title, video.overview, episode, true) }
+        }.toSet()
+        if (candidates.isEmpty()) return emptyMap()
+        val tmdbId = TmdbService.cachedEpisodeRecoveryId(meta.id, meta.imdbId) ?: return emptyMap()
+        val key = EpisodeRecoveryKey(selection, settings, generation, tmdbId, season)
+        fun now() = episodeRecoveryClock.elapsedNow().inWholeMilliseconds
+        fun projection(texts: Map<Int, EpisodeText>): Map<Pair<Int, Int>, EpisodeText> = texts.mapNotNull { (episode, text) ->
+            if (episode !in candidates) null else matchingEpisodeText(text, eligibleDates[episode])?.let { (season to episode) to it }
+        }.toMap()
+        return episodeRecoveryMutex.withLock {
+            if (!isCurrent()) return@withLock emptyMap()
+            // Reuse only the existing exact ID/season-list/language cache entry.
+            val seasons = meta.videos.mapNotNull { it.season }.distinct().sorted()
+            val originalKey = "$tmdbId:${seasons.joinToString(",")}:${normalizeTmdbLanguage(settings.language)}"
+            val originalRows = synchronized(episodeCacheLock) { episodeCache[originalKey] }.orEmpty()
+            val original = projection(originalRows.mapNotNull { (coordinate, row) ->
+                if (coordinate.first != season) null else coordinate.second to
+                    EpisodeText(row.title, row.overview, parseIsoCalendarDate(row.airDate))
+            }.toMap())
+            fun previouslyRecovered(): Map<Pair<Int, Int>, EpisodeText> {
+                if (!isCurrent()) return emptyMap()
+                val recovered = projection(episodeRecoveryCache.cached(key).orEmpty())
+                return candidates.mapNotNull { episode ->
+                    val coordinate = season to episode
+                    preferEpisodeText(recovered[coordinate], original[coordinate], episode)?.let { coordinate to it }
+                }.toMap()
+            }
+            if (eligible.filter { it.episode in candidates }.all { video ->
+                    val episode = video.episode ?: return@all false
+                    episodeTextResolved(video.title, video.overview, episode, original[season to episode])
+                }) return@withLock previouslyRecovered()
+            if (episodeRecoveryCache.cached(key, candidates) != null) return@withLock previouslyRecovered()
+            if (now() < episodeRecoveryProviderHoldUntil || !episodeRecoveryCache.canRequest(key, now(), candidates)) return@withLock previouslyRecovered()
+            val apiKey = TmdbSettingsRepository.effectiveApiKey().takeIf { it.isNotBlank() } ?: return@withLock emptyMap()
+            if (!isCurrent()) return@withLock emptyMap()
+            val response = try {
+                withTimeoutOrNull(5_000L) {
+                    httpRequestRaw(
+                        method = "GET",
+                        url = buildTmdbUrl("tv/$tmdbId/season/$season", apiKey, mapOf("language" to normalizeTmdbLanguage(settings.language))),
+                        headers = mapOf("Accept" to "application/json", "Cache-Control" to "no-cache"),
+                        body = "",
+                        followRedirects = false,
+                        callTimeoutMs = 5_000L,
+                    )
+                }
+            } catch (error: CancellationException) {
+                episodeRecoveryCache.failure(key, now(), required = candidates)
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+            val completed = now()
+            if (response == null) {
+                episodeRecoveryCache.failure(key, completed, required = candidates)
+                return@withLock previouslyRecovered()
+            }
+            val retryHeader = response.headers.entries.firstOrNull { it.key.equals("Retry-After", ignoreCase = true) }?.value
+            val retryMs = retryHeader?.trim()?.toLongOrNull()?.takeIf { it >= 0 && it <= Long.MAX_VALUE / 1000L }?.times(1000L)
+            if (response.status == 429 || response.status in setOf(401, 403, 412) || response.status == 503 && retryHeader != null) {
+                val hold = if (response.status in setOf(401, 403, 412)) Long.MAX_VALUE else retryMs?.coerceAtLeast(60_000L) ?: Long.MAX_VALUE
+                val until = if (completed > Long.MAX_VALUE - hold) Long.MAX_VALUE else completed + hold
+                episodeRecoveryProviderHoldUntil = maxOf(episodeRecoveryProviderHoldUntil, until)
+                episodeRecoveryCache.failure(key, completed, hold, candidates)
+                return@withLock previouslyRecovered()
+            }
+            if (!isCurrent()) return@withLock emptyMap()
+            if (response.status != 200) {
+                episodeRecoveryCache.failure(key, completed, retryMs ?: if (retryHeader != null) Long.MAX_VALUE else 60_000L, candidates)
+                return@withLock previouslyRecovered()
+            }
+            val details = try {
+                json.decodeFromString<EpisodeRecoverySeasonResponse>(response.body)
+            } catch (_: Exception) {
+                null
+            }
+            if (details == null || details.seasonNumber != season) {
+                episodeRecoveryCache.failure(key, completed, required = candidates)
+                return@withLock previouslyRecovered()
+            }
+            val texts = details.episodes.filter { (it.episodeNumber ?: 0) > 0 }
+                .groupBy { it.episodeNumber!! }
+                .mapNotNull { (number, rows) ->
+                    rows.singleOrNull()?.let { number to EpisodeText(it.name, it.overview, parseIsoCalendarDate(it.airDate)) }
+                }.toMap()
+            if (!isCurrent()) return@withLock emptyMap()
+            episodeRecoveryCache.success(key, texts, completed, covered)
+            previouslyRecovered()
+        }
+    }
     private val moreLikeThisCache = mutableMapOf<String, List<MetaPreview>>()
     private val collectionCache = mutableMapOf<String, Pair<String?, List<MetaPreview>>>()
     private val trailerCache = mutableMapOf<String, List<MetaTrailer>>()
@@ -1161,7 +1306,7 @@ object TmdbMetadataService {
         if (normalizedSeasons.isEmpty()) return@withContext emptyMap()
 
         val cacheKey = "$numericId:${normalizedSeasons.joinToString(",")}:$normalizedLanguage"
-        episodeCache[cacheKey]?.let { return@withContext it }
+        synchronized(episodeCacheLock) { episodeCache[cacheKey] }?.let { return@withContext it }
 
         val pairs = coroutineScope {
             normalizedSeasons.map { season ->
@@ -1190,7 +1335,7 @@ object TmdbMetadataService {
 
         val merged = pairs.fold(emptyMap<Pair<Int, Int>, TmdbEpisodeEnrichment>()) { acc, value -> acc + value }
         if (merged.isNotEmpty()) {
-            episodeCache[cacheKey] = merged
+            synchronized(episodeCacheLock) { episodeCache[cacheKey] = merged }
         }
         merged
     }
@@ -2090,6 +2235,12 @@ private data class TmdbCollectionPart(
     val overview: String? = null,
     @SerialName("release_date") val releaseDate: String? = null,
     @SerialName("vote_average") val voteAverage: Double? = null,
+)
+
+@Serializable
+private data class EpisodeRecoverySeasonResponse(
+    @SerialName("season_number") val seasonNumber: Int,
+    val episodes: List<TmdbEpisodeResponse>,
 )
 
 @Serializable

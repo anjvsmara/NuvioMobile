@@ -10,6 +10,7 @@ import com.nuvio.app.core.network.IPv4FirstDns
 import com.nuvio.app.core.network.NetworkErrorInterceptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -284,6 +285,7 @@ actual suspend fun httpRequestRaw(
     followRedirects: Boolean,
     maxResponseBodyBytes: Int,
     bodyBytes: ByteArray?,
+    callTimeoutMs: Long?,
 ): RawHttpResponse =
     withContext(Dispatchers.IO) {
         val normalizedMethod = method.uppercase()
@@ -313,6 +315,7 @@ actual suspend fun httpRequestRaw(
         }
 
         val call = client.newCall(request)
+        callTimeoutMs?.let { call.timeout().timeout(it, TimeUnit.MILLISECONDS) }
         val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
             if (cause is CancellationException) {
                 call.cancel()
@@ -341,6 +344,11 @@ actual suspend fun httpRequestRaw(
                 )
             }
         } catch (error: IOException) {
+            if (callTimeoutMs != null) {
+                // A per-call deadline can cancel OkHttp without cancelling its coroutine.
+                coroutineContext.ensureActive()
+                throw error
+            }
             if (call.isCanceled()) throw CancellationException("Cancelled HTTP request", error)
             throw error
         } finally {

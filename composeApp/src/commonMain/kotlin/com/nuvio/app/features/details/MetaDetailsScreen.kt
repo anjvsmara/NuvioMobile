@@ -171,6 +171,7 @@ import com.nuvio.app.features.profiles.ProfileRepository
 import com.nuvio.app.features.streams.rememberPlaybackAvailability
 import com.nuvio.app.features.streams.StreamAutoPlayPolicy
 import com.nuvio.app.features.tmdb.TmdbSettingsRepository
+import com.nuvio.app.features.tmdb.TmdbMetadataService
 import com.nuvio.app.features.tmdb.TmdbService
 import com.nuvio.app.features.trakt.TraktAuthRepository
 import com.nuvio.app.features.trakt.TraktCommentReview
@@ -292,6 +293,7 @@ fun MetaDetailsScreen(
     val profileState by ProfileRepository.state.collectAsStateWithLifecycle()
     val actionProfile = profileState.activeProfile?.let { it.id to it.userId }
     val actionSelection by CalendarRuntimeRepository.selection.collectAsStateWithLifecycle()
+    val episodeTextGeneration by MetaDetailsRepository.episodeTextGeneration.collectAsStateWithLifecycle()
     val barProfileId: Int? = profileState.activeProfile?.profileIndex
     val barMeta = displayedMeta
     val barSelection = actionSelection
@@ -1096,6 +1098,23 @@ fun MetaDetailsScreen(
                     }
                 }
                 val navigationEpisodes = episodeListGroupedEpisodes[currentEpisodeListSeason].orEmpty()
+                var recoveredEpisodeText by remember(meta.id, meta.videos, currentEpisodeListSeason, actionSelection, tmdbSettingsUiState, episodeTextGeneration) {
+                    mutableStateOf<Map<Pair<Int, Int>, EpisodeText>>(emptyMap())
+                }
+                LaunchedEffect(meta.id, meta.videos, currentEpisodeListSeason, actionSelection, tmdbSettingsUiState, episodeTextGeneration, uiState.isLoading, shuffleWasInactive, isLeavingDetails) {
+                    val selected = actionSelection ?: return@LaunchedEffect
+                    val season = currentEpisodeListSeason ?: return@LaunchedEffect
+                    val settings = tmdbSettingsUiState
+                    val generation = episodeTextGeneration
+                    if (uiState.isLoading || shuffleWasInactive || isLeavingDetails) return@LaunchedEffect
+                    fun current() = !shuffleWasInactive && !isLeavingDetails && CalendarRuntimeRepository.isReady(selected) &&
+                        TmdbSettingsRepository.snapshot() == settings &&
+                        MetaDetailsRepository.episodeTextGeneration.value == generation &&
+                        MetaDetailsRepository.uiState.value.meta?.let { it.id == meta.id && it.type == meta.type && it.videos == meta.videos } == true
+                    if (!current()) return@LaunchedEffect
+                    val recovered = TmdbMetadataService.recoverEpisodeText(meta, season, settings, selected, generation, ::current)
+                    if (current()) recoveredEpisodeText = recovered
+                }
                 val navigationWatched = remember(meta, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback) {
                     { video: MetaVideo ->
                         isEpisodeWatchedForActions(meta, video, watchedUiState.watchedKeys, progressByVideoId, allowSimklWatchedFallback)
@@ -1598,6 +1617,7 @@ fun MetaDetailsScreen(
                                         commentsError = commentsError,
                                         episodeImdbRatings = episodeImdbRatings,
                                         episodeRatingsAreTmdb = episodeRatingsAreTmdb,
+                                        recoveredEpisodeText = recoveredEpisodeText,
                                         episodeListGroupedEpisodes = episodeListGroupedEpisodes,
                                         episodeListSeasons = episodeListSeasons,
                                         episodeListCurrentSeason = currentEpisodeListSeason,
@@ -2444,6 +2464,7 @@ private fun LazyListScope.configuredMetaSectionItems(
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
     episodeRatingsAreTmdb: Boolean,
+    recoveredEpisodeText: Map<Pair<Int, Int>, EpisodeText>,
     episodeListGroupedEpisodes: Map<Int, List<MetaVideo>>,
     episodeListSeasons: List<Int>,
     episodeListCurrentSeason: Int?,
@@ -2522,6 +2543,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     commentsError = commentsError,
                     episodeImdbRatings = episodeImdbRatings,
                     episodeRatingsAreTmdb = episodeRatingsAreTmdb,
+                    recoveredEpisodeText = recoveredEpisodeText,
                     onRetryComments = onRetryComments,
                     onLoadMoreComments = onLoadMoreComments,
                     onCommentClick = onCommentClick,
@@ -2597,6 +2619,7 @@ private fun LazyListScope.configuredMetaSectionItems(
                     watchedKeys = watchedKeys,
                     episodeRatings = episodeImdbRatings,
                     episodeRatingsAreTmdb = episodeRatingsAreTmdb,
+                    recoveredEpisodeText = recoveredEpisodeText,
                     episodeRatingsVisibility = settings.episodeRatingsVisibility,
                     blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                     onEpisodeClick = onEpisodeClick,
@@ -2753,6 +2776,7 @@ private fun ConfiguredMetaSections(
     commentsError: String?,
     episodeImdbRatings: Map<Pair<Int, Int>, Double>,
     episodeRatingsAreTmdb: Boolean,
+    recoveredEpisodeText: Map<Pair<Int, Int>, EpisodeText>,
     onRetryComments: () -> Unit,
     onLoadMoreComments: () -> Unit,
     onCommentClick: (TraktCommentReview) -> Unit,
@@ -2872,6 +2896,7 @@ private fun ConfiguredMetaSections(
                         watchedKeys = watchedKeys,
                         episodeRatings = episodeImdbRatings,
                         episodeRatingsAreTmdb = episodeRatingsAreTmdb,
+                        recoveredEpisodeText = recoveredEpisodeText,
                         episodeRatingsVisibility = settings.episodeRatingsVisibility,
                         blurUnwatchedEpisodes = blurUnwatchedEpisodes,
                         onEpisodeClick = onEpisodeClick,

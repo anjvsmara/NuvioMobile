@@ -63,6 +63,8 @@ object MetaDetailsRepository {
     private val _uiState = MutableStateFlow(MetaDetailsUiState())
     val uiState: StateFlow<MetaDetailsUiState> = _uiState.asStateFlow()
     private var activeRequestKey: String? = null
+    private val _episodeTextGeneration = MutableStateFlow(0L)
+    internal val episodeTextGeneration: StateFlow<Long> = _episodeTextGeneration.asStateFlow()
     private val cachedMetaByRequestKey = mutableMapOf<String, CachedMetaEntry>()
 
     fun load(type: String, id: String, caller: MetadataCaller = MetadataCaller.Details) {
@@ -237,6 +239,7 @@ object MetaDetailsRepository {
     }
 
     fun clear() {
+        _episodeTextGeneration.value += 1L
         activeRequestKey = null
         cachedMetaByRequestKey.clear()
         _uiState.value = MetaDetailsUiState()
