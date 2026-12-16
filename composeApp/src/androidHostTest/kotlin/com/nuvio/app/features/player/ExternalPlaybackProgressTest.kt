@@ -5,6 +5,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.watched.WatchedStorage
 import com.nuvio.app.features.watchprogress.WatchProgressCodec
 import com.nuvio.app.features.watchprogress.WatchProgressPlaybackSession
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
@@ -40,6 +42,8 @@ class ExternalPlaybackProgressTest {
         val context = RuntimeEnvironment.getApplication()
         clearPreferences()
         WatchProgressStorage.initialize(context)
+        WatchedStorage.initialize(context)
+        WatchedRepository.clearLocalState()
         PlayerSettingsStorage.initialize(context)
         ExternalPlayerPlatform.initialize(context)
         WatchProgressRepository.clearLocalState()
@@ -47,6 +51,7 @@ class ExternalPlaybackProgressTest {
 
     @After
     fun cleanup() {
+        WatchedRepository.clearLocalState()
         WatchProgressRepository.clearLocalState()
         clearPreferences()
     }
@@ -107,6 +112,7 @@ class ExternalPlaybackProgressTest {
     @Test
     fun mxPlayerCompletionWithoutPositionIsRecordedAsWatched() = runBlocking {
         // MX Player omits "position" and "duration" when playback runs to the end.
+        assertFalse(WatchedRepository.isWatched("tt123", "movie"))
         val returned = Intent().apply { putExtra("end_by", "playback_completion") }
         val result = assertNotNull(ExternalPlayerActivityContract().parseResult(Activity.RESULT_OK, returned))
         assertFalse(result.endedByUser)
@@ -114,8 +120,10 @@ class ExternalPlaybackProgressTest {
             ExternalPlaybackResult(result.positionMs, result.durationMs, result.endedByUser),
             fallbackSession = session(),
         )
-        val entry = assertNotNull(WatchProgressRepository.progressForVideo("tt123"))
-        assertTrue(entry.isCompleted)
+        assertTrue(WatchedRepository.isWatched("tt123", "movie"))
+        assertNull(WatchProgressRepository.progressForVideo("tt123"))
+        WatchedRepository.clearLocalState()
+        assertTrue(WatchedRepository.isWatched("tt123", "movie"))
     }
 
     @Test
@@ -142,12 +150,14 @@ class ExternalPlaybackProgressTest {
 
     @Test
     fun invalidatedAndroidOriginDoesNotMarkPositionlessCompletion() = runBlocking {
+        assertFalse(WatchedRepository.isWatched("tt123", "movie"))
         recordExternalPlaybackProgress(
             ExternalPlaybackResult(0L, null, false),
             fallbackSession = session(),
             isCurrent = { false },
         )
         assertNull(WatchProgressRepository.progressForVideo("tt123"))
+        assertFalse(WatchedRepository.isWatched("tt123", "movie"))
     }
 
     @Test
@@ -174,7 +184,7 @@ class ExternalPlaybackProgressTest {
 
     private fun clearPreferences() {
         val context = RuntimeEnvironment.getApplication()
-        listOf("nuvio_watch_progress", "nuvio_player_settings").forEach {
+        listOf("nuvio_watch_progress", "nuvio_player_settings", "nuvio_watched").forEach {
             context.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit()
         }
     }
