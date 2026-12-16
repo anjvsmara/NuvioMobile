@@ -118,4 +118,3 @@ private object StreamReleaseParser {
             visual = visual, audio = audio, group = releaseGroup)
     }
 }
-
