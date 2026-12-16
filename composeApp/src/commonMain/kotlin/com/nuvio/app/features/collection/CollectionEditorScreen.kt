@@ -1001,7 +1001,7 @@ private fun CatalogPickerScreen(
                             onClick = { onToggle(catalog) },
                         )
                         if (index != catalogs.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                            HorizontalDivider(color = androidx.compose.ui.graphics.Color.Transparent)
                         }
                     }
                 }

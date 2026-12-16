@@ -89,12 +89,13 @@ fun NuvioModalBottomSheet(
 @Composable
 fun NuvioBottomSheetDivider(
     modifier: Modifier = Modifier,
+    showLine: Boolean = true,
 ) {
     val tokens = MaterialTheme.nuvio
     HorizontalDivider(
         modifier = modifier.padding(horizontal = tokens.spacing.screenHorizontal),
         thickness = tokens.borders.hairline,
-        color = tokens.colors.borderDefault,
+        color = if (showLine) tokens.colors.borderDefault else Color.Transparent,
     )
 }
 

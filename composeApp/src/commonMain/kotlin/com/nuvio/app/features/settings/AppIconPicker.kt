@@ -1,9 +1,8 @@
 package com.nuvio.app.features.settings
 
-import com.nuvio.app.core.ui.themedBorderStroke
-import androidx.compose.foundation.BorderStroke
+import com.nuvio.app.core.ui.AccentRole
+import com.nuvio.app.core.ui.accentBackground
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -243,7 +243,7 @@ private fun AppIconPickerContent(
 }
 
 @Composable
-private fun AppIconChoice(
+internal fun AppIconChoice(
     icon: AppIconOption,
     selected: Boolean,
     pending: Boolean,
@@ -258,12 +258,17 @@ private fun AppIconChoice(
         modifier = modifier.semantics { this.selected = selected },
         enabled = enabled,
         shape = tokens.shapes.compactCard,
-        color = if (selected) tokens.colors.overlaySelected else tokens.colors.surfaceCard,
-        border = if (selected && enabled) themedBorderStroke(tokens.borders.medium, tokens.colors.borderSelected)
-            else if (selected) BorderStroke(tokens.borders.medium, tokens.colors.borderSelected) else null,
+        color = tokens.colors.surfaceCard,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier
+                .accentBackground(
+                    if (selected) tokens.colors.accent.copy(alpha = tokens.opacity.hover) else Color.Transparent,
+                    shape = tokens.shapes.compactCard,
+                    active = selected,
+                    role = AccentRole.Wash,
+                )
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box {

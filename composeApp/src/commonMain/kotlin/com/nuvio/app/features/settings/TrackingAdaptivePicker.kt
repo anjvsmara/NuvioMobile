@@ -198,7 +198,7 @@ private fun <T> TrackingPickerContent(
         ) {
             options.forEachIndexed { index, option ->
                 if (index > 0) {
-                    NuvioBottomSheetDivider()
+                    NuvioBottomSheetDivider(showLine = false)
                 }
                 TrackingPickerOptionRow(
                     option = option,

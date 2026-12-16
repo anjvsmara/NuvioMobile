@@ -1,6 +1,8 @@
 package com.nuvio.app.core.ui
 
 import androidx.compose.ui.semantics.Role
+import com.nuvio.app.features.settings.AppIconChoice
+import com.nuvio.app.features.settings.AppIconOption
 
 import com.nuvio.app.features.player.EpisodeSeasonChip
 
@@ -570,7 +572,7 @@ class SelectivePolishTest {
                 LazyColumn { settingsFooterContent(isTablet = false) }
             }
         }
-        compose.onNodeWithText("Nuvio UI Lab 04").assertIsDisplayed()
+        compose.onNodeWithText("Nuvio UI Lab 04 r2").assertIsDisplayed()
         compose.onNodeWithText("Upstream", substring = true).assertDoesNotExist()
     }
 
@@ -605,6 +607,63 @@ class SelectivePolishTest {
         assertTrue(kotlin.math.abs(cardFill.blue - settingsFill.blue) < 0.01f)
         assertTrue(choiceContrast(cardFill, parent) >= InputFillContrast - 0.03f)
         assertTrue(choiceContrast(center("pageInput"), page) >= InputFillContrast - 0.03f)
+    }
+
+    @Test
+    fun bottomSheetDividerOptOutPreservesHeightAndDefaultPaint() {
+        compose.setContent {
+            NuvioTheme {
+                Column(Modifier.width(200.dp).background(Color.Black)) {
+                    Box(Modifier.testTag("visible-line")) { NuvioBottomSheetDivider() }
+                    Box(Modifier.testTag("hidden-line")) { NuvioBottomSheetDivider(showLine = false) }
+                }
+            }
+        }
+        val visible = compose.onNodeWithTag("visible-line").captureToImage().toPixelMap()
+        val hidden = compose.onNodeWithTag("hidden-line").captureToImage().toPixelMap()
+        assertEquals(visible.height, hidden.height)
+        assertEquals(visible.width, hidden.width)
+        assertTrue(hidden.height > 0)
+        assertEquals(Color.Black, hidden[hidden.width / 2, 0])
+        assertNotEquals(Color.Black, visible[visible.width / 2, 0])
+    }
+
+    @Test
+    fun appIconChoiceUsesSelectedWashWithoutChangingSelectionOrEnabledState() {
+        val selected = mutableStateOf(false)
+        val enabled = mutableStateOf(true)
+        val theme = mutableStateOf(AppTheme.LAGOON)
+        var clicks = 0
+        compose.setContent {
+            NuvioTheme(appTheme = theme.value) {
+                AppIconChoice(
+                    icon = AppIconOption.ORIGINAL,
+                    selected = selected.value,
+                    pending = false,
+                    enabled = enabled.value,
+                    onClick = { selected.value = !selected.value; clicks++ },
+                    modifier = Modifier.width(180.dp).testTag("app-icon-choice"),
+                )
+            }
+        }
+        val choice = compose.onNodeWithTag("app-icon-choice")
+        fun topFill(): Color {
+            val pixels = choice.captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, 5]
+        }
+        for (preset in listOf(AppTheme.LAGOON, AppTheme.WHITE)) {
+            compose.runOnIdle { theme.value = preset; selected.value = false }
+            choice.assertIsNotSelected().assertIsEnabled()
+            val inactive = topFill()
+            val bounds = choice.fetchSemanticsNode().boundsInRoot
+            choice.performClick().assertIsSelected()
+            assertEquals(bounds, choice.fetchSemanticsNode().boundsInRoot)
+            assertNotEquals(inactive, topFill())
+            choice.performClick().assertIsNotSelected()
+        }
+        compose.runOnIdle { selected.value = true; enabled.value = false }
+        choice.assertIsSelected().assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(4, clicks) }
     }
 
     @Test

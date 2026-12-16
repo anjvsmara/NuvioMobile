@@ -194,7 +194,7 @@ private fun MdbListLibraryListsContent(
             ) {
                 options.forEachIndexed { index, option ->
                     if (index > 0) {
-                        NuvioBottomSheetDivider()
+                        NuvioBottomSheetDivider(showLine = false)
                     }
                     // Changes save one at a time; the other switches stay usable once it finishes.
                     SettingsSwitchRow(
