@@ -47,6 +47,7 @@ class LegacyPlayerActionPillTest {
                         onResizeModeClick = { calls += "fit" },
                         onSpeedClick = { calls += "speed" },
                         onSubtitleClick = { calls += "subs" },
+                        onSubtitleLongClick = {},
                         onAudioClick = { calls += "audio" },
                         onSourcesClick = { calls += "sources" },
                         onEpisodesClick = { calls += "episodes" },

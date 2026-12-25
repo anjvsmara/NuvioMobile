@@ -4,10 +4,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
-/** Upstream shared helper contracts, staged without activating the Android runtime migration. */
+/** The platform-independent readers that replaced the JVM's for indexer answers. */
 class UsenetCommonToolsTest {
-    @Test fun `xml elements, attributes and text are read as DOM reads them`() {
+    @Test fun `xml parsing matches the DOM for elements and their attributes and text`() {
         val root = UsenetXml.parse(
             "\uFEFF" + """<?xml version="1.0" encoding="UTF-8"?>
             <!-- an indexer answer -->
@@ -43,7 +44,7 @@ class UsenetCommonToolsTest {
         }
     }
 
-    @Test fun `dates are read as RFC 1123, ISO 8601 or epoch counts`() {
+    @Test fun `dates accept RFC 1123 or ISO 8601 or epoch values`() {
         assertEquals(1_763_738_648_000, NewznabDates.parse("Fri, 21 Nov 2025 15:24:08 +0000"))
         assertEquals(1_763_738_648_000, NewznabDates.parse("21 Nov 2025 16:24:08 +0100"))
         assertEquals(1_763_738_640_000, NewznabDates.parse("Fri, 21 Nov 2025 15:24 GMT"))
@@ -85,6 +86,16 @@ class UsenetCommonToolsTest {
         }
     }
 
+    @Test fun `host and port identify each provider account together with its username`() {
+        val provider = UsenetProvider(host = "News.Example.com", port = 563, username = "me+you@x", password = "secret:1")
+        assertEquals("news.example.com:563\nme+you@x", providerAccount(provider.serverUrl()))
+        assertEquals("[::1]:119\n", providerAccount(UsenetProvider(host = "::1", port = 119, tls = false).serverUrl()))
+        assertEquals("host.test:119\n", providerAccount("nntp://host.test/20"))
+        assertEquals("host.test:563\n", providerAccount("nntps://host.test/20"))
+        assertNull(providerAccount("not a url"))
+        assertNull(providerAccount(null))
+    }
+
     @Test fun `decimals are written as the root locale writes them`() {
         assertEquals("1.50", formatDecimal(1.5, 2))
         assertEquals("0.00", formatDecimal(0.0, 2))
@@ -105,5 +116,13 @@ class UsenetCommonToolsTest {
         assertEquals(1, map["a"])
         assertEquals(3, map["c"])
         assertEquals(2, map.size)
+    }
+
+    @Test fun `user patterns reject lookaround and backreferences`() {
+        assertTrue(isValidRankingPattern("(?:x26[45]|hevc)"))
+        for (pattern in listOf("(?=x)", "(?!x)", "(?<=x)", "(?<!x)", "(a)\\1", "(", "a++")) {
+            assertTrue(!isValidRankingPattern(pattern), pattern)
+        }
+        assertTrue(UserPattern("HEVC").containsMatchIn("Movie.2025.1080p.hevc-GRP"))
     }
 }

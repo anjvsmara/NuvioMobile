@@ -10,6 +10,7 @@ import com.nuvio.app.features.notifications.isSeriesLibraryType
 import com.nuvio.app.features.servers.ServerItemRef
 import com.nuvio.app.features.simkl.SimklListStatus
 import com.nuvio.app.features.simkl.simklLibraryStatusDefinitions
+import com.nuvio.app.features.tracking.TrackingListStatus
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 
@@ -146,7 +147,8 @@ internal fun LibraryItem.isPausedOrDropped(): Boolean {
     if (statuses.isNotEmpty()) return statuses.all {
         it == AniListListStatus.PAUSED || it == AniListListStatus.DROPPED
     }
-    return simklStatus() == SimklListStatus.DROPPED || simklStatus() == SimklListStatus.ON_HOLD
+    return simklStatus() == SimklListStatus.DROPPED || simklStatus() == SimklListStatus.ON_HOLD ||
+        status == TrackingListStatus.DROPPED || status == TrackingListStatus.ON_HOLD
 }
 
 private fun LibraryItem.isCalendarCompleted(): Boolean {

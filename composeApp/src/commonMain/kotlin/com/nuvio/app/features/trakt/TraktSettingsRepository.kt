@@ -67,6 +67,7 @@ data class TraktSettingsUiState(
     val simklAnimeIdPreference: SimklAnimeIdPreference = DEFAULT_SIMKL_ANIME_ID_PREFERENCE,
     val simklRewatchMode: SimklRewatchMode = SimklRewatchMode.Default,
     val simklWatchedThresholdPercent: Int = SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT,
+    val mdbListWatchedThresholdPercent: Int = SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT,
     val ratingSource: TrackingProviderId? = null,
 )
 
@@ -79,6 +80,7 @@ private data class StoredTraktSettings(
     val simklAnimeIdPreference: String? = null,
     val simklRewatchMode: String? = null,
     val simklWatchedThresholdPercent: Int? = null,
+    val mdbListWatchedThresholdPercent: Int? = null,
     val ratingSource: String? = null,
 )
 
@@ -167,6 +169,14 @@ object TraktSettingsRepository {
         persist()
     }
 
+    fun setMdbListWatchedThresholdPercent(percent: Int) {
+        ensureLoaded()
+        val normalized = coerceSimklWatchedThresholdPercent(percent)
+        if (_uiState.value.mdbListWatchedThresholdPercent == normalized) return
+        _uiState.value = _uiState.value.copy(mdbListWatchedThresholdPercent = normalized)
+        persist()
+    }
+
     fun setSimklRewatchMode(mode: SimklRewatchMode) {
         ensureLoaded()
         if (_uiState.value.simklRewatchMode == mode) return
@@ -206,7 +216,12 @@ object TraktSettingsRepository {
                 moreLikeThisSource = MoreLikeThisSourcePreference.fromStorage(stored.moreLikeThisSource).let { if (it == MoreLikeThisSourcePreference.TRAKT) MoreLikeThisSourcePreference.TMDB else it },
                 simklAnimeIdPreference = SimklAnimeIdPreference.fromStorage(stored.simklAnimeIdPreference),
                 simklRewatchMode = SimklRewatchMode.fromStorage(stored.simklRewatchMode),
-                simklWatchedThresholdPercent = coerceSimklWatchedThresholdPercent(stored.simklWatchedThresholdPercent ?: SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT),
+                simklWatchedThresholdPercent = coerceSimklWatchedThresholdPercent(
+                    stored.simklWatchedThresholdPercent ?: SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT,
+                ),
+                mdbListWatchedThresholdPercent = coerceSimklWatchedThresholdPercent(
+                    stored.mdbListWatchedThresholdPercent ?: SIMKL_WATCHED_THRESHOLD_DEFAULT_PERCENT,
+                ),
                 ratingSource = TrackingProviderId.fromStorage(stored.ratingSource).takeUnless { it == TrackingProviderId.TRAKT || it == TrackingProviderId.MDBLIST },
             )
         } else {
@@ -225,6 +240,7 @@ object TraktSettingsRepository {
                     simklAnimeIdPreference = state.simklAnimeIdPreference.name,
                     simklRewatchMode = state.simklRewatchMode.name,
                     simklWatchedThresholdPercent = state.simklWatchedThresholdPercent,
+                    mdbListWatchedThresholdPercent = state.mdbListWatchedThresholdPercent,
                     ratingSource = state.ratingSource?.storageId,
                 ),
             ),

@@ -39,6 +39,7 @@ internal actual object PlatformAniListAuthPersistence : AniListAuthPersistence {
     }
 
     actual override fun write(profileId: Int, value: String?) = synchronized(lock) {
+        if (!::preferences.isInitialized) return@synchronized
         val key = "profile.$profileId"
         val editor = preferences.edit()
         if (value == null) {

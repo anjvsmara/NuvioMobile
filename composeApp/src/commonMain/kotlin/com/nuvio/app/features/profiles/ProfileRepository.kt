@@ -14,8 +14,10 @@ import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.core.tracking.ensureTrackingProvidersRegistered
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
+import com.nuvio.app.features.cloud.CloudLibraryRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionRepository
+import com.nuvio.app.features.debrid.DebridSettingsRepository
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import com.nuvio.app.features.home.HomeCatalogSettingsRepository
@@ -151,7 +153,8 @@ object ProfileRepository {
         }
         try {
             val result = SupabaseProvider.client.postgrest.rpc("sync_pull_profiles")
-            val profiles = result.decodeList<NuvioProfile>()
+            val profiles = result.decodeList<NuvioProfile>().sortedBy { it.profileIndex }
+                .ifEmpty { listOf(defaultPrimaryProfile()) }
             invalidateCalendarIfSelectionChanges(profiles.find { it.profileIndex == activeProfileIndex } ?: profiles.firstOrNull())
             _state.value = _state.value.copy(
                 profiles = profiles.sortedBy { it.profileIndex },
@@ -171,6 +174,10 @@ object ProfileRepository {
             }
         }
     }
+
+    /** A new account has no profile record on the server until one is saved. TV and web show this one too. */
+    private suspend fun defaultPrimaryProfile() =
+        NuvioProfile(profileIndex = 1, name = getString(Res.string.profile_label_number, 1))
 
     suspend fun preload(profileIndex: Int) {
         coroutineScope {
@@ -220,6 +227,8 @@ object ProfileRepository {
         com.nuvio.app.features.watchprogress.ContinueWatchingEnrichmentCache.onProfileChanged()
         EpisodeReleaseNotificationsRepository.onProfileChanged()
         TmdbSettingsRepository.onProfileChanged()
+        DebridSettingsRepository.onProfileChanged()
+        CloudLibraryRepository.onProfileChanged(profileIndex)
         MdbListSettingsRepository.onProfileChanged()
         SearchHistoryRepository.onProfileChanged()
         SearchRepository.reset()
@@ -516,6 +525,7 @@ object ProfileRepository {
         }
 
         return runCatching {
+            saveDefaultPrimaryProfile()
             val params = buildJsonObject {
                 put("p_profile_id", profileIndex)
                 put("p_pin", pin)
@@ -532,6 +542,14 @@ object ProfileRepository {
         }.getOrElse {
             PinVerifyResult(unlocked = false, message = getString(Res.string.profile_pin_set_failed))
         }
+    }
+
+    /** The server keeps the PIN on the profile record, which [defaultPrimaryProfile] doesn't have yet. */
+    private suspend fun saveDefaultPrimaryProfile() {
+        if (AuthRepository.state.value.isAnonymous || _state.value.profiles.none { it.id.isEmpty() }) return
+        pullProfiles()
+        val unsaved = _state.value.profiles.singleOrNull { it.id.isEmpty() } ?: return
+        pushProfiles(listOf(ProfilePushPayload(unsaved.profileIndex, unsaved.name, unsaved.avatarColorHex)))
     }
 
     suspend fun clearPin(profileIndex: Int, currentPin: String? = null): PinVerifyResult {
