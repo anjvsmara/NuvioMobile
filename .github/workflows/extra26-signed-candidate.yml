@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           base=4db937a90b4e139305145384af60d7a93daae437
-          parent=c8840cdcbf4714772a86dc9041f74f0c231af3c8
+          parent=b60ffb782e6003ddc6e31d4fd18dfc72bb74e2e8
           upstream=fac7ce0a23330177d83870b7e7c062a7c99fa27c
           assert_equal() {
             if [[ "$2" != "$3" ]]; then
@@ -62,15 +62,15 @@ jobs:
           git merge-base --is-ancestor "$parent" HEAD || { echo "::error::Parent ancestry failed"; exit 1; }
           git merge-base --is-ancestor "$upstream" HEAD || { echo "::error::Official Beta11 ancestry failed"; exit 1; }
           assert_equal immediate-commit-count "$(git rev-list --count "$parent..HEAD")" 1
-          assert_equal cumulative-commit-count "$(git rev-list --count "$base..HEAD")" 379
-          assert_equal immediate-path-count "$(git diff --no-renames --name-only "$parent" HEAD | wc -l | tr -d ' ')" 6
-          assert_equal cumulative-path-count "$(git diff --no-renames --name-only "$base" HEAD | wc -l | tr -d ' ')" 210
+          assert_equal cumulative-commit-count "$(git rev-list --count "$base..HEAD")" 380
+          assert_equal immediate-path-count "$(git diff --no-renames --name-only "$parent" HEAD | wc -l | tr -d ' ')" 4
+          assert_equal cumulative-path-count "$(git diff --no-renames --name-only "$base" HEAD | wc -l | tr -d ' ')" 212
           # Compare reviewed tree with only this workflow restored to its immediate parent.
           export GIT_INDEX_FILE="$RUNNER_TEMP/extra44-reviewed.index"
           rm -f "$GIT_INDEX_FILE"
           git read-tree HEAD
-          git update-index --cacheinfo 100644,fc0260a5a840cdaf4a4ac10abe418c4a58fd2833,.github/workflows/extra26-signed-candidate.yml
-          assert_equal reviewed-tree "$(git write-tree)" '6da0d73871d41124bd89d17d38a2713a90d7ef81'
+          git update-index --cacheinfo 100644,1c83c04288bc2e668ced5b5c2db74c5da0aba6ab,.github/workflows/extra26-signed-candidate.yml
+          assert_equal reviewed-tree "$(git write-tree)" '95c1dea166bd74821d99f62dfeaaae9e94fdd8a1'
           rm -f "$GIT_INDEX_FILE"
           unset GIT_INDEX_FILE
           echo "Checking whitespace against the verified Extra 1.26 baseline"
@@ -292,7 +292,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/extra-" | jq -s -e 'add | all(.[]; if (.ref | test("^refs/tags/extra-[0-9]+$")) then ((.ref | sub("^refs/tags/extra-"; "") | tonumber) < 100089) else true end)' >/dev/null
           apk=androidApp/build/outputs/apk/full/debug/Nuvio-Extra-arm64.apk
           digest="$(sha256sum "$apk" | awk '{print $1}')"
-          printf '%s\n' '## What’s New (since Extra 1.26)' '- Updated the base to Nuvio Beta 11.' '- Adjusted episode grid spacing in Jump to Episode.' '- Added a LAST USED badge for identifiable playback sources.' '- Preserved selected player icon accents and the new subtitle long-press action.' '- Fixed secondary profile creation on a new account.' '' 'Build: 100089 | Android ARM64. Automated build checks passed; device testing pending. Draft candidate, not a public release.' "APK SHA-256: $digest" > "$RUNNER_TEMP/extra44-notes.md"
+          printf '%s\n' '## What’s New (since Extra 1.26)' '- Updated the base to Nuvio Beta 11.' '- Adjusted episode grid spacing in Jump to Episode.' '- Added a LAST USED badge for identifiable playback sources.' '- Preserved selected player icon accents and the new subtitle long-press action.' '- Fixed secondary profile creation on a new account.' '- Retained the focused episode position during late metadata updates.' '' 'Build: 100089 | Android ARM64. Automated build checks passed; device testing pending. Draft candidate, not a public release.' "APK SHA-256: $digest" > "$RUNNER_TEMP/extra44-notes.md"
           gh release create extra-100089 "$apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "Nuvio Extra 1.27 Candidate" --notes-file "$RUNNER_TEMP/extra44-notes.md"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s -e --arg sha "$GITHUB_SHA" --arg digest "sha256:$digest" 'add | any(.[]; .tag_name == "extra-100089" and .draft and (.prerelease | not) and .target_commitish == $sha and any(.assets[]; .name == "Nuvio-Extra-arm64.apk" and .digest == $digest))' >/dev/null
           echo "Draft verified. Do not publish until device regression and explicit approval."

@@ -1280,6 +1280,13 @@ fun MetaDetailsScreen(
                     } else {
                         listEpisodeScrollOffset
                     }
+                    // Extra: the initial horizontal rail can be bottom-clamped on short content.
+                    // Keep the actual first measured offset across late metadata/layout changes,
+                    // rather than jumping to a newly reachable requested offset.
+                    var horizontalFocusAnchorOffset by remember(
+                        listState, episodeFocus, focusItemKey, focusScrollOffset, horizontalEpisodes,
+                        actionProfile, actionSelection,
+                    ) { mutableStateOf<Int?>(null) }
                     // Hero and bottom spacer are always present. List episodes replace one
                     // section with the toolbar, rows, and optional season selector.
                     val expectedFocusItemCount = 2 + sectionGroups.size +
@@ -1327,14 +1334,24 @@ fun MetaDetailsScreen(
 
                         // Like upstream, reanchor while late sections remeasure; stop once the user browses.
                         // Keep the Extra list-row/header and horizontal-rail targeting separate.
-                        listState.scrollToItem(destination, scrollOffset = focusScrollOffset)
+                        fun anchorScrollOffset(): Int =
+                            if (horizontalEpisodes) horizontalFocusAnchorOffset?.let { -it } ?: focusScrollOffset
+                            else focusScrollOffset
+
+                        listState.scrollToItem(destination, scrollOffset = anchorScrollOffset())
                         var positionedOffset = focusedOffset()
+                        if (horizontalEpisodes && horizontalFocusAnchorOffset == null) {
+                            horizontalFocusAnchorOffset = positionedOffset
+                        }
                         snapshotFlow { focusedOffset() }.collect { offset ->
                             if (keepInitialEpisodeInView && offset != positionedOffset) {
                                 snapshotFlow { !listState.isScrollInProgress || !keepInitialEpisodeInView }.first { it }
                                 if (keepInitialEpisodeInView && focusedOffset() != positionedOffset) {
-                                    listState.scrollToItem(destination, scrollOffset = focusScrollOffset)
+                                    listState.scrollToItem(destination, scrollOffset = anchorScrollOffset())
                                     positionedOffset = focusedOffset()
+                                    if (horizontalEpisodes && horizontalFocusAnchorOffset == null) {
+                                        horizontalFocusAnchorOffset = positionedOffset
+                                    }
                                 }
                             }
                         }
