@@ -296,14 +296,24 @@ object ProfileRepository {
         try {
             if (!isCurrent()) return@withLock ProfileCreationResult.Failed
             // Read authoritative slots first; never treat an unsuccessful read as an empty account.
-            val existing = if (client == null) {
+            val authoritative = if (client == null) {
                 localProfiles
             } else {
                 client.postgrest.rpc("sync_pull_profiles").decodeList<NuvioProfile>()
             }
-            if (!isCurrent() || !validProfileCreationSnapshot(existing, auth.userId)) {
+            if (!isCurrent() || !validProfileCreationSnapshot(authoritative, auth.userId)) {
                 return@withLock ProfileCreationResult.Failed
             }
+            // Beta 11 shows an implicit primary profile for an empty authenticated account.
+            // Reserve slot 1 only after a successful authoritative read; retain Extra's
+            // owner/session checks and persist both profiles in the same existing RPC.
+            val needsPrimary = client != null && authoritative.isEmpty()
+            val existing = if (needsPrimary) {
+                listOf(defaultPrimaryProfile().copy(userId = auth.userId))
+            } else {
+                authoritative
+            }
+            if (!isCurrent()) return@withLock ProfileCreationResult.Failed
             val nextIndex = nextProfileCreationIndex(existing)
                 ?: return@withLock ProfileCreationResult.LimitReached
 
@@ -345,7 +355,8 @@ object ProfileRepository {
             val profiles = client.postgrest.rpc("sync_pull_profiles").decodeList<NuvioProfile>()
                 .sortedBy { it.profileIndex }
             if (!isCurrent() || !validProfileCreationSnapshot(profiles, auth.userId) ||
-                profiles.none { it.profileIndex == nextIndex && it.name == name }
+                profiles.none { it.profileIndex == nextIndex && it.name == name } ||
+                (needsPrimary && profiles.none { it.profileIndex == 1 })
             ) return@withLock ProfileCreationResult.Failed
 
             val selected = profiles.find { it.profileIndex == activeProfileIndex } ?: profiles.firstOrNull()

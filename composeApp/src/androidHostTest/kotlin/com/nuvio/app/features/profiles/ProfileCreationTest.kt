@@ -104,6 +104,18 @@ class ProfileCreationTest {
     }
 
     @Test
+    fun newAccountCreationDoesNotReportSuccessIfPrimaryWasNotPersisted() = withTestAccount(emptyList()) { account ->
+        account.rejectProfileReads = false
+        account.omitPrimaryOnPush = true
+
+        val created = ProfileRepository.createProfile(name = "New viewer", avatarColorHex = "#43A047", avatarId = "new-avatar")
+
+        assertEquals(ProfileCreationResult.Failed, created)
+        assertEquals(listOf(NewProfile), account.profiles)
+        assertEquals(1, account.pushCount)
+    }
+
+    @Test
     fun creationReportsTheLimitWhenAnotherDeviceFillsTheLastSlot() {
         val profiles = (1..MAX_PROFILES).map { index ->
             PrimaryProfile.copy(profileIndex = index, name = "Viewer $index")
@@ -307,6 +319,7 @@ class ProfileCreationTest {
             private set
         @Volatile var rejectProfileReads = true
         @Volatile var rejectProfileWrites = false
+        @Volatile var omitPrimaryOnPush = false
         @Volatile var acceptPin = true
         @Volatile var pinVerifyCount = 0
             private set
@@ -349,7 +362,8 @@ class ProfileCreationTest {
                     val incoming = checkNotNull(body["p_profiles"]).jsonArray.map {
                         Json.decodeFromJsonElement(NuvioProfile.serializer(), it).copy(userId = TestUserId)
                     }
-                    profiles = (profiles + incoming).associateBy { it.profileIndex }.values.sortedBy { it.profileIndex }
+                    val persisted = if (omitPrimaryOnPush) incoming.filter { it.profileIndex != 1 } else incoming
+                    profiles = (profiles + persisted).associateBy { it.profileIndex }.values.sortedBy { it.profileIndex }
                     pushCount++
                     json("null")
                 }
