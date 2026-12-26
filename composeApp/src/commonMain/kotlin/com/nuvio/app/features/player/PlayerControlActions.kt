@@ -256,10 +256,12 @@ private fun PlayerActionIcon(
     iconSize: Dp,
     tint: Color,
 ) {
+    // Extra: preserve the selected accent glyph across the upstream long-press refactor.
+    val decoration = Modifier.size(iconSize).accentGlyph(active = tint == MaterialTheme.colorScheme.primary)
     if (painter != null) {
-        Icon(painter, description, tint = tint, modifier = Modifier.size(iconSize))
+        Icon(painter, description, tint = tint, modifier = decoration)
     } else if (icon != null) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(iconSize))
+        Icon(icon, description, tint = tint, modifier = decoration)
     }
 }
 

@@ -8,6 +8,10 @@ These rules are enforced strictly. Issues and PRs that do not follow them will b
 
 ---
 
+## Internal fork maintenance
+
+The owner-approved Beta 11 synchronization in anjvsmara/NuvioMobile PR #1 is a one-time internal integration, not a contribution to upstream. The PR Template Check validates its exact repository, refs, reviewed parent, scope, official tag ancestry and successful Android host CI on the candidate commit. The PR must disclose pending device evidence and release boundaries; no fabricated issue, screenshots or test results. This exception does not apply to other PRs or authorize publication. The standard contribution policy below remains unchanged for all other PRs.
+
 ## What PRs are for
 
 Pull requests are accepted only when they fit one of these categories:
