@@ -149,11 +149,22 @@ class NextUpEpisodeFocusTest {
         assertLateCastMetadataKeepsFocus(MetaEpisodeCardStyle.List)
     }
 
-    private fun assertLateCastMetadataKeepsFocus(style: MetaEpisodeCardStyle) {
+    @Test
+    @Config(qualifiers = "en-rUS-w393dp-h640dp-port-mdpi")
+    fun lateCastMetadataKeepsTheFocusedEpisodeOnShortContent() {
+        assertLateCastMetadataKeepsFocus(MetaEpisodeCardStyle.Horizontal, includeRelated = false)
+    }
+
+    private fun assertLateCastMetadataKeepsFocus(
+        style: MetaEpisodeCardStyle,
+        includeRelated: Boolean = true,
+    ) {
         MetaScreenSettingsRepository.resetToDefaults()
         MetaScreenSettingsRepository.setEpisodeCardStyle(style)
         val initialMeta = meta.copy(
-            moreLikeThis = listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series")),
+            moreLikeThis = if (includeRelated) {
+                listOf(MetaPreview(id = "tt1001673", type = "series", name = "Related series"))
+            } else emptyList(),
         )
         cacheMeta(initialMeta)
         openDetails()

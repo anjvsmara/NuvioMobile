@@ -60,8 +60,16 @@ jobs:
           workers=$(( cpus < 2 ? cpus : 2 ))
           sed -i -E '/^(org\.gradle\.jvmargs|kotlin\.daemon\.jvmargs|org\.gradle\.workers\.max)=/d' gradle.properties
           printf '\norg.gradle.jvmargs=-Xmx%sM -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=2048m\nkotlin.daemon.jvmargs=-Xmx%sM\norg.gradle.workers.max=%s\n' "$gradle_heap" "$kotlin_heap" "$workers" >> gradle.properties
+      - name: Repeat focused episode regression before full suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2; do
+            echo "Focused episode regression pass $attempt"
+            ./gradlew :composeApp:testAndroidHostTest --tests 'com.nuvio.app.features.details.NextUpEpisodeFocusTest' --rerun -Pnuvio.app.versionName=1.1.0-beta.11 -Pnuvio.extra.versionCode=100091 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+          done
       - name: Run all Android host tests
-        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.app.versionName=1.1.0-beta.11 -Pnuvio.extra.versionCode=100090 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
+        run: ./gradlew :composeApp:testAndroidHostTest -Pnuvio.app.versionName=1.1.0-beta.11 -Pnuvio.extra.versionCode=100091 -Pnuvio.android.distribution=full -Pnuvio.ios.distribution=appstore --stacktrace --console=plain --build-cache
       - name: Upload test reports only
         if: always()
         uses: actions/upload-artifact@v7

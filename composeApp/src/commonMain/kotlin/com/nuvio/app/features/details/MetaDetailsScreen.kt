@@ -1280,13 +1280,11 @@ fun MetaDetailsScreen(
                     } else {
                         listEpisodeScrollOffset
                     }
-                    // Extra: the initial horizontal rail can be bottom-clamped on short content.
-                    // Keep the actual first measured offset across late metadata/layout changes,
-                    // rather than jumping to a newly reachable requested offset.
-                    var horizontalFocusAnchorOffset by remember(
-                        listState, episodeFocus, focusItemKey, focusScrollOffset, horizontalEpisodes,
-                        actionProfile, actionSelection,
-                    ) { mutableStateOf<Int?>(null) }
+                    // Extra: a short list must still be able to place the initially focused rail
+                    // at the header inset. Otherwise bottom clamping depends on late section heights.
+                    // Reserve scroll room only during automatic horizontal focus, never normal browsing.
+                    val reserveHorizontalFocusRoom = horizontalEpisodes && keepInitialEpisodeInView &&
+                        focusedEpisode != null && focusItemKey != null && focusedRowIndex >= 0
                     // Hero and bottom spacer are always present. List episodes replace one
                     // section with the toolbar, rows, and optional season selector.
                     val expectedFocusItemCount = 2 + sectionGroups.size +
@@ -1334,24 +1332,14 @@ fun MetaDetailsScreen(
 
                         // Like upstream, reanchor while late sections remeasure; stop once the user browses.
                         // Keep the Extra list-row/header and horizontal-rail targeting separate.
-                        fun anchorScrollOffset(): Int =
-                            if (horizontalEpisodes) horizontalFocusAnchorOffset?.let { -it } ?: focusScrollOffset
-                            else focusScrollOffset
-
-                        listState.scrollToItem(destination, scrollOffset = anchorScrollOffset())
+                        listState.scrollToItem(destination, scrollOffset = focusScrollOffset)
                         var positionedOffset = focusedOffset()
-                        if (horizontalEpisodes && horizontalFocusAnchorOffset == null) {
-                            horizontalFocusAnchorOffset = positionedOffset
-                        }
                         snapshotFlow { focusedOffset() }.collect { offset ->
                             if (keepInitialEpisodeInView && offset != positionedOffset) {
                                 snapshotFlow { !listState.isScrollInProgress || !keepInitialEpisodeInView }.first { it }
                                 if (keepInitialEpisodeInView && focusedOffset() != positionedOffset) {
-                                    listState.scrollToItem(destination, scrollOffset = anchorScrollOffset())
+                                    listState.scrollToItem(destination, scrollOffset = focusScrollOffset)
                                     positionedOffset = focusedOffset()
-                                    if (horizontalEpisodes && horizontalFocusAnchorOffset == null) {
-                                        horizontalFocusAnchorOffset = positionedOffset
-                                    }
                                 }
                             }
                         }
@@ -1711,7 +1699,13 @@ fun MetaDetailsScreen(
                                     )
 
                                     item(key = "detail-bottom-spacer") {
-                                        Spacer(modifier = Modifier.height(nuvioSafeBottomPadding(32.dp)))
+                                        val bottomPadding = nuvioSafeBottomPadding(32.dp)
+                                        val focusRoom = if (reserveHorizontalFocusRoom) {
+                                            // With this tail the rail can reach the same header inset even
+                                            // when it is the last section. User input removes the reserve.
+                                            maxOf(bottomPadding, screenHeight - episodeToolbarTop)
+                                        } else bottomPadding
+                                        Spacer(modifier = Modifier.height(focusRoom))
                                     }
                                 }
                             }

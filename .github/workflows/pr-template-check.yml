@@ -19,18 +19,18 @@ jobs:
         with:
           script: |
             const pr = context.payload.pull_request;
-            // One-time owner-approved internal fork sync, not an upstream contribution.
+            // Owner-approved internal Beta11 candidate repair, not an upstream contribution.
             const internalSync = context.repo.owner === 'anjvsmara' && context.repo.repo === 'NuvioMobile' &&
-              pr.number === 1 && pr.head.repo?.full_name === 'anjvsmara/NuvioMobile' &&
+              pr.number === 3 && pr.head.repo?.full_name === 'anjvsmara/NuvioMobile' &&
               pr.base.repo?.full_name === 'anjvsmara/NuvioMobile' && pr.head.ref === 'integrate/beta-11' && pr.base.ref === 'integration';
             if (internalSync) {
               const repo = { owner: context.repo.owner, repo: context.repo.repo };
-              const approvedParent = 'b60ffb782e6003ddc6e31d4fd18dfc72bb74e2e8';
-              const previouslyGreen = 'c8840cdcbf4714772a86dc9041f74f0c231af3c8';
-              const approvedBase = '4db937a90b4e139305145384af60d7a93daae437';
+              const approvedParent = 'f67614901c879f9e51de26a0d5cfc601094ef20f';
+              const previouslyGreen = 'f67614901c879f9e51de26a0d5cfc601094ef20f';
+              const approvedBase = 'f67614901c879f9e51de26a0d5cfc601094ef20f';
               const upstream = 'fac7ce0a23330177d83870b7e7c062a7c99fa27c';
               const required = ['Summary', 'Upstream', 'Owner approval', 'Scope boundaries', 'Testing', 'Screenshots / Video', 'Breaking changes', 'Linked issues'];
-              const current = (await github.rest.pulls.get({ ...repo, pull_number: 1 })).data;
+              const current = (await github.rest.pulls.get({ ...repo, pull_number: 3 })).data;
               function requireCondition(ok, message) { if (!ok) throw new Error(message); }
               requireCondition(current.head.sha === pr.head.sha && current.base.sha === approvedBase && current.state === 'open', 'Internal PR refs changed');
               const description = current.body || '';
@@ -43,14 +43,14 @@ jobs:
               requireCondition(tag.type === 'commit' && tag.sha === upstream, 'Official Beta 11 tag changed');
               const commit = (await github.rest.repos.getCommit({ ...repo, ref: pr.head.sha })).data;
               requireCondition(commit.parents.length === 1 && commit.parents[0].sha === approvedParent, 'Unexpected candidate parent');
-              const expectedPaths = [".github/workflows/extra26-signed-candidate.yml",".github/workflows/pr-template-check.yml","composeApp/src/androidHostTest/kotlin/com/nuvio/app/core/ui/SelectivePolishTest.kt","composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt"];
+              const expectedPaths = [".github/workflows/extra-beta11-pr-validation.yml",".github/workflows/extra26-signed-candidate.yml",".github/workflows/pr-template-check.yml","CONTRIBUTING.md","composeApp/src/androidHostTest/kotlin/com/nuvio/app/features/details/NextUpEpisodeFocusTest.kt","composeApp/src/commonMain/kotlin/com/nuvio/app/features/details/MetaDetailsScreen.kt"];
               const diff = (await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', { ...repo, basehead: approvedParent + '...' + pr.head.sha })).data;
               requireCondition(diff.ahead_by === 1 && diff.behind_by === 0 && JSON.stringify((diff.files || []).map(f => f.filename).sort()) === JSON.stringify(expectedPaths), 'Candidate scope changed');
-              for (const ancestor of [approvedBase, upstream]) {
+              for (const ancestor of ['4db937a90b4e139305145384af60d7a93daae437', upstream]) {
                 const history = (await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', { ...repo, basehead: ancestor + '...' + approvedParent })).data;
                 requireCondition(history.behind_by === 0 && history.ahead_by > 0, 'Approved ancestry failed');
               }
-              const previous = (await github.rest.actions.getWorkflowRun({ ...repo, run_id: 51918398111 })).data;
+              const previous = (await github.rest.actions.getWorkflowRun({ ...repo, run_id: 51930537470 })).data;
               requireCondition(previous.head_sha === previouslyGreen && previous.event === 'push' && previous.conclusion === 'success', 'Reviewed parent host CI not green');
               // This gate never trusts a description checkbox as test evidence.
               for (let attempt = 0; attempt < 66; attempt++) {
@@ -58,7 +58,7 @@ jobs:
                 const run = runs.find(r => r.head_sha === pr.head.sha && r.head_branch === 'integrate/beta-11');
                 if (run?.status === 'completed') {
                   requireCondition(run.conclusion === 'success', 'Candidate Android host tests failed');
-                  const latest = (await github.rest.pulls.get({ ...repo, pull_number: 1 })).data;
+                  const latest = (await github.rest.pulls.get({ ...repo, pull_number: 3 })).data;
                   requireCondition(latest.head.sha === pr.head.sha && latest.base.sha === approvedBase && latest.state === 'open', 'PR moved during validation');
                   core.info('Internal Beta11 PR: exact refs, approved scope, ancestry and candidate host CI verified; device tests pending.');
                   return;
