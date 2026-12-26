@@ -120,6 +120,7 @@ internal fun PlayerDestination(
                 subtitleExtras = launch.subtitleExtras,
                 lastUsedFingerprint = request.lastUsedFingerprint,
                 lastUsedMediaKey = request.lastUsedMediaKey,
+                lastUsedHandoffSerial = request.lastUsedHandoffSerial,
             )
             val intentResult = ExternalPlayerPlatform.buildIntent(
                 request = request,

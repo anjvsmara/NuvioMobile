@@ -62,6 +62,7 @@ data class PlayerLaunch(
     val lastUsedFingerprint: String? = null,
     val lastUsedMediaKey: String? = null,
     val lastUsedCompleted: Boolean = false,
+    val lastUsedHandoffSerial: Long? = null,
 )
 
 object PlayerLaunchStore {

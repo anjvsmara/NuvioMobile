@@ -17,6 +17,10 @@ internal class LastUsedMarkerState(
         return lease
     }
 
+    /** An external handoff of this exact viewing must not revoke the internal player's lease. */
+    fun borrow(owner: String, media: String, serial: Long): Lease? =
+        active?.takeIf { it.owner == owner && it.media == media && it.serial == serial }
+
     /** An unsuccessful selection does not call this and leaves the stored source alone. */
     fun confirm(lease: Lease, fingerprint: String?): Boolean {
         if (active != lease || confirmed) return false

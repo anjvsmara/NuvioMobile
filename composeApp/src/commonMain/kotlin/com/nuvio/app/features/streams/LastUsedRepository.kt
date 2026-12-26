@@ -75,6 +75,13 @@ internal object LastUsedRepository {
         return withScope(scope) { LastUsedPlayback(scope, state.begin(scope.ownerKey, media)) }
     }
 
+    fun borrow(scope: LastUsedScope?, media: String?, serial: Long): LastUsedPlayback? {
+        if (scope == null || media == null || !media.isLastUsedDigest()) return null
+        return withScope(scope) {
+            state.borrow(scope.ownerKey, media, serial)?.let { LastUsedPlayback(scope, it) }
+        }
+    }
+
     fun confirm(playback: LastUsedPlayback?, fingerprint: String?) {
         if (playback == null) return
         withScope(playback.scope) {

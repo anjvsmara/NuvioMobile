@@ -30,6 +30,8 @@ data class ExternalPlayerPlaybackRequest(
     val playbackSession: WatchProgressPlaybackSession? = null,
     val lastUsedFingerprint: String? = null,
     val lastUsedMediaKey: String? = null,
+    // In-process marker lease only; null means a selector launch, zero means no eligible handoff.
+    val lastUsedHandoffSerial: Long? = null,
 ) {
     /**
      * Builds a display title for external players.

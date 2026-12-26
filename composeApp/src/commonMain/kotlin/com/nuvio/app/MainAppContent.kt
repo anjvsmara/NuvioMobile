@@ -839,7 +839,13 @@ internal fun MainAppContent(
             // The activity result must still prove playback; launching alone does not write a marker.
             val media = launch.lastUsedMediaKey?.takeIf { it.isLastUsedDigest() }
                 ?: launch.videoId?.let { lastUsedMediaKey(launch.parentMetaType, launch.parentMetaId, it, launch.seasonNumber, launch.episodeNumber) }
-            lastExternalLastUsed = LastUsedRepository.begin(markerScope, media)
+            val handoff = launch.lastUsedHandoffSerial
+            lastExternalLastUsed = if (handoff == null) {
+                LastUsedRepository.begin(markerScope, media)
+            } else {
+                // Never replace another viewing's lease with a stale or cancelled internal handoff.
+                LastUsedRepository.borrow(markerScope, launch.lastUsedMediaKey, handoff)
+            }
             lastExternalLastUsedFingerprint = launch.lastUsedFingerprint?.takeIf { it.isLastUsedDigest() }
                 ?: launch.stream?.lastUsedFingerprint()
         }

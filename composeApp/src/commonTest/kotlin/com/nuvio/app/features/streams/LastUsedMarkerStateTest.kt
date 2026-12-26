@@ -53,6 +53,32 @@ class LastUsedMarkerStateTest {
         assertEquals("addon2", disk["A" to "2"])
     }
 
+    @Test fun handoffKeepsInternalCompletionEligibleAndRejectsStaleOrForeignLease() {
+        val s = state()
+        val internal = s.begin("A", "1")
+        assertTrue(s.confirm(internal, "addon1"))
+        val handoff = checkNotNull(s.borrow("A", "1", internal.serial))
+        assertEquals(internal, handoff)
+        assertNull(s.borrow("B", "1", internal.serial))
+        assertNull(s.borrow("A", "2", internal.serial))
+        assertNull(s.borrow("A", "1", 0))
+        // A cancelled/partial external result must not revoke the internal viewing.
+        assertFalse(s.confirm(handoff, "addon1"))
+        assertTrue(s.complete(internal))
+        assertNull(disk["A" to "1"])
+        assertNull(s.borrow("A", "1", internal.serial))
+        assertFalse(s.confirm(handoff, "stale"))
+        val next = s.begin("A", "1")
+        assertTrue(s.confirm(next, "plugin2"))
+        assertNull(s.borrow("A", "1", internal.serial))
+        assertFalse(s.complete(handoff))
+        assertEquals("plugin2", disk["A" to "1"])
+        val external = checkNotNull(s.borrow("A", "1", next.serial))
+        assertTrue(s.complete(external))
+        assertFalse(s.confirm(next, "stale"))
+        assertNull(disk["A" to "1"])
+    }
+
     @Test fun storageFailureCanRetryAndInvalidationRejectsLateCallbacks() {
         val s = state()
         val lease = s.begin("A", "1")

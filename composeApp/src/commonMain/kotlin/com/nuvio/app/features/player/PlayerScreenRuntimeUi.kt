@@ -525,6 +525,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                             playbackSession = playbackSession,
                             lastUsedFingerprint = lastUsedFingerprint.takeIf { lastUsedObservedKey == sourcePlaybackKey },
                             lastUsedMediaKey = currentLastUsedMediaKey(),
+                            lastUsedHandoffSerial = lastUsedPlayback
+                                ?.takeIf { lastUsedObservedKey == sourcePlaybackKey }?.lease?.serial ?: 0L,
                             subtitles = loadedSubtitles,
                             season = activeSeasonNumber,
                             episode = activeEpisodeNumber,
