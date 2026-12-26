@@ -63,6 +63,7 @@ import com.nuvio.app.core.poster.extraPosterArtwork
 import com.nuvio.app.core.poster.resolveExtraPosterUrl
 import com.nuvio.app.core.poster.rememberExtraPosterPreference
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -295,7 +296,7 @@ internal fun EpisodeNavigationJumpSheet(
                 .padding(vertical = NuvioTokens.Space.s16),
             verticalArrangement = Arrangement.spacedBy(NuvioTokens.Space.s12),
         ) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
+            BoxWithConstraints(Modifier.fillMaxWidth().testTag("extra-episode-jump-header")) {
                 val hasSeasons = seasons.size > 1
                 // Keep the title and the trailing icon anchored, even on compact devices.
                 val normalWidth = (maxWidth - 156.dp).coerceIn(48.dp, 108.dp)
@@ -406,6 +407,8 @@ internal fun EpisodeNavigationJumpSheet(
                 }
             }
             AnimatedContent(
+                // Extra: lift only the grid within the existing measured sheet.
+                modifier = Modifier.offset(y = -NuvioTokens.Space.s4).testTag("extra-episode-jump-grid"),
                 targetState = season to page,
                 transitionSpec = {
                     val duration = NuvioTokens.Motion.fastMillis
