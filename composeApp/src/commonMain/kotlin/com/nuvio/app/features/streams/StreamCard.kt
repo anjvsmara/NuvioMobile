@@ -42,6 +42,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import nuvio.composeapp.generated.resources.Res
+import nuvio.composeapp.generated.resources.extra_stream_last_used
+import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.ui.SkeletonBlock
 import com.nuvio.app.features.debrid.DebridProviders
 import com.nuvio.app.features.usenet.isLabelBadge
@@ -74,6 +77,7 @@ internal fun StreamCard(
     currentLabel: String? = null,
     outlined: Boolean = false,
     playerChoiceParent: Color? = null,
+    lastUsed: Boolean = false,
 ) {
     val partyLabel = if (isCurrent) null else LocalStreamHighlight.current(stream)
     val cardShape = RoundedCornerShape(12.dp)
@@ -142,6 +146,10 @@ internal fun StreamCard(
                 if (isCurrent && !currentLabel.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(8.dp))
                     CurrentStreamBadge(label = currentLabel)
+                }
+                if (lastUsed && !isCurrent) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    CurrentStreamBadge(label = stringResource(Res.string.extra_stream_last_used))
                 }
                 if (partyLabel != null) {
                     Spacer(modifier = Modifier.width(8.dp))

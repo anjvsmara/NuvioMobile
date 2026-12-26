@@ -14,6 +14,7 @@ import com.nuvio.app.core.sync.putSyncOriginClientId
 import com.nuvio.app.core.tracking.ensureTrackingProvidersRegistered
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.calendar.CalendarRuntimeRepository
+import com.nuvio.app.features.calendar.calendarCacheOwner
 import com.nuvio.app.features.cloud.CloudLibraryRepository
 import com.nuvio.app.features.collection.CollectionMobileSettingsRepository
 import com.nuvio.app.features.collection.CollectionRepository
@@ -415,6 +416,12 @@ object ProfileRepository {
     }
 
     suspend fun deleteProfile(profileIndex: Int) {
+        val markerOwner = (AuthRepository.state.value as? AuthState.Authenticated)
+            ?.takeUnless { it.isAnonymous }?.let { auth ->
+                _state.value.profiles.singleOrNull { it.profileIndex == profileIndex && it.userId == auth.userId && it.id.isNotBlank() }
+                    ?.let { profile -> calendarCacheOwner(auth.userId, profileIndex, false,
+                        ServerConfigurationRepository.active.value.backendUrl, profile.id) }
+            }
         if (profileIndex == activeProfileIndex) {
             DownloadsRepository.invalidateTorrentProfileSelection()
             ProfileSettingsSync.beginProfileChange()
@@ -442,6 +449,7 @@ object ProfileRepository {
                 putSyncOriginClientId()
             }
             SupabaseProvider.client.postgrest.rpc("sync_delete_profile_data", params)
+            markerOwner?.let(CalendarRuntimeRepository::forgetLastUsedOwner)
             ServerRepository.removeProfile(profileIndex)
             UsenetRepository.removeProfile(profileIndex)
             pullProfiles()

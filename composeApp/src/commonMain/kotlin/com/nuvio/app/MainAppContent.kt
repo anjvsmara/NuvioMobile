@@ -157,6 +157,11 @@ import com.nuvio.app.features.player.ExternalPlayerIntentResult
 import com.nuvio.app.features.player.externalPlaybackSession
 import com.nuvio.app.features.player.infusePlaybackCallbacks
 import com.nuvio.app.features.player.recordExternalPlaybackProgress
+import com.nuvio.app.features.streams.LastUsedPlayback
+import com.nuvio.app.features.streams.LastUsedRepository
+import com.nuvio.app.features.streams.isLastUsedDigest
+import com.nuvio.app.features.streams.lastUsedFingerprint
+import com.nuvio.app.features.streams.lastUsedMediaKey
 import com.nuvio.app.features.player.ExternalPlayerPlatform
 import com.nuvio.app.features.player.PlayerLaunch
 import com.nuvio.app.features.player.PlayerLaunchStore
@@ -774,6 +779,8 @@ internal fun MainAppContent(
     var lastExternalPlayerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
     var lastExternalContentEndSeconds by remember { mutableStateOf<Double?>(null) }
     var lastAndroidPlaybackOrigin by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var lastExternalLastUsed by remember { mutableStateOf<LastUsedPlayback?>(null) }
+    var lastExternalLastUsedFingerprint by remember { mutableStateOf<String?>(null) }
     val activePlaybackProfileId = activeProfileIndex ?: ProfileRepository.activeProfileId
     val launchExternalPlayer = rememberExternalPlayerLauncher { result ->
         val callbackLaunch = lastExternalPlayerLaunch
@@ -781,10 +788,14 @@ internal fun MainAppContent(
         val fallbackMatches = result?.playbackSession == null || result.playbackSession == fallbackSession
         val fallbackMarker = lastExternalContentEndSeconds
         val callbackOrigin = lastAndroidPlaybackOrigin
+        val callbackLastUsed = lastExternalLastUsed.takeIf { fallbackMatches }
+        val callbackFingerprint = lastExternalLastUsedFingerprint
         if (fallbackMatches && callbackLaunch != null) {
             lastExternalPlayerLaunch = null
             lastExternalContentEndSeconds = null
             lastAndroidPlaybackOrigin = null
+            lastExternalLastUsed = null
+            lastExternalLastUsedFingerprint = null
             UsenetPlayback.release(callbackLaunch.sourceUrl)
         }
         if (!isIos && (callbackOrigin?.invoke() != true || !fallbackMatches)) return@rememberExternalPlayerLauncher
@@ -795,7 +806,15 @@ internal fun MainAppContent(
             val contentEndSeconds = result.contentEndSeconds ?: fallbackMarker.takeIf { fallbackMatches }
             coroutineScope.launch {
                 recordExternalPlaybackProgress(result, fallbackSession.takeIf { fallbackMatches }, startPositionMs, contentEndSeconds,
-                    isCurrent = if (isIos) ({ true }) else callbackOrigin ?: ({ false }))
+                    isCurrent = if (isIos) ({ true }) else callbackOrigin ?: ({ false }),
+                    onProgressClassification = { completed ->
+                        if (isIos || callbackOrigin?.invoke() == true) {
+                            if (completed) LastUsedRepository.complete(callbackLastUsed)
+                            else if (result.positionMs > startPositionMs) {
+                                LastUsedRepository.confirm(callbackLastUsed, callbackFingerprint)
+                            }
+                        }
+                    })
                 result.callbackId?.let(infusePlaybackCallbacks::consume)
             }
         }
@@ -812,11 +831,24 @@ internal fun MainAppContent(
         lastAndroidPlaybackOrigin = androidOrigin
         lastExternalPlayerLaunch = launch
         lastExternalContentEndSeconds = contentEndSeconds
+        lastExternalLastUsed = null
+        lastExternalLastUsedFingerprint = null
+        val markerScope = LastUsedRepository.capture(launch.profileId)
         val launched = launchExternalPlayer(intent)
+        if (launched && lastExternalPlayerLaunch === launch) {
+            // The activity result must still prove playback; launching alone does not write a marker.
+            val media = launch.lastUsedMediaKey?.takeIf { it.isLastUsedDigest() }
+                ?: launch.videoId?.let { lastUsedMediaKey(launch.parentMetaType, launch.parentMetaId, it, launch.seasonNumber, launch.episodeNumber) }
+            lastExternalLastUsed = LastUsedRepository.begin(markerScope, media)
+            lastExternalLastUsedFingerprint = launch.lastUsedFingerprint?.takeIf { it.isLastUsedDigest() }
+                ?: launch.stream?.lastUsedFingerprint()
+        }
         if (!launched && lastExternalPlayerLaunch === launch) {
             lastExternalPlayerLaunch = null
             lastExternalContentEndSeconds = null
             lastAndroidPlaybackOrigin = null
+            lastExternalLastUsed = null
+            lastExternalLastUsedFingerprint = null
         }
         return launched
     }

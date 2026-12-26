@@ -81,6 +81,8 @@ internal fun PlayerDestination(
         stream = launch.stream,
         sourceFromLinkCache = launch.sourceFromLinkCache,
         sourceAutoSelected = launch.sourceAutoSelected,
+        lastUsedFingerprint = launch.lastUsedFingerprint,
+        lastUsedCompleted = launch.lastUsedCompleted,
         onBack = onBack,
         onOpenInExternalPlayer = external@{ request ->
             val androidOrigin = if (requiresAndroidOrigin) {
@@ -116,6 +118,8 @@ internal fun PlayerDestination(
                 parentMetaType = launch.parentMetaType,
                 initialPositionMs = request.resumePositionMs,
                 subtitleExtras = launch.subtitleExtras,
+                lastUsedFingerprint = request.lastUsedFingerprint,
+                lastUsedMediaKey = request.lastUsedMediaKey,
             )
             val intentResult = ExternalPlayerPlatform.buildIntent(
                 request = request,

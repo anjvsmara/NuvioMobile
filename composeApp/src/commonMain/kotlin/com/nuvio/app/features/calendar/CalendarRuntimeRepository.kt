@@ -7,6 +7,7 @@ import com.nuvio.app.core.auth.AuthRepository
 import com.nuvio.app.core.auth.AuthState
 import com.nuvio.app.core.network.ServerConfigurationRepository
 import com.nuvio.app.features.profiles.ProfileRepository
+import com.nuvio.app.features.streams.LastUsedRepository
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 import kotlinx.coroutines.CancellationException
@@ -28,6 +29,7 @@ internal object CalendarRuntimeRepository {
     fun invalidate(): Long = synchronized(lock) {
         val ticket = gate.invalidate()
         cache.invalidate()
+        LastUsedRepository.invalidate()
         ticket
     }
 
@@ -56,6 +58,7 @@ internal object CalendarRuntimeRepository {
         if (selection.value?.matches(owner) == true) gate.invalidate()
         cache.removeOwner(owner) { CalendarStorage.removePayload(owner) }
         ExtraPosterSurfaceRepository.forgetOwner(owner)
+        LastUsedRepository.forgetOwner(owner)
     }
 
     private fun readyOwner(): CalendarCacheOwner? {
@@ -68,10 +71,18 @@ internal object CalendarRuntimeRepository {
         return owner.takeIf { gate.accepts(selected, it) }
     }
 
-    /** Serialize new owner-bound poster preference access with profile invalidation. */
-    fun <T> withReadyPosterOwner(selected: CalendarSelection, block: (CalendarCacheOwner) -> T): T? = synchronized(lock) {
+    /** Serialize owner-bound local preference access with the existing profile invalidation gate. */
+    fun <T> withReadyPosterOwner(selected: CalendarSelection, block: (CalendarCacheOwner) -> T): T? =
+        withReadyLocalOwner(selected, block)
+
+    fun <T> withReadyLocalOwner(selected: CalendarSelection, block: (CalendarCacheOwner) -> T): T? = synchronized(lock) {
         val owner = readyOwner()?.takeIf { gate.accepts(selected, it) && it.canPersist } ?: return@synchronized null
         block(owner)
+    }
+
+    /** Called after a successful remote profile deletion; never remove another profile's record. */
+    fun forgetLastUsedOwner(owner: CalendarCacheOwner) = synchronized(lock) {
+        LastUsedRepository.forgetOwner(owner)
     }
 
     fun isReady(selected: CalendarSelection): Boolean =

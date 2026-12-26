@@ -1224,9 +1224,11 @@ object WatchProgressRepository {
         snapshot: PlayerPlaybackSnapshot,
         syncRemote: Boolean = true,
         contentEndPercent: Double? = null,
+        onProgressClassification: ((Boolean) -> Unit)? = null,
     ) {
         ensureLoaded()
-        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote, contentEndPercent = contentEndPercent)
+        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote, contentEndPercent = contentEndPercent,
+            onProgressClassification = onProgressClassification)
     }
 
     fun flushPlaybackProgress(
@@ -1234,9 +1236,11 @@ object WatchProgressRepository {
         snapshot: PlayerPlaybackSnapshot,
         syncRemote: Boolean = true,
         contentEndPercent: Double? = null,
+        onProgressClassification: ((Boolean) -> Unit)? = null,
     ) {
         ensureLoaded()
-        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote, contentEndPercent = contentEndPercent)
+        upsert(session = session, snapshot = snapshot, persist = true, syncRemote = syncRemote, contentEndPercent = contentEndPercent,
+            onProgressClassification = onProgressClassification)
     }
 
     fun applyExternalProgress(entries: List<WatchProgressEntry>) {
@@ -1453,6 +1457,7 @@ object WatchProgressRepository {
         persist: Boolean,
         syncRemote: Boolean,
         contentEndPercent: Double? = null,
+        onProgressClassification: ((Boolean) -> Unit)? = null,
     ) {
         val targetProfileId = session.profileId
         val positionMs = snapshot.positionMs.coerceAtLeast(0L)
@@ -1467,6 +1472,8 @@ object WatchProgressRepository {
             isEnded = snapshot.isEnded,
             completionFraction = completionFraction,
         )
+        // Extra: observe the existing completion decision without changing it or the sync path.
+        onProgressClassification?.let { observer -> runCatching { observer(isCompleted) } }
         if (!isCompleted && !shouldStoreWatchProgress(positionMs = positionMs, durationMs = durationMs)) {
             return
         }

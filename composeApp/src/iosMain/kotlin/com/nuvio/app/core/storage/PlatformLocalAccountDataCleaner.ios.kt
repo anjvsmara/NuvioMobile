@@ -98,7 +98,8 @@ internal actual object PlatformLocalAccountDataCleaner {
                 keyString.startsWith("stream_link_") ||
                 keyString.startsWith("cw_enrichment_cache_") ||
                 keyString.startsWith("calendar_payload_v2_") ||
-                keyString.startsWith("extra_poster_surface_v1_")
+                keyString.startsWith("extra_poster_surface_v1_") ||
+                keyString.startsWith("extra_last_used_v1_")
             ) {
                 defaults.removeObjectForKey(keyString)
             }

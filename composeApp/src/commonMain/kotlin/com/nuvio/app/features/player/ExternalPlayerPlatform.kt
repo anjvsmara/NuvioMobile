@@ -28,6 +28,8 @@ data class ExternalPlayerPlaybackRequest(
     val contentEndSeconds: Double? = null,
     val durationMs: Long? = null,
     val playbackSession: WatchProgressPlaybackSession? = null,
+    val lastUsedFingerprint: String? = null,
+    val lastUsedMediaKey: String? = null,
 ) {
     /**
      * Builds a display title for external players.

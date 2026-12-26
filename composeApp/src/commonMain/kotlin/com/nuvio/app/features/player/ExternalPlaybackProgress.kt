@@ -42,6 +42,7 @@ internal suspend fun recordExternalPlaybackProgress(
     startPositionMs: Long = 0L,
     contentEndSeconds: Double? = null,
     isCurrent: () -> Boolean = { true },
+    onProgressClassification: ((Boolean) -> Unit)? = null,
 ) {
     if (!isCurrent()) return
     val session = result.playbackSession ?: fallbackSession ?: return
@@ -65,6 +66,7 @@ internal suspend fun recordExternalPlaybackProgress(
             positionMs = result.positionMs,
         ),
         contentEndPercent = contentEndPercent,
+        onProgressClassification = onProgressClassification,
     )
     if (!isCurrent()) return
     if (durationMs != null && durationMs > 0L) {

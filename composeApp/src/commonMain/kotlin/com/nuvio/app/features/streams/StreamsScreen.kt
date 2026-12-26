@@ -97,6 +97,9 @@ import com.nuvio.app.features.debrid.DirectDebridPlayableResult
 import com.nuvio.app.features.debrid.DirectDebridPlaybackResolver
 import com.nuvio.app.features.debrid.toastMessage
 import com.nuvio.app.features.player.PlayerSettingsRepository
+import com.nuvio.app.features.calendar.CalendarRuntimeRepository
+import com.nuvio.app.features.profiles.ProfileRepository
+import androidx.compose.runtime.compositionLocalOf
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.features.watchprogress.WatchProgressEntry
 import com.nuvio.app.features.watched.WatchedRepository
@@ -111,6 +114,9 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
 import com.nuvio.app.core.ui.accentGlyph
+
+// Extra: display only; supplied by the exact selector, never by the player.
+private val LocalLastUsedFingerprint = compositionLocalOf<String?> { null }
 
 // ---------------------------------------------------------------------------
 // Streams Screen
@@ -250,6 +256,16 @@ fun StreamsScreen(
 
     if (showLoadingScreen) return
 
+    val markerSelection by CalendarRuntimeRepository.selection.collectAsStateWithLifecycle()
+    val markerRevision by LastUsedRepository.revision.collectAsStateWithLifecycle()
+    val markerMedia = remember(parentMetaType, parentMetaId, videoId, seasonNumber, episodeNumber) {
+        lastUsedMediaKey(parentMetaType, parentMetaId, videoId, seasonNumber, episodeNumber)
+    }
+    val markerProfileId = artworkVisitKey?.second ?: ProfileRepository.activeProfileId
+    val storedFingerprint = remember(markerSelection, markerRevision, markerMedia, markerProfileId) {
+        LastUsedRepository.read(LastUsedRepository.capture(markerProfileId), markerMedia)
+    }
+    CompositionLocalProvider(LocalLastUsedFingerprint provides storedFingerprint) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -424,6 +440,7 @@ fun StreamsScreen(
                 )
             },
         )
+    }
     }
 }
 
@@ -805,6 +822,13 @@ internal fun StreamList(
     val checkingMoreAddonsText = stringResource(Res.string.streams_checking_more_addons)
     val formatStreamSize = rememberStreamSizeLabelFormat()
     val sharedStream = LocalSharedStream.current
+    val storedFingerprint = LocalLastUsedFingerprint.current
+    val lastUsedStream = remember(storedFingerprint, uiState.groups, sharedStream) {
+        if (storedFingerprint == null) null else {
+            val candidates = uiState.groups.flatMap { it.streams } + listOfNotNull(sharedStream?.stream)
+            LastUsedIdentity.uniqueIndex(storedFingerprint, candidates.map { it.lastUsedFingerprint() })?.let { candidates[it] }
+        }
+    }
     val streamBadgeSettings by remember {
         StreamBadgeSettingsRepository.ensureLoaded()
         StreamBadgeSettingsRepository.uiState
@@ -847,6 +871,7 @@ internal fun StreamList(
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         onClick = { onStreamSelected(shared.stream, resumePositionMs, resumeProgressFraction) },
                         outlined = true,
+                        lastUsed = shared.stream === lastUsedStream,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                 }
@@ -882,6 +907,7 @@ internal fun StreamList(
                         onStreamLongPress = onStreamLongPress,
                         resumePositionMs = resumePositionMs,
                         resumeProgressFraction = resumeProgressFraction,
+                        lastUsedStream = lastUsedStream,
                     )
                 }
                 if (anyLoading) {
@@ -913,6 +939,7 @@ private fun LazyListScope.streamSection(
     onStreamLongPress: (StreamItem) -> Unit,
     resumePositionMs: Long?,
     resumeProgressFraction: Float?,
+    lastUsedStream: StreamItem?,
 ) {
     if (group.streams.isEmpty() && !group.isLoading) return
 
@@ -959,6 +986,7 @@ private fun LazyListScope.streamSection(
             StreamCard(
                 stream = stream,
                 enabled = isSelectable || isUnsupportedTorrentStream,
+                lastUsed = stream === lastUsedStream,
                 appendInstantServiceToDefaultName = appendInstantServiceToDefaultName,
                 showFileSizeBadges = showFileSizeBadges,
                 showAddonLogo = showAddonLogo,

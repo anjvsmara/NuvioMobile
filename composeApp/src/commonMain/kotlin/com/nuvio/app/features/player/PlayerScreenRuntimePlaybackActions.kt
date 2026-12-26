@@ -51,6 +51,7 @@ internal fun PlayerScreenRuntime.updatePlaybackSnapshot(
     playbackSnapshot = reachedPosition.resolve(timed)
     playbackSnapshotKey = playbackKey
     playbackSnapshotMark = TimeSource.Monotonic.markNow()
+    observeLastUsedSnapshot(snapshot)
     val targetPositionMs = scrubbingPositionMs ?: return true
     if (!isScrubbingTimeline && (
             !snapshot.isLoading || snapshot.isEnded ||
@@ -141,6 +142,9 @@ internal fun PlayerScreenRuntime.currentLaunch(launch: PlayerLaunch): PlayerLaun
         sourceFilename = activeSourceFilename,
         initialPositionMs = positionMs ?: activeInitialPositionMs,
         initialProgressFraction = activeInitialProgressFraction.takeIf { positionMs == null },
+        lastUsedFingerprint = lastUsedFingerprint.takeIf { lastUsedObservedKey == sourcePlaybackKey },
+        lastUsedMediaKey = null,
+        lastUsedCompleted = lastUsedCompleted && lastUsedObservedKey == sourcePlaybackKey,
     )
 }
 
@@ -678,6 +682,7 @@ internal fun PlayerScreenRuntime.flushWatchProgress(
         session = playbackSession,
         snapshot = reachedSnapshot,
         contentEndPercent = currentContentEndPercent(),
+        onProgressClassification = { completed -> finishLastUsedIfCompleted(completed) },
     )
 }
 
@@ -711,6 +716,7 @@ internal fun PlayerScreenRuntime.scheduleProgressSyncAfterSeek(targetMs: Long) {
             session = playbackSession,
             snapshot = reachedSnapshot,
             contentEndPercent = currentContentEndPercent(),
+            onProgressClassification = { completed -> finishLastUsedIfCompleted(completed) },
         )
         resendAddonPlayerStateAfterSeek()
 
@@ -767,6 +773,7 @@ internal fun PlayerScreenRuntime.persistPlaybackProgressTick() {
         snapshot = reachedSnapshot,
         syncRemote = false,
         contentEndPercent = currentContentEndPercent(),
+        onProgressClassification = { completed -> finishLastUsedIfCompleted(completed) },
     )
 }
 

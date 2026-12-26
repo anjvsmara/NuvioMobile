@@ -48,6 +48,14 @@ internal class PlayerScreenRuntime(
 ) {
     var args by mutableStateOf(args)
 
+    // Extra: scoped, local-only display marker. Never used for playback selection.
+    val lastUsedOwner = com.nuvio.app.features.streams.LastUsedRepository.capture(args.profileId)
+    var lastUsedObservedKey: PlaybackKey? = null
+    var lastUsedPlayback: com.nuvio.app.features.streams.LastUsedPlayback? = null
+    var lastUsedFingerprint: String? = null
+    var lastUsedConfirmed = false
+    var lastUsedCompleted = false
+
     val title: String get() = args.title
     val profileId: Int get() = args.profileId
     val sourceUrl: String get() = args.sourceUrl

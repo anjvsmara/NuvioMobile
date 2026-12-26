@@ -523,6 +523,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
                             resumePositionMs = playbackSnapshot.positionMs,
                             durationMs = playbackSnapshot.durationMs.takeIf { it > 0L },
                             playbackSession = playbackSession,
+                            lastUsedFingerprint = lastUsedFingerprint.takeIf { lastUsedObservedKey == sourcePlaybackKey },
+                            lastUsedMediaKey = currentLastUsedMediaKey(),
                             subtitles = loadedSubtitles,
                             season = activeSeasonNumber,
                             episode = activeEpisodeNumber,

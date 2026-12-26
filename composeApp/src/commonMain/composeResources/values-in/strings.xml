@@ -1499,4 +1499,5 @@
     <string name="player_android_libmpv_output_gpu_desc">Renderer kompatibilitas untuk perangkat yang bermasalah dengan GPU next.</string>
     <string name="calendar_profile_unavailable_title">Kalender belum siap</string>
     <string name="calendar_profile_unavailable_message">Kembali, pilih ulang profil Anda, lalu buka Kalender lagi. Jadwal tidak ditampilkan sampai profil siap.</string>
+    <string name="extra_stream_last_used">LAST USED</string>
 </resources>

@@ -58,6 +58,10 @@ data class PlayerLaunch(
     val sourceFromLinkCache: Boolean = false,
     /** The source was picked by auto source selection (or reused from the link cache). */
     val sourceAutoSelected: Boolean = false,
+    // Display-only metadata for the local LAST USED marker.
+    val lastUsedFingerprint: String? = null,
+    val lastUsedMediaKey: String? = null,
+    val lastUsedCompleted: Boolean = false,
 )
 
 object PlayerLaunchStore {
