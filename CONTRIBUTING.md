@@ -10,6 +10,8 @@ These rules are enforced strictly. Issues and PRs that do not follow them will b
 
 ## Internal fork maintenance
 
+PR #4 updates this fork to Beta 13 on `integrate/beta-13`. The internal check verifies the official tag, integration base, reviewed parent, candidate paths and Android host tests. The signed workflow may only create a draft after those checks pass. Device testing and public release require separate review.
+
 The owner-approved Beta 11 synchronization in anjvsmara/NuvioMobile PR #1 is a one-time internal integration, not a contribution to upstream. The PR Template Check validates its exact repository, refs, reviewed parent, scope, official tag ancestry and successful Android host CI on the candidate commit. The PR must disclose pending device evidence and release boundaries; no fabricated issue, screenshots or test results. The narrow follow-up PR #3 addresses the recurring horizontal episode focus regression blocking the same signed candidate. Its exact parent, six paths, upstream ancestry, prior green host run and current repeat-focused plus full host checks are required; device evidence remains pending and publication is not authorized. The standard contribution policy below remains unchanged for all other PRs.
 
 ## What PRs are for
