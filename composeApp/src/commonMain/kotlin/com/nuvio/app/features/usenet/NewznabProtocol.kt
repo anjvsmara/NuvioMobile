@@ -22,6 +22,7 @@ internal data class UsenetSearchRequest(
     val season: Int? = null,
     val episode: Int? = null,
     val series: Boolean = false,
+    val originalLanguage: String? = null,
     /** The searched episode's air day and name; looked up only when a namesake has that episode too. */
     val episodeFacts: UsenetEpisodeFacts? = null,
 )

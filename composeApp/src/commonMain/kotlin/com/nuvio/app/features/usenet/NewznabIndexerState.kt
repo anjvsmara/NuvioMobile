@@ -15,7 +15,9 @@ internal data class NewznabCapabilities(
     val movieParams: Set<String> = setOf("imdbid"),
     val tvParams: Set<String> = setOf("imdbid", "season", "ep"),
     val searchAvailable: Boolean = true,
-    val limit: Int = 100
+    val limit: Int = 100,
+    /** What the indexer says about itself; null in capabilities saved before it was read. */
+    val server: UsenetIndexerMetadata? = null,
 )
 
 @Serializable

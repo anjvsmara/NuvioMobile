@@ -38,10 +38,12 @@ internal fun StreamRankingProfile.tierOf(facts: StreamRankingFacts): Int = tiers
  * quantifier. Patterns that users write in profiles are [UserPattern]s. `\z` ends the text as `$`
  * does in RE2J (java.util.regex's `$` also matches before a final line break).
  */
+internal val ITUNES_SOURCE_TAG = Regex("(?<![A-Za-z0-9])iT(?![A-Za-z0-9])")
+
 private object StreamReleaseParser {
     private fun pattern(value: String) = Regex(value, RegexOption.IGNORE_CASE)
     private fun token(value: String) = pattern("(?:^|[^a-z0-9])(?:$value)(?:\\z|[^a-z0-9])")
-    private val resolution = pattern("(?:^|[^0-9])(2160|1440|1080|720|576|480|360)p?(?:\\z|[^0-9])")
+    private val resolution = pattern("(?:^|[^0-9])(2160|1440|1080|720|576|480|360|240|144)p?(?:\\z|[^0-9])")
     private val uhd = token("4k|uhd")
     private val remux = token("remux")
     private val bluray = token("blu[ ._-]?ray|b[dr]rip|bdremux|b[dr]mv")
@@ -76,7 +78,10 @@ private object StreamReleaseParser {
         "dual" to token("dual|dual[ ._-]?audio")
     )
     private fun Regex.has(text: String) = containsMatchIn(text)
-    fun languages(title: String): Set<String> = languagePatterns.filterValues { it.has(title) }.keys.toSet()
+    fun languages(title: String): Set<String> {
+        val languageTitle = ITUNES_SOURCE_TAG.replace(title, " ")
+        return languagePatterns.filterValues { it.has(languageTitle) }.keys.toSet()
+    }
     private fun resolutionIn(text: String): Int =
         resolution.find(text)?.groupValues?.get(1)?.toInt() ?: if (uhd.has(text)) 2160 else 0
     fun sortResolution(title: String): Int = resolutionIn(extension.replaceFirst(title.take(2048), ""))

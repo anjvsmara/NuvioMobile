@@ -63,7 +63,13 @@ internal class StreamRankingEngine(val profile: StreamRankingProfile) {
     private val scoring = rules.filter { it.source.action == StreamRankingAction.BOOST }
     private val filtering = rules.filter { it.source.action != StreamRankingAction.BOOST }
 
-    fun <T> rank(candidates: List<StreamRankingCandidate<T>>, now: Long = System.currentTimeMillis()): List<StreamRankingResult<T>> {
+    /** [preference] orders candidates of equal reliability before the profile's own sort. */
+    fun <T> rank(candidates: List<StreamRankingCandidate<T>>, now: Long = System.currentTimeMillis(),
+        preference: Comparator<T>? = null): List<StreamRankingResult<T>> {
+        val priority = Comparator<StreamRankingCandidate<T>> { a, b ->
+            val reliability = a.reliability.compareTo(b.reliability)
+            if (reliability != 0) reliability else preference?.compare(a.value, b.value) ?: 0
+        }
         var accepted = candidates
         for (rule in filtering) {
             val filtered = accepted.filter {
@@ -92,7 +98,7 @@ internal class StreamRankingEngine(val profile: StreamRankingProfile) {
             )
             Ranked(StreamRankingResult(candidate, score, profile.tiers.getOrNull(tier)?.name, matching.map { it.source.name }), keys)
         }.sortedWith { left, right ->
-            var compared = left.result.candidate.reliability.compareTo(right.result.candidate.reliability)
+            var compared = priority.compare(left.result.candidate, right.result.candidate)
             for (sort in profile.sort) {
                 if (compared != 0) break
                 val a = left.keys[sort.key]
@@ -116,7 +122,7 @@ internal class StreamRankingEngine(val profile: StreamRankingProfile) {
             if (count < profile.topPerBucket) leaders += it else overflow += it.copy(overflow = true)
         }
         // Reliability is authoritative even when adding variety; known dead releases cannot jump the queue.
-        return (leaders + overflow).sortedBy { it.candidate.reliability }
+        return (leaders + overflow).sortedWith { a, b -> priority.compare(a.candidate, b.candidate) }
     }
 
     companion object {
