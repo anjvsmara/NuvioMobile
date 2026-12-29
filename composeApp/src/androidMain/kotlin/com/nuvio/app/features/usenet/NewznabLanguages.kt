@@ -73,10 +73,3 @@ internal object NewznabLanguages {
         }
     }
 }
-
-/** Whether a track of language [actual] is [selected], Original standing for [originalLanguage] in both, exclusions included. */
-internal fun languageMatches(actual: String, selected: String, originalLanguage: String?): Boolean {
-    val track = if (actual == "original" && originalLanguage != null) originalLanguage else actual
-    val choice = if (selected == "original" && originalLanguage != null) originalLanguage else selected
-    return track.equals(choice, ignoreCase = true) || track.startsWith("$choice-", ignoreCase = true)
-}
