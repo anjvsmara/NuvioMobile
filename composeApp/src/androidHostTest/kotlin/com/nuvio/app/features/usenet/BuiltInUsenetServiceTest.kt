@@ -10,7 +10,6 @@ import com.nuvio.app.features.streams.StreamAutoPlaySelector
 import com.nuvio.app.features.streams.StreamAutoPlaySource
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.ktor.http.Url
 import io.mockk.mockk
 import java.util.Collections
 import kotlinx.coroutines.delay
@@ -941,7 +940,7 @@ class BuiltInUsenetServiceTest {
         return asked
     }
 
-    private fun HttpUrl.isIdSearch() = NewznabProtocol.isIdSearch(Url(toString()))
+    private fun HttpUrl.isIdSearch() = NewznabProtocol.isIdSearch(this)
 
     @Test fun `a forced query asks once by title with the episode, even where ids are supported`() = runBlocking {
         MockWebServer().use { server ->
