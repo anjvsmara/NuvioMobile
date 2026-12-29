@@ -788,8 +788,19 @@ internal object NewznabProtocol {
             UsenetSort.NEWEST -> byNewest.then(byPriority).then(byResolution).then(byLargest)
             UsenetSort.INDEXER -> byPriority.then(byResolution).then(byLargest)
         }
-        return entries.sortedWith(compareBy<SortEntry> { it.reliability }.then(Comparator { a, b -> preferences.comparator?.compare(a.release, b.release) ?: 0 }).then(order)
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.release.nzbUrl })
+        // Only use exact bytes to break ties between equally preferred copies of the same title.
+        val byExactSize = compareBy<SortEntry> {
+            if (it.size == null) 0L else {
+                val bytes = it.release.episodeSize(seasonEpisodes)
+                if (config.sort == UsenetSort.SMALLEST) bytes else -bytes
+            }
+        }
+        return entries.sortedWith(compareBy<SortEntry> { it.reliability }
+            .then(Comparator { a, b -> preferences.comparator?.compare(a.release, b.release) ?: 0 })
+            .then(order)
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            .then(byExactSize)
+            .thenBy { it.release.nzbUrl })
             .map { it.release }.distinctBy { it.nzbUrl }.take(config.resultLimit)
     }
 

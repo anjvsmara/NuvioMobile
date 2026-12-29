@@ -469,6 +469,20 @@ class NewznabProtocolTest {
                 indexers = listOf(first, second.copy(priority = 2)))).map { it.title })
     }
 
+    @Test fun `equal display sizes use exact bytes after priority for the same title in either profile`() {
+        val small = UsenetRelease("Film.1080p", "a", 1L shl 30)
+        val large = small.copy(nzbUrl = "z", size = small.size + 4096)
+        for (sort in listOf(UsenetSort.LARGEST, UsenetSort.SMALLEST)) {
+            val plain = UsenetSourceConfiguration(sort = sort)
+            val custom = plain.copy(ranking = StreamRankingSettings(
+                preset = StreamRankingPreset.CUSTOM, custom = StreamRankingEditing.original(sort)))
+            val expected = if (sort == UsenetSort.SMALLEST) listOf(small, large) else listOf(large, small)
+            for (config in listOf(plain, custom)) {
+                assertEquals(expected, NewznabProtocol.arrange(expected.reversed(), config))
+            }
+        }
+    }
+
     @Test fun `sizes that look equal are ordered by indexer priority, not by a few bytes`() {
         val gb = 1L shl 30
         val first = indexer.copy(id = "first")

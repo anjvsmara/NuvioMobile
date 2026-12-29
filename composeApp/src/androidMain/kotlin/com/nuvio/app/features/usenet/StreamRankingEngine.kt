@@ -108,6 +108,14 @@ internal class StreamRankingEngine(val profile: StreamRankingProfile) {
                     else -> a.compareTo(b) * if (sort.descending) -1 else 1 }
             }
             if (compared == 0) compared = left.result.candidate.facts.title.compareTo(right.result.candidate.facts.title, ignoreCase = true)
+            if (compared == 0) {
+                val sizeSort = profile.sort.firstOrNull { it.key == StreamRankingKey.SIZE }
+                val a = left.result.candidate.facts.sizeBytes
+                val b = right.result.candidate.facts.sizeBytes
+                if (sizeSort != null && a != null && b != null) {
+                    compared = if (sizeSort.descending) b.compareTo(a) else a.compareTo(b)
+                }
+            }
             if (compared == 0) compared = left.result.candidate.key.compareTo(right.result.candidate.key)
             compared
         }.map { it.result }
